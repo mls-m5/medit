@@ -57,6 +57,11 @@ StaticCommandRegister MainWindowReg{{
     {"escape", [](auto &&env) { env->mainWindow().escape(); }},
     {"show_locator", [](auto &&env) { env->mainWindow().showLocator(); }},
     {"switch_file", [](auto &&env) { env->mainWindow().showFileSwitcher(); }},
+    {"show_console", [](auto &&env) { env->mainWindow().showConsole(); }},
+    {"switch_editor", [](auto &&env) { env->mainWindow().switchEditor(); }},
+    {"goto_definition", [](auto &&env) { env->mainWindow().gotoDefinition(); }},
+    {"auto_complete", [](auto &&env) { env->mainWindow().autoComplete(); }},
+    {"toggle_sidebar", [](auto &&env) { env->mainWindow().toggleSidebar(); }},
 }};
 
 } // namespace
@@ -84,6 +89,11 @@ MainWindow::MainWindow(CoreEnvironment &core,
             std::make_unique<Editor>(this, _env->core().files().create()));
     }
     _inputFocus = _editors.front().get();
+
+    // Handled in keyPress (they work from the tree too); registered so that
+    // the command palette shows them.
+    StandardCommands::get().shortcut("toggle_sidebar", KeyEvent{Key::F3});
+    StandardCommands::get().shortcut("focus_sidebar", KeyEvent{Key::F6});
 
     for (auto &editor : _editors) {
         editor->showLines(true);

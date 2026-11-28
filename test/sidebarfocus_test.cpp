@@ -4,6 +4,7 @@
 #include "core/timer.h"
 #include "mls-unit-test/unittest.h"
 #include "mock/screen/mockscreen.h"
+#include "script/standardcommands.h"
 #include "views/mainwindow.h"
 #include <cstdlib>
 #include <filesystem>
@@ -183,6 +184,16 @@ TEST_CASE("the console's divider joins the tree's divider") {
     EXPECT_TRUE(split.at(junction).c == Utf8Char{"┴"});
     EXPECT_TRUE(split.at(junction + 1).c == Utf8Char{"─"});
     EXPECT_TRUE(split.at(0).c == Utf8Char{"─"});
+}
+
+TEST_CASE("the palette shows F3 and F6 for the tree commands") {
+    sidebar_focus_test::WindowFixture f;
+    auto &sc = StandardCommands::get();
+    ASSERT_EQ(sc.shortcutDescription("toggle_sidebar"), "F3");
+    ASSERT_EQ(sc.shortcutDescription("focus_sidebar"), "F6");
+    // The named command does what F3 does.
+    sc.namedCommands.at("toggle_sidebar").f(f.window._env);
+    EXPECT_TRUE(f.window._sidebar.visible());
 }
 
 TEST_SUIT_END
