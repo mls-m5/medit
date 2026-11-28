@@ -196,7 +196,7 @@ generate vim tests from real vim
       more lines (the wrap used an old width of the line numbers)
 - [ ] Wrapping counts characters, not terminal columns: lines with
       double-width characters (e.g. Japanese) are cut off
-- [ ] Without a language server (no clangd), opening a .cpp file opens the
+- [x] Without a language server (no clangd), opening a .cpp file opens the
       console with "Failed to initialize lsp plugin" and the editor stops
       getting keys
 - [ ] p and P do not work in visual mode (should replace the selection)
