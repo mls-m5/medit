@@ -11,6 +11,14 @@ bool Mode::keyPress(std::shared_ptr<IEnvironment> env) {
     auto lock = shared_from_this();
     const auto key = env->key();
     const auto &action = _keyMap.find(key);
+    // The mode's own Ctrl command first, unless medit's shortcuts go first.
+    const auto isCtrl =
+        (static_cast<int>(key.modifiers) & static_cast<int>(Modifiers::Ctrl));
+    if (isCtrl && !ctrlShortcutsFirst && _keyMap.contains(key)) {
+        action(env);
+        clearBuffer();
+        return true;
+    }
     if (_parent && _parent->keyPress(env)) {
         return true;
     }

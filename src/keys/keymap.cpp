@@ -13,3 +13,9 @@ const CommandT &KeyMap::find(const KeyEvent &event) const {
 
     return _defaultAction;
 }
+
+bool KeyMap::contains(const KeyEvent &event) const {
+    return std::any_of(_map.begin(), _map.end(), [&event](auto &e) {
+        return event == e.first.event;
+    });
+}

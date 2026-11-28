@@ -38,7 +38,10 @@ public:
     KeyMap(std::vector<std::pair<KeyMatch, CommandT>> map)
         : _map(std::move(map)) {}
 
+    /// The command for `event`, or the default action.
     const CommandT &find(const KeyEvent &event) const;
+    /// Whether `event` has a command of its own (not the default action).
+    bool contains(const KeyEvent &event) const;
 
     void defaultAction(CommandT action) {
         _defaultAction = std::move(action);

@@ -8,6 +8,12 @@
 #include <memory>
 #include <string>
 
+/// Whether Ctrl+key runs medit's shortcut (Ctrl+A select all, Ctrl+S save,
+/// ...) before a mode's own command for the key (vim's), as Qt Creator's
+/// "pass control keys". The setting ctrl_keys; on by default, off in the vim
+/// tests.
+inline bool ctrlShortcutsFirst = true;
+
 class Mode : public IMode, public std::enable_shared_from_this<Mode> {
     std::string _name;
     KeyMap _keyMap;

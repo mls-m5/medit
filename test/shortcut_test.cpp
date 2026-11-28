@@ -1,6 +1,9 @@
 #include "keys/event.h"
+#include "keys/keymap.h"
 #include "mls-unit-test/unittest.h"
+#include "mock/script/mockenvironment.h"
 #include "modes/imode.h"
+#include "modes/mode.h"
 #include "modes/parentmode.h"
 #include "script/standardcommands.h"
 
@@ -54,6 +57,33 @@ TEST_CASE("the parent mode registers its shortcuts and keeps its bindings") {
     ASSERT_EQ(sc.shortcutDescription("show_locator"), "Ctrl+O, Ctrl+K");
 
     ASSERT_EQ(std::string{mode->name()}, "parent");
+}
+
+TEST_CASE(
+    "ctrl_keys decides whether medit's or the mode's Ctrl+key goes first") {
+    auto ran = std::string{};
+    const auto ctrlA = KeyEvent{Key::KeyCombination, 'A', Modifiers::Ctrl};
+    auto parent = std::make_shared<Mode>(
+        "parent", KeyMap{{{ctrlA, [&ran](auto &&) { ran += "medit "; }}}});
+    auto vim = std::make_shared<Mode>(
+        "vim",
+        KeyMap{{{ctrlA, [&ran](auto &&) { ran += "vim "; }},
+                {KeyEvent{Key::Text, 'x'}, [&ran](auto &&) { ran += "x "; }}}},
+        parent);
+    auto env = std::make_shared<MockEnvironment>();
+    auto press = [&](KeyEvent key) {
+        env->mock_key_0.onCall([key] { return key; });
+        vim->keyPress(env);
+    };
+
+    const auto previous = ctrlShortcutsFirst;
+    ctrlShortcutsFirst = true;
+    press(ctrlA);
+    ctrlShortcutsFirst = false;
+    press(ctrlA);
+    press({Key::Text, 'x'}); // Not a Ctrl key: as before.
+    ctrlShortcutsFirst = previous;
+    EXPECT_EQ(ran, "medit vim x ");
 }
 
 TEST_SUIT_END

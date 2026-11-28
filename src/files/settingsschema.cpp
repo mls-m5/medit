@@ -90,6 +90,21 @@ std::vector<SettingInfo> createSchema() {
     };
     ret.push_back(std::move(movement));
 
+    auto ctrlKeys = SettingInfo{};
+    ctrlKeys.key = "ctrl_keys";
+    ctrlKeys.section = "Editor";
+    ctrlKeys.type = SettingInfo::Type::Choice;
+    ctrlKeys.defaultValue = "medit";
+    ctrlKeys.choices = {"medit", "vim"};
+    ctrlKeys.description = "Which Ctrl+key goes first: medit's shortcut "
+                           "(Ctrl+A select all, Ctrl+S save, ...) or vim's.";
+    ctrlKeys.global = true;
+    ctrlKeys.set = [](ProjectSettings &settings, const std::string &value) {
+        settings.ctrlKeys = value;
+        return std::string{};
+    };
+    ret.push_back(std::move(ctrlKeys));
+
     ret.push_back(text("build",
                        "Build",
                        "The build command, run in the project's root.",

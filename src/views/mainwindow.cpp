@@ -1,6 +1,5 @@
 
 #include "views/mainwindow.h"
-#include "views/quicklistcontrol.h"
 #include "completion/icompletionsource.h"
 #include "core/context.h"
 #include "core/coreenvironment.h"
@@ -12,6 +11,7 @@
 #include "files/project.h"
 #include "files/unsavablefile.h"
 #include "modes/insertmode.h"
+#include "modes/mode.h"
 #include "navigation/inavigation.h"
 #include "screen/iscreen.h"
 #include "script/gitdiff.h"
@@ -29,6 +29,7 @@
 #include "views/controls/controls.h"
 #include "views/editor.h"
 #include "views/locator.h"
+#include "views/quicklistcontrol.h"
 #include "views/settingswindow.h"
 #include <filesystem>
 #include <memory>
@@ -281,7 +282,6 @@ void MainWindow::resize(size_t w, size_t h) {
     _console->x(0);
     _console->y(_layout.editorHeight + 1);
 
-
     // A line above the console, joining the tree's divider where it ends.
     auto split = std::string{};
     for (size_t i = 0; i < width(); ++i) {
@@ -414,7 +414,6 @@ void MainWindow::draw(IScreen &screen) {
             _console->draw(screen);
         screen.draw(0, _layout.editorHeight, _splitString);
     }
-
 
     if (_inputFocus != &_sidebar)
         _completeView->draw(screen);
@@ -891,8 +890,8 @@ void MainWindow::splitEditor() {
 void MainWindow::applyEditorSettings() {
     auto &settings = _env->core().project().settings();
     // Only a changed setting is applied, so that a toggle is kept until the
-    // setting itself changes. TODO: medit's global settings, between the
-    // project's and the default.
+    // setting itself changes. The global settings are already in `settings`
+    // (see ProjectSettings::load).
     if (!_appliedTabWidth || *_appliedTabWidth != settings.tabWidth) {
         _appliedTabWidth = settings.tabWidth;
         _tabWidth = settings.tabWidth ? settings.tabWidth : defaultTabWidth;
@@ -908,6 +907,7 @@ void MainWindow::applyEditorSettings() {
         }
         _verticalByColumn = value != "character";
     }
+    ctrlShortcutsFirst = settings.ctrlKeys != "vim";
     for (auto &editor : _editors) {
         applyEditorSettings(*editor);
     }

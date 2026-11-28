@@ -536,7 +536,8 @@ TEST_CASE("the settings window writes .medit.json, which the editors follow") {
     EXPECT_FALSE(has("vertical_movement"));
     EXPECT_TRUE(f.runUntil([&] { return editor->verticalByColumn(); }));
 
-    key({Key::Down}); // build
+    key({Key::Down}); // ctrl_keys
+    key({Key::Down}); // build, after the Build heading
     key({Key::Text, '\n'});
     type("make -j8");
     EXPECT_FALSE(has("build")); // Not yet.
@@ -574,7 +575,7 @@ TEST_CASE("global settings apply where the project does not set them") {
               "Global settings: ~/.config/medit/settings.json");
     auto *form = dynamic_cast<SettingsForm *>(window.popup()->content());
     ASSERT_NE(form, nullptr);
-    EXPECT_EQ(form->rows(), 3u); // Editor, tab_width, vertical_movement.
+    EXPECT_EQ(form->rows(), 4u); // Editor and its three global settings.
 
     key({Key::Text, 'l'});
     key({Key::Text, 'l'}); // tab_width 6, created with its directory.

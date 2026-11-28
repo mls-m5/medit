@@ -12,6 +12,7 @@
 #include "mls-unit-test/unittest.h"
 #include "mock/script/mockenvironment.h"
 #include "modes/insertmode.h"
+#include "modes/mode.h"
 #include "modes/normalmode.h"
 #include "modes/visualmode.h"
 #include "script/ienvironment.h"
@@ -290,6 +291,21 @@ struct TestProject {
 
 } // namespace
 
+/// Vim's own Ctrl commands go first in these tests, whatever the setting
+/// ctrl_keys says for the editor (see ctrlShortcutsFirst).
+struct VimCtrlKeys {
+    bool previous = ctrlShortcutsFirst;
+
+    VimCtrlKeys() {
+        ctrlShortcutsFirst = false;
+    }
+    ~VimCtrlKeys() {
+        ctrlShortcutsFirst = previous;
+    }
+    VimCtrlKeys(const VimCtrlKeys &) = delete;
+    VimCtrlKeys &operator=(const VimCtrlKeys &) = delete;
+};
+
 std::shared_ptr<MockEnvironment> createMockEnvironment() {
     auto env = std::make_unique<MockEnvironment>();
 
@@ -324,6 +340,7 @@ struct TestSuitVim : public unittest::StaticTestSuit {
 
         for (auto &test : loadVimTests()) {
             newTest(test.name) = [name = test.name, tests = test.tests]() {
+                auto vimKeys = VimCtrlKeys{};
                 if (name.find("TODO") != std::string::npos) {
                     std::cout << "Test or tested code is not implemented yet"
                               << std::endl;
@@ -506,6 +523,7 @@ struct TestSuitVimGenerated : public unittest::StaticTestSuit {
         unittest::testResult = &this->testResult;
 
         newTest("generated cases behave as in vim") = [] {
+            auto vimKeys = VimCtrlKeys{};
             const auto directory = std::filesystem::path{"test/res/vimgen"};
             const auto knownPath = directory / "known_differences.txt";
             const auto known = loadKnownDifferences(knownPath);

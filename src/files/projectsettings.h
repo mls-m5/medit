@@ -29,6 +29,9 @@ struct ProjectSettings {
     /// "vertical_movement": "column" (j/k keep the screen column, as in vim)
     /// or "character" (they keep the character's index on the line).
     std::string verticalMovement;
+    /// "ctrl_keys": "medit" (Ctrl+key runs medit's shortcut before vim's
+    /// command for it) or "vim".
+    std::string ctrlKeys;
 
     bool operator==(const ProjectSettings &) const = default;
 
