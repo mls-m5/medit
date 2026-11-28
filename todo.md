@@ -38,7 +38,9 @@ Todo:
   - [ ] Select with mouse drag
 - [ ] File synch
   - [x] Detect when open buffer is changed on disk
-     - [ ] Prompt if buffer contains unsaved changes, otherwise replace
+     - [x] Prompt if buffer contains unsaved changes, otherwise replace
+       (done as: reload, merge when far apart, otherwise mark the conflict;
+       see docs/file-reload-design.md)
 - User interface
   - [x] Save unnamed buffers with popup with ctrl+s
   - [x] Jump to file under cursor (path, markdown links etc) `[[braces syntax]]`
@@ -47,6 +49,8 @@ Todo:
   - [ ] File name above buffers
   - [ ] Ctrl+tab switch between opened buffers
   - [ ] Layouts that handle splits
+  - [ ] Resize panels (project tree, console) by dragging their edge with the
+        mouse, and with a keyboard shortcut
   - [ ] Use formatting (palette) to handle grouping ({}) or hyperlink marking
   - [ ] Prompt if the user want to save beforeo exits
   - [ ] Prompt to diff pasted data to data in editor (more than per line)
