@@ -49,8 +49,12 @@ Todo:
   - [ ] File name above buffers
   - [ ] Ctrl+tab switch between opened buffers
   - [ ] Layouts that handle splits
-  - [ ] Resize panels (project tree, console) by dragging their edge with the
-        mouse, and with a keyboard shortcut
+  - [x] Resize panels (project tree, console) by dragging their edge with the
+        mouse, and with a keyboard shortcut (Ctrl+G, then the arrows)
+  - [ ] Projects without .git or .medit.json (e.g. started in the home
+        directory): use the start directory as the root without scanning it;
+        the tree reads a directory when it is expanded, and a palette command
+        makes the directory a project (writes .medit.json)
   - [ ] Use formatting (palette) to handle grouping ({}) or hyperlink marking
   - [ ] Prompt if the user want to save beforeo exits
   - [ ] Prompt to diff pasted data to data in editor (more than per line)
