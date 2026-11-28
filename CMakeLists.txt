@@ -78,12 +78,20 @@ file(
     ${CMAKE_BINARY_DIR}
     )
 
+# Copied when configuring; configure again when they change, so that the
+# build directory does not keep an old palette.
+set_property(
+    DIRECTORY
+    APPEND
+    PROPERTY CMAKE_CONFIGURE_DEPENDS
+    data/oblivion.json
+    data/oblivion-bg-black.json
+    )
+
 file(
     COPY
     data/oblivion.json
     data/oblivion-bg-black.json
-    data/init.lua
-    data/mode.lua
     data/UbuntuMono-Regular.ttf
     data/Source_Code_Pro
     data/example_playback_scripts
