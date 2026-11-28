@@ -175,9 +175,16 @@ generate vim tests from real vim
 - [ ] Segmentation fault when using goto symbol on std::numeric::pi
 - [x] Move cursor to the left when exiting input mode (like regular vim)
 - [x] When creating a new file and saving it, it does not show up in the quick open bar
-- [ ] When scrolling horizontally, selection is not moved like it should
-- [ ] The selection is not shown on the wrapped rows of a long line
-      (BufferView::drawSpecial mixes up screen rows and buffer lines)
+- [x] When scrolling horizontally, selection is not moved like it should
+- [x] The selection is not shown on the wrapped rows of a long line
+      (BufferView::drawSpecial mixed up screen rows and buffer lines)
+- [x] Wrapped rows lost characters at the right edge in files with 100 or
+      more lines (the wrap used an old width of the line numbers)
+- [ ] Wrapping counts characters, not terminal columns: lines with
+      double-width characters (e.g. Japanese) are cut off
+- [ ] Without a language server (no clangd), opening a .cpp file opens the
+      console with "Failed to initialize lsp plugin" and the editor stops
+      getting keys
 - [ ] p and P do not work in visual mode (should replace the selection)
 - [ ] Ctrl+X in visual mode stays in visual mode
 - [ ] Back history does not update when file is changed. Maybe make some way to update the cursor from revisions that could also be used for networking.
