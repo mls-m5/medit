@@ -252,7 +252,14 @@ void MainWindow::resize(size_t w, size_t h) {
     _commandPalette->width(width());
     _commandPalette->height(1);
 
-    _splitString = FString{width(), FChar{'-', 6}};
+    // A line above the console, joining the tree's divider where it ends.
+    auto split = std::string{};
+    for (size_t i = 0; i < width(); ++i) {
+        const auto isDivider =
+            _layout.sidebarWidth > 0 && i + 1 == _layout.sidebarWidth;
+        split += isDivider ? "┴" : "─";
+    }
+    _splitString = FString{split, Palette::lineNumbers};
 }
 
 void MainWindow::draw(IScreen &screen) {

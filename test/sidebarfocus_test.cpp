@@ -170,4 +170,19 @@ TEST_CASE("clicking the sidebar focuses it; the divider is inert") {
     EXPECT_FALSE(f.sidebarFocused());
 }
 
+TEST_CASE("the console's divider joins the tree's divider") {
+    sidebar_focus_test::WindowFixture f;
+    const auto plain = f.window._splitString;
+    ASSERT_EQ(plain.size(), 100u);
+    EXPECT_TRUE(plain.front().c == Utf8Char{"─"});
+
+    f.key({Key::F6}); // Opens the tree.
+    const auto &split = f.window._splitString;
+    const auto junction = f.window._layout.sidebarWidth - 1;
+    ASSERT_EQ(split.size(), 100u);
+    EXPECT_TRUE(split.at(junction).c == Utf8Char{"┴"});
+    EXPECT_TRUE(split.at(junction + 1).c == Utf8Char{"─"});
+    EXPECT_TRUE(split.at(0).c == Utf8Char{"─"});
+}
+
 TEST_SUIT_END
