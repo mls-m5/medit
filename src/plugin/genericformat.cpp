@@ -1,6 +1,8 @@
 #include "plugin/genericformat.h"
 #include "core/os.h"
 #include "files/extensions.h"
+#include "files/file.h"
+#include "text/buffer.h"
 #include "views/editor.h"
 #include <iostream>
 #include <string>
@@ -26,8 +28,9 @@ std::string findLatestClangFormat() {
 
 std::optional<Command> GenericFormat::formatCommand(
     const std::filesystem::path &path) {
-    // Paths are absolute, so they cannot be mistaken for options.
-    const auto file = path.string();
+    auto command = [&path](std::vector<std::string> arguments) {
+        return Command{std::move(arguments), path.parent_path()};
+    };
 
     if (isCpp(path) || isC(path) || isJs(path) || isJava(path) ||
         isCSharp(path)) {
@@ -36,7 +39,8 @@ std::optional<Command> GenericFormat::formatCommand(
             // TODO: Print error message
             return {};
         }
-        return Command{{clang, file, "-i"}};
+        // The name finds the .clang-format file and the language.
+        return command({clang, "--assume-filename=" + path.string()});
     }
 
     if (isHtml(path) || isXml(path) || isSvg(path)) {
@@ -44,41 +48,66 @@ std::optional<Command> GenericFormat::formatCommand(
             return {};
         }
         auto arguments = std::vector<std::string>{
-            "tidy", "-q", "-indent", "-m", "--tidy-mark", "no"};
+            "tidy", "-q", "-indent", "--tidy-mark", "no"};
         if (!isHtml(path)) {
             arguments.push_back("-xml");
         }
-        arguments.push_back(file);
-        return Command{std::move(arguments)};
+        return command(std::move(arguments));
     }
 
     if (isGo(path)) {
         if (!hasCommand("gofmt")) {
             return {};
         }
-        return Command{{"gofmt", "-w", file}};
+        return command({"gofmt"});
     }
 
     if (isCmakeLists(path)) {
         if (!hasCommand("cmake-format")) {
             return {};
         }
-        return Command{{"cmake-format", "-i", file}};
+        return command({"cmake-format", "-"});
     }
 
     // Python and Rust were always handled, also when the tool is missing; the
     // console then shows that it could not be started.
     if (isPython(path)) {
-        /// Use popenstream to parse error messages and annotate on line
-        return Command{{"black", "-q", file}};
+        return command({"black", "-q", "-"});
     }
 
     if (isRust(path)) {
-        /// Use popenstream to parse error messages and annotate on line
-        return Command{{"rustfmt", file}};
+        return command({"rustfmt", "--emit", "stdout"});
     }
 
     return {};
+}
+
+bool GenericFormat::isSuccess(const Command &command, int exitCode) {
+    if (exitCode == 0) {
+        return true;
+    }
+    return exitCode == 1 && !command.arguments.empty() &&
+           command.arguments.front() == "tidy";
+}
+
+std::optional<std::string> GenericFormat::formatText(
+    const std::filesystem::path &path,
+    const std::string &text,
+    std::string &errors) {
+    auto command = formatCommand(path);
+    if (!command) {
+        return std::nullopt;
+    }
+    command->input = text;
+    auto result = _runner.run(*command);
+    errors = std::move(result.errors);
+    if (!isSuccess(*command, result.exitCode)) {
+        return std::nullopt;
+    }
+    if (result.output.empty() && !text.empty()) {
+        return std::nullopt;
+    }
+    return std::move(result.output);
 }
 
 bool GenericFormat::format(Editor &editor) {
@@ -92,19 +121,31 @@ bool GenericFormat::format(Editor &editor) {
         return true;
     }
 
-    const auto command = formatCommand(std::filesystem::absolute(path));
-    if (!command) {
+    path = std::filesystem::absolute(path);
+    if (!formatCommand(path)) {
         return false;
     }
 
-    editor.save();
-    // stdout and stderr go to the console, as before.
-    const auto result =
-        _runner.run(*command, CommandOutput::to(std::cout, std::cerr));
-    if (result.exitCode == -1) {
-        std::cerr << result.errors << std::endl; // Could not be started.
+    // In memory: the result replaces only the changed lines, as one undo
+    // step, and the cursor follows the text. Saving is left to the caller.
+    auto &buffer = editor.buffer();
+    const auto input = fileBytes(buffer);
+    auto errors = std::string{};
+    auto formatted = formatText(path, input, errors);
+    if (!errors.empty()) {
+        std::cerr << errors; // To the console, as before.
     }
-    editor.load();
+    if (!formatted) {
+        std::cerr << "formatting " << path.filename().string() << " failed"
+                  << std::endl;
+        return true;
+    }
+    // fileBytes added a final newline the buffer does not have.
+    if (input.size() != buffer.text().size() && !formatted->empty() &&
+        formatted->back() == '\n') {
+        formatted->pop_back();
+    }
+    buffer.replaceText(*formatted);
 
     return true;
 }
