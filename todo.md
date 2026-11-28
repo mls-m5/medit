@@ -218,6 +218,16 @@ generate vim tests from real vim
 - [ ] p and P do not work in visual mode (should replace the selection)
 - [ ] Ctrl+X in visual mode stays in visual mode
 - [ ] Back history does not update when file is changed. Maybe make some way to update the cursor from revisions that could also be used for networking.
+- [ ] Priority soon: the threading in NCursesScreen. Problems show when
+      scrolling a lot. The screen queues every draw as a task with its own
+      copy of the text for the terminal thread (see the TODO in
+      NCursesScreen::draw)
+- [x] The changed files in the project tree did not follow edits in
+      directories without changes (only their directories were watched)
+- [ ] Diff views follow their file: a diff buffer that knows its repository
+      and path (like GitLogFile), Project passing on which paths changed,
+      and `git diff` run again on the job thread with the cursor kept on its
+      line. showGitDiff also runs git on the GUI thread today
 
 
 - [ ] Mark where on the line a annotation from lsp occucrs
