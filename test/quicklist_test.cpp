@@ -1,5 +1,7 @@
 #include "mls-unit-test/unittest.h"
+#include "mock/screen/mockscreen.h"
 #include "text/buffer.h"
+#include "text/displaycolumns.h"
 #include "views/quicklist.h"
 #include <string>
 #include <vector>
@@ -70,6 +72,33 @@ TEST_CASE("at most maxShown rows are shown") {
     ASSERT_EQ(list.shownValues().size(), QuickList::maxShown);
     ASSERT_EQ(quick_list_test::search(list, "item").size(),
               QuickList::maxShown);
+}
+
+TEST_CASE("rows fit the largest width, keeping the end of long texts") {
+    auto list = QuickList{nullptr, [] {
+                              return quick_list_test::items(
+                                  {"src/views/settingswindow.cpp", "a.cpp"});
+                          }};
+    list.maxRowWidth(20);
+    list.visible(true);
+    quick_list_test::search(list, "");
+    auto screen = MockScreen{};
+    screen.mock_draw_3.nice();
+    auto rows = std::vector<std::string>{};
+    screen.mock_draw_3.onCall([&](size_t, size_t, FStringView text) {
+        rows.push_back(static_cast<std::string>(FString{text}));
+    });
+    list.list().height(5);
+    list.list().draw(screen);
+    for (auto &row : rows) {
+        EXPECT_TRUE(textColumns(FString{row}) <= 20);
+    }
+    auto joined = std::string{};
+    for (auto &row : rows) {
+        joined += row + "\n";
+    }
+    // 18 columns for the text: the last 17 characters after "…".
+    EXPECT_NE(joined.find("…ettingswindow.cpp"), std::string::npos);
 }
 
 TEST_SUIT_END

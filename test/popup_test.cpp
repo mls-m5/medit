@@ -1,7 +1,11 @@
 #include "mls-unit-test/unittest.h"
 #include "mock/screen/mockscreen.h"
+#include "script/standardcommands.h"
 #include "text/displaycolumns.h"
+#include "views/commandpalette.h"
+#include "views/locator.h"
 #include "views/popup.h"
+#include "views/quicklistcontrol.h"
 #include "views/view.h"
 #include <string>
 #include <vector>
@@ -247,6 +251,53 @@ TEST_CASE("showing a popup closes the one before") {
     EXPECT_TRUE(first->isClosed());
     EXPECT_EQ(f.closed, 1);
     EXPECT_EQ(f.window.popup(), f.popup.get());
+}
+
+TEST_CASE("the palette is shown in a popup and closes with it") {
+    popup_test::PopupFixture f;
+    f.key({Key::KeyCombination, 'P', Modifiers::Ctrl});
+    ASSERT_NE(f.window.popup(), nullptr);
+    EXPECT_EQ(static_cast<std::string>(f.window.popup()->title()), "Commands");
+    EXPECT_TRUE(dynamic_cast<QuickListControl *>(f.window.popup()->content()));
+    EXPECT_TRUE(f.window._commandPalette->visible());
+    // Typing goes to the search line, not the file behind.
+    f.key({Key::Text, 'x'});
+    EXPECT_EQ(f.window._commandPalette->buffer().text(), "x");
+    EXPECT_EQ(f.window._editors.front()->buffer().text(), "");
+
+    f.key({Key::Escape});
+    EXPECT_EQ(f.window.popup(), nullptr);
+    EXPECT_FALSE(f.window._commandPalette->visible());
+
+    // Closed with Ctrl+W: cancelled too, and the editor has the keys again.
+    f.key({Key::KeyCombination, 'P', Modifiers::Ctrl});
+    f.key({Key::KeyCombination, 'W', Modifiers::Ctrl});
+    EXPECT_EQ(f.window.popup(), nullptr);
+    EXPECT_FALSE(f.window._commandPalette->visible());
+    EXPECT_TRUE(f.window.currentEditor() == f.window._editors.front().get());
+}
+
+TEST_CASE("a command from the palette can show a popup of its own") {
+    popup_test::PopupFixture f;
+    f.key({Key::KeyCombination, 'P', Modifiers::Ctrl});
+    for (char c : std::string_view{"settings"}) {
+        f.key({Key::Text, c});
+    }
+    f.key({Key::Text, '\n'});
+    ASSERT_NE(f.window.popup(), nullptr);
+    EXPECT_EQ(static_cast<std::string>(f.window.popup()->title()).substr(0, 8),
+              "Project ");
+    EXPECT_FALSE(f.window._commandPalette->visible());
+}
+
+TEST_CASE("the locator is shown in a popup") {
+    popup_test::PopupFixture f;
+    StandardCommands::get().namedCommands.at("show_locator").f(f.window._env);
+    ASSERT_NE(f.window.popup(), nullptr);
+    EXPECT_EQ(static_cast<std::string>(f.window.popup()->title()), "Open file");
+    f.key({Key::Escape});
+    EXPECT_EQ(f.window.popup(), nullptr);
+    EXPECT_FALSE(f.window._locator->visible());
 }
 
 TEST_SUIT_END

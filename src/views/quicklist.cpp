@@ -2,6 +2,7 @@
 #include "script/ienvironment.h"
 #include "syntax/palette.h"
 #include "text/buffer.h"
+#include "text/displaycolumns.h"
 #include <algorithm>
 #include <filesystem>
 #include <string>
@@ -124,25 +125,47 @@ void QuickList::filter() {
     auto textWidth = size_t{0};
     auto hintWidth = size_t{0};
     for (auto &row : rows) {
-        textWidth = std::max(textWidth, row.item->text.size());
-        hintWidth = std::max(hintWidth, row.item->hint.size());
+        textWidth = std::max(textWidth, textColumns(row.item->text));
+        hintWidth = std::max(hintWidth, textColumns(row.item->hint));
     }
     // Every row as wide as the widest, with a margin, so the list is drawn as
-    // a box over the editor instead of ragged lines.
-    const auto rowWidth = std::max(
+    // a box over the editor instead of ragged lines; at most maxRowWidth.
+    auto rowWidth = std::max(
         minWidth, textWidth + (hintWidth ? hintGap + hintWidth : 0) + 2);
+    if (_maxRowWidth) {
+        rowWidth = std::min(rowWidth, std::max<size_t>(_maxRowWidth, 4));
+    }
 
     for (auto &row : rows) {
-        auto line = FString{" ", Palette::standard};
-        line += highlighted(row.item->text, row.positions);
-        if (!row.item->hint.empty()) {
-            const auto hintStart = rowWidth - 1 - row.item->hint.size();
-            line += FString{std::string(hintStart - line.size(), ' '),
-                            Palette::standard};
-            line += FString{row.item->hint, Palette::comment};
+        auto hint = row.item->hint;
+        auto hintColumns = textColumns(hint);
+        if (hintColumns && hintColumns + hintGap + 10 > rowWidth) {
+            hint = {}; // No room: the text first.
+            hintColumns = 0;
         }
-        line += FString{std::string(rowWidth - line.size(), ' '),
-                        Palette::standard};
+        const auto room =
+            rowWidth - 2 - (hintColumns ? hintColumns + hintGap : 0);
+        auto text = highlighted(row.item->text, row.positions);
+        if (textColumns(text) > room) {
+            // The end is the most telling part of a path: cut the start.
+            while (!text.empty() && textColumns(text) + 1 > room) {
+                text.erase(text.begin());
+            }
+            text.insert(text.begin(), FString{"…", Palette::comment});
+        }
+        auto line = FString{" ", Palette::standard};
+        line += text;
+        if (hintColumns) {
+            const auto hintStart = rowWidth - 1 - hintColumns;
+            line += FString{std::string(hintStart - textColumns(line), ' '),
+                            Palette::standard};
+            line += FString{hint, Palette::comment};
+        }
+        const auto columns = textColumns(line);
+        if (columns < rowWidth) {
+            line += FString{std::string(rowWidth - columns, ' '),
+                            Palette::standard};
+        }
         _list.addLine(std::move(line), row.item->value);
         _shownValues.push_back(row.item->value);
     }

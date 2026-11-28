@@ -51,10 +51,20 @@ public:
     /// The rows currently shown, best first, as their values.
     std::vector<std::string> shownValues() const;
 
+    /// The rows are at most this wide (0: as wide as the widest needs).
+    void maxRowWidth(size_t width) {
+        _maxRowWidth = width;
+    }
+
+    ListView &list() {
+        return _list;
+    }
+
 private:
     ListView _list;
     PopulateFunctionT _populate;
     PopulateRetT _items;
     std::vector<FuzzyCandidate> _candidates;
     std::vector<std::string> _shownValues;
+    size_t _maxRowWidth = 0;
 };

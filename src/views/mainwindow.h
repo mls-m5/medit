@@ -28,6 +28,8 @@ struct MainWindow : public Window {
     std::shared_ptr<CompleteView> _completeView;
     /// Shown over everything and gets every key, see showPopup.
     std::shared_ptr<Popup> _popup;
+    /// The popup of the palette or the locator, while it is shown.
+    std::weak_ptr<Popup> _listPopup;
     SideBar _sidebar{this};
     MainWindowLayout _layout;
     bool _sidebarRequested = false;
@@ -113,6 +115,13 @@ struct MainWindow : public Window {
 
     /// Asks whether to delete selectedFile(), and does (remove_file).
     void askToRemoveFile();
+
+    /// Shows `list` (the palette, the locator) in a popup. `cancelled` runs
+    /// if the popup closes without the list's callback.
+    void showListPopup(std::shared_ptr<QuickList> list,
+                       FString title,
+                       std::function<void()> cancelled);
+    void closeListPopup();
 
     Editor *currentEditor() override;
 

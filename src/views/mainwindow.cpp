@@ -1,5 +1,6 @@
 
 #include "views/mainwindow.h"
+#include "views/quicklistcontrol.h"
 #include "completion/icompletionsource.h"
 #include "core/context.h"
 #include "core/coreenvironment.h"
@@ -176,6 +177,7 @@ MainWindow::MainWindow(CoreEnvironment &core,
 
     _locator->callback([this](auto &&path) {
         _locator->visible(false);
+        closeListPopup();
         _inputFocus = currentEditor();
         if (path.empty()) {
             return;
@@ -188,6 +190,8 @@ MainWindow::MainWindow(CoreEnvironment &core,
     _commandPalette->showLines(false);
     _commandPalette->callback([this](auto &&path) {
         _commandPalette->visible(false);
+        // Before the command, which may show a popup of its own.
+        closeListPopup();
         // Restore the editor before executing, so that a command that moves
         // focus (such as focus_sidebar) has the final say.
         resetFocus();
@@ -277,15 +281,6 @@ void MainWindow::resize(size_t w, size_t h) {
     _console->x(0);
     _console->y(_layout.editorHeight + 1);
 
-    _locator->x(0);
-    _locator->y(0);
-    _locator->width(width());
-    _locator->height(1);
-
-    _commandPalette->x(0);
-    _commandPalette->y(0);
-    _commandPalette->width(width());
-    _commandPalette->height(1);
 
     // A line above the console, joining the tree's divider where it ends.
     auto split = std::string{};
@@ -420,13 +415,6 @@ void MainWindow::draw(IScreen &screen) {
         screen.draw(0, _layout.editorHeight, _splitString);
     }
 
-    if (_inputFocus == _locator.get()) {
-        _locator->draw(screen);
-    }
-
-    if (_inputFocus == _commandPalette.get()) {
-        _commandPalette->draw(screen);
-    }
 
     if (_inputFocus != &_sidebar)
         _completeView->draw(screen);
@@ -986,10 +974,35 @@ void MainWindow::autoComplete() {
     }
 }
 
+void MainWindow::showListPopup(std::shared_ptr<QuickList> list,
+                               FString title,
+                               std::function<void()> cancelled) {
+    auto popup = std::make_shared<Popup>(this, std::move(title));
+    popup->content(std::make_shared<QuickListControl>(list));
+    popup->maxSize(100, 24);
+    // Closed some other way than Enter or Escape (Ctrl+W, another popup):
+    // as if cancelled.
+    popup->onClose([list = list.get(), cancelled = std::move(cancelled)] {
+        if (list->visible()) {
+            list->visible(false);
+            cancelled();
+        }
+    });
+    _listPopup = popup;
+    showPopup(popup);
+}
+
+void MainWindow::closeListPopup() {
+    if (auto popup = _listPopup.lock()) {
+        popup->close();
+    }
+    _listPopup.reset();
+}
+
 void MainWindow::showLocator() {
     _env->core().project().refresh();
     _locator->visible(true);
-    _inputFocus = _locator.get();
+    showListPopup(_locator, FString{"Open file"}, [this] { resetFocus(); });
 }
 
 void MainWindow::showFileSwitcher() {
@@ -1000,7 +1013,11 @@ void MainWindow::showFileSwitcher() {
 void MainWindow::showCommandPalette() {
     _paletteFromSidebar = _inputFocus == &_sidebar;
     _commandPalette->visible(true);
-    _inputFocus = _commandPalette.get();
+    showListPopup(_commandPalette, FString{"Commands"}, [this] {
+        if (_paletteFromSidebar) {
+            focusSidebar();
+        }
+    });
 }
 
 void MainWindow::focusSidebar() {
