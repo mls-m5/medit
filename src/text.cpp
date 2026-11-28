@@ -5,6 +5,7 @@
 #include "text/cursorops.cpp"
 #include "text/cursorrangeops.cpp"
 #include "text/diagnostics.cpp"
+#include "text/displaycolumns.cpp"
 #include "text/fchar.cpp"
 #include "text/fstring.cpp"
 #include "text/fstringview.cpp"

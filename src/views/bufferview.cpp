@@ -7,6 +7,7 @@
 #include "text/cursor.h"
 #include "text/cursorrange.h"
 #include "text/diagnostics.h"
+#include "text/displaycolumns.h"
 #include "text/fchar.h"
 #include "text/fstring.h"
 #include "views/iwindow.h"
@@ -86,11 +87,16 @@ void BufferView::draw(IScreen &screen) {
     for (size_t ty = 0; ty < height(); ++ty) {
         auto l = ty + yScroll();
         if (l < lines.size()) {
-            auto hasLineDiagnostics =
-                buffer().diagnostics().findLineDiagnostic(l);
-
             auto &vline = lines.at(l);
-            auto &line = vline.text;
+            // Of the buffer line, not the screen row (they differ when lines
+            // wrap).
+            auto hasLineDiagnostics =
+                buffer().diagnostics().findLineDiagnostic(vline.lineNum);
+
+            // Columns, not characters: wide characters take two and tabs
+            // reach the next tab stop.
+            const auto line =
+                visibleColumns(vline.text, xScroll(), textWidth());
 
             if (overSize > 0) {
                 screen.draw(x() + _numberWidth + maxWidth - xScroll(),
@@ -98,17 +104,18 @@ void BufferView::draw(IScreen &screen) {
                             overWidthFill);
             }
 
-            screen.draw(
-                x() + _numberWidth,
-                y() + ty,
-                line.substr(std::min(xScroll(), line.size()), textWidth()));
+            screen.draw(x() + _numberWidth, y() + ty, line);
 
-            if (hasLineDiagnostics) {
+            const auto lineColumns = textColumns(line);
+            if (hasLineDiagnostics && lineColumns + 2 < textWidth() &&
+                vline.start == 0) {
                 /// TODO: Fix this, just testing
-                screen.draw(
-                    x() + _numberWidth + line.size() + 2,
-                    y() + ty,
-                    FString{hasLineDiagnostics->message, Palette::comment});
+                screen.draw(x() + _numberWidth + lineColumns + 2,
+                            y() + ty,
+                            visibleColumns(FString{hasLineDiagnostics->message,
+                                                   Palette::comment},
+                                           0,
+                                           textWidth() - lineColumns - 2));
             }
 
             if (_showLines && vline.start == 0) {
@@ -275,8 +282,7 @@ void BufferView::drawSpecial(IScreen &screen,
             line += FString{" ", f};
         }
         // Clipped and scrolled like the text in draw().
-        const auto visibleLine =
-            line.substr(std::min(xScroll(), line.size()), textWidth());
+        const auto visibleLine = visibleColumns(line, xScroll(), textWidth());
         if (!visibleLine.empty()) {
             screen.draw(x() + _numberWidth, y() + ty, visibleLine);
         }
@@ -315,7 +321,7 @@ void BufferView::showLines(bool value) {
 }
 
 Position BufferView::screenPositionFromCursor(Position cursor) const {
-    return {x() + cursor.x() + _numberWidth, y() + cursor.y() - yScroll()};
+    return cursorToScreen(cursor);
 }
 
 Cursor BufferView::cursorFromScreenPosition(Position pos) const {
@@ -331,11 +337,11 @@ Cursor BufferView::cursorFromScreenPosition(Position pos) const {
 
     auto &vline = _virtualLines.at(local.y());
 
-    if (local.x() > vline.text.size()) {
-        local.x(vline.text.size());
-    }
+    // The character under the column (the first half of a wide one counts).
+    const auto index =
+        std::min(indexAtColumn(vline.text, local.x()), vline.text.size());
 
-    return {*_buffer, vline.start + local.x(), vline.lineNum};
+    return {*_buffer, vline.start + index, vline.lineNum};
 }
 
 Position BufferView::localFromScreenPosition(Position pos) const {
@@ -380,7 +386,7 @@ Position BufferView::cursorToLocal(Position pos) const {
 
     auto &vline = _virtualLines.at(virtualLineIndex);
 
-    return {pos.x() - vline.start, virtualLineIndex};
+    return {columnOf(vline.text, pos.x() - vline.start), virtualLineIndex};
 }
 
 bool BufferView::shouldWrap() const {
@@ -420,14 +426,26 @@ void BufferView::rewrapLines() {
     _virtualLines.clear();
     _virtualLineLookup.clear();
 
+    // Pieces of at most maxLineWidth columns, at least one character each.
+    // Tab stops count from the start of each piece, as it is drawn.
     auto splitLine = [&](FStringView str, size_t line) {
-        // Naive implementation
-        for (size_t i = 0; i < str.size(); i += maxLineWidth) {
+        for (size_t begin = 0; begin < str.size();) {
+            auto end = begin;
+            auto columns = size_t{0};
+            while (end < str.size()) {
+                const auto next = advance(str.at(end).c, columns);
+                if (end > begin && columns + next > maxLineWidth) {
+                    break;
+                }
+                columns += next;
+                ++end;
+            }
             _virtualLines.push_back({
-                .text = str.substr(i, maxLineWidth),
-                .start = i,
+                .text = str.substr(begin, end - begin),
+                .start = begin,
                 .lineNum = line,
             });
+            begin = end;
         }
     };
 
@@ -435,7 +453,10 @@ void BufferView::rewrapLines() {
     for (size_t i = 0; i < lines.size(); ++i) {
         auto &line = lines.at(i);
         _virtualLineLookup.push_back(_virtualLines.size());
-        if (line.size() > maxLineWidth) {
+        // A character takes at most a tab stop's columns: shorter lines
+        // need no counting.
+        if (line.size() * tabStop > maxLineWidth &&
+            textColumns(line) > maxLineWidth) {
             splitLine(line, i);
         }
         else {
