@@ -139,6 +139,7 @@ private:
     void apply(ProjectFiles files);
 
     void updateExtensions();
+    void notifySubscribers();
 
     /// The settings file, listed whatever the source returns (not for the
     /// changed source).
@@ -150,6 +151,8 @@ private:
     void fileChanged(const std::filesystem::path &path);
 
     ProjectSettings _settings;
+    /// The settings subscribers last heard about.
+    ProjectSettings _notifiedSettings;
 
     IFileSystem *_fileSystem = nullptr;
     ICommandRunner *_runner = nullptr;

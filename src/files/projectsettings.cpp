@@ -81,6 +81,21 @@ bool ProjectSettings::load(std::filesystem::path projectFile) {
         runCommand = it->value;
     }
 
+    // Read again on every load, so that removing a setting resets it.
+    tabWidth = 0;
+    if (auto it = json.find("tab_width"); it != json.end()) {
+        try {
+            tabWidth = std::stoul(it->value);
+        }
+        catch (std::exception &) {
+            logStatusMessage("tab_width in ", projectFile, " is not a number");
+        }
+    }
+    verticalMovement.clear();
+    if (auto it = json.find("vertical_movement"); it != json.end()) {
+        verticalMovement = it->value;
+    }
+
     if (auto it = json.find("debug"); it != json.end()) {
         if (auto command = it->find("command"); command != it->end()) {
             debug.command = command->string();

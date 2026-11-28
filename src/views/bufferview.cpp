@@ -96,7 +96,7 @@ void BufferView::draw(IScreen &screen) {
             // Columns, not characters: wide characters take two and tabs
             // reach the next tab stop.
             const auto line =
-                visibleColumns(vline.text, xScroll(), textWidth());
+                visibleColumns(vline.text, xScroll(), textWidth(), _tabWidth);
 
             if (overSize > 0) {
                 screen.draw(x() + _numberWidth + maxWidth - xScroll(),
@@ -282,7 +282,8 @@ void BufferView::drawSpecial(IScreen &screen,
             line += FString{" ", f};
         }
         // Clipped and scrolled like the text in draw().
-        const auto visibleLine = visibleColumns(line, xScroll(), textWidth());
+        const auto visibleLine =
+            visibleColumns(line, xScroll(), textWidth(), _tabWidth);
         if (!visibleLine.empty()) {
             screen.draw(x() + _numberWidth, y() + ty, visibleLine);
         }
@@ -315,6 +316,17 @@ size_t BufferView::numberWidth() const {
     return _numberWidth;
 }
 
+void BufferView::tabWidth(size_t value) {
+    value = std::max<size_t>(value, 1);
+    if (_tabWidth != value) {
+        _tabWidth = value;
+        rewrapLines();
+        if (auto w = window()) {
+            w->triggerRedraw();
+        }
+    }
+}
+
 void BufferView::showLines(bool value) {
     _showLines = value;
     _numberWidth = value * 3;
@@ -338,8 +350,8 @@ Cursor BufferView::cursorFromScreenPosition(Position pos) const {
     auto &vline = _virtualLines.at(local.y());
 
     // The character under the column (the first half of a wide one counts).
-    const auto index =
-        std::min(indexAtColumn(vline.text, local.x()), vline.text.size());
+    const auto index = std::min(indexAtColumn(vline.text, local.x(), _tabWidth),
+                                vline.text.size());
 
     return {*_buffer, vline.start + index, vline.lineNum};
 }
@@ -386,7 +398,8 @@ Position BufferView::cursorToLocal(Position pos) const {
 
     auto &vline = _virtualLines.at(virtualLineIndex);
 
-    return {columnOf(vline.text, pos.x() - vline.start), virtualLineIndex};
+    return {columnOf(vline.text, pos.x() - vline.start, _tabWidth),
+            virtualLineIndex};
 }
 
 bool BufferView::shouldWrap() const {
@@ -433,7 +446,7 @@ void BufferView::rewrapLines() {
             auto end = begin;
             auto columns = size_t{0};
             while (end < str.size()) {
-                const auto next = advance(str.at(end).c, columns);
+                const auto next = advance(str.at(end).c, columns, _tabWidth);
                 if (end > begin && columns + next > maxLineWidth) {
                     break;
                 }
@@ -455,8 +468,8 @@ void BufferView::rewrapLines() {
         _virtualLineLookup.push_back(_virtualLines.size());
         // A character takes at most a tab stop's columns: shorter lines
         // need no counting.
-        if (line.size() * tabStop > maxLineWidth &&
-            textColumns(line) > maxLineWidth) {
+        if (line.size() * std::max<size_t>(_tabWidth, 2) > maxLineWidth &&
+            textColumns(line, _tabWidth) > maxLineWidth) {
             splitLine(line, i);
         }
         else {

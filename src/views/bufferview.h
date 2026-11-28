@@ -1,5 +1,7 @@
 #pragma once
 
+#include "text/displaycolumns.h"
+
 #include "meditfwd.h"
 #include "text/formattype.h"
 #include "text/fstringview.h"
@@ -30,6 +32,12 @@ public:
     size_t numberWidth() const;
 
     void showLines(bool value);
+
+    /// Columns between tab stops.
+    void tabWidth(size_t);
+    size_t tabWidth() const {
+        return _tabWidth;
+    }
 
     /// A one-column scroll indicator at the right edge, with marks for lines
     /// with errors. The column is reserved while it is shown, also when all
@@ -87,6 +95,7 @@ private:
     std::vector<VirtualLine> _virtualLines;
     std::vector<size_t> _virtualLineLookup;
 
+    size_t _tabWidth = defaultTabWidth;
     bool _showLines = false;
     bool _showScrollbar = false;
     size_t _numberWidth = 3;

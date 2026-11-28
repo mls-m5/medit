@@ -227,12 +227,23 @@ void Project::apply(ProjectFiles files) {
                          _fileLimit,
                          " project files: the file list is incomplete");
     }
+    // Subscribers also hear about changed settings (an edited .medit.json
+    // changes no file list).
+    const auto settingsChanged = _settings != _notifiedSettings;
+    _notifiedSettings = _settings;
     if (files == _files) {
+        if (settingsChanged) {
+            notifySubscribers();
+        }
         return;
     }
     _files = std::move(files);
     updateExtensions();
     watchFiles();
+    notifySubscribers();
+}
+
+void Project::notifySubscribers() {
 
     std::erase_if(_subscribers, [](auto &s) { return s.expired(); });
     // A copy: a callback may subscribe or unsubscribe.

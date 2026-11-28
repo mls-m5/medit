@@ -90,26 +90,27 @@ size_t charColumns(Utf8Char c) {
     return contains(wide, value) ? 2 : 1;
 }
 
-size_t advance(Utf8Char c, size_t column) {
+size_t advance(Utf8Char c, size_t column, size_t tabWidth) {
     if (c == '\t') {
-        return tabStop - column % tabStop;
+        tabWidth = std::max<size_t>(tabWidth, 1);
+        return tabWidth - column % tabWidth;
     }
     return charColumns(c);
 }
 
-size_t columnOf(FStringView text, size_t index) {
+size_t columnOf(FStringView text, size_t index, size_t tabWidth) {
     auto column = size_t{0};
     const auto end = std::min(index, text.size());
     for (size_t i = 0; i < end; ++i) {
-        column += advance(text.at(i).c, column);
+        column += advance(text.at(i).c, column, tabWidth);
     }
     return column + (index - end);
 }
 
-size_t indexAtColumn(FStringView text, size_t column) {
+size_t indexAtColumn(FStringView text, size_t column, size_t tabWidth) {
     auto start = size_t{0};
     for (size_t i = 0; i < text.size(); ++i) {
-        const auto next = start + advance(text.at(i).c, start);
+        const auto next = start + advance(text.at(i).c, start, tabWidth);
         if (column < next) {
             return i;
         }
@@ -118,17 +119,20 @@ size_t indexAtColumn(FStringView text, size_t column) {
     return text.size() + (column - start);
 }
 
-size_t textColumns(FStringView text) {
-    return columnOf(text, text.size());
+size_t textColumns(FStringView text, size_t tabWidth) {
+    return columnOf(text, text.size(), tabWidth);
 }
 
-FString visibleColumns(FStringView text, size_t from, size_t width) {
+FString visibleColumns(FStringView text,
+                       size_t from,
+                       size_t width,
+                       size_t tabWidth) {
     auto ret = FString{};
     const auto to = from + width;
     auto column = size_t{0};
     for (size_t i = 0; i < text.size() && column < to; ++i) {
         const auto &c = text.at(i);
-        const auto columns = advance(c.c, column);
+        const auto columns = advance(c.c, column, tabWidth);
         const auto end = column + columns;
         if (end <= from && columns) {
             column = end;
