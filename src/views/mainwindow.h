@@ -1,5 +1,9 @@
 #pragma once
 
+#include "text/displaycolumns.h"
+
+#include <optional>
+
 #include "interactionhandling.h"
 #include "meditfwd.h"
 #include "script/jumplist.h"
@@ -28,6 +32,11 @@ struct MainWindow : public Window {
     bool _paletteFromSidebar = false;
     size_t _split = 10; // The console's preferred rows, with its separator
     size_t _sidebarWidth = MainWindowLayout::defaultSidebarWidth;
+    size_t _tabWidth = defaultTabWidth;
+    bool _verticalByColumn = true;
+    /// The settings' values last applied, to apply only changes.
+    std::optional<size_t> _appliedTabWidth;
+    std::optional<std::string> _appliedVerticalMovement;
 
     /// A drag that started on a divider.
     enum class Drag {
@@ -148,6 +157,15 @@ struct MainWindow : public Window {
 
     ///! Create a new editor
     void splitEditor();
+
+    /// Applies the project's editor settings (tab width, how j/k keep the
+    /// column) to the editors and the console, when they changed.
+    void applyEditorSettings();
+    void applyEditorSettings(Editor &);
+    /// Switches j/k between keeping the screen column and the character
+    /// position, until the setting changes. Not saved (TODO: global
+    /// settings).
+    void toggleVerticalMovement();
 
     ///! Close current editor window
     void closeEditor();

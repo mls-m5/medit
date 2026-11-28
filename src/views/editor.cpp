@@ -8,8 +8,10 @@
 #include "syntax/palette.h"
 #include "text/buffer.h"
 #include "text/cursorops.h"
+#include "text/displaycolumns.h"
 #include "views/editorcursor.h"
 #include "views/iwindow.h"
+#include <algorithm>
 #include <optional>
 #include <stdexcept>
 
@@ -108,6 +110,37 @@ Cursor Editor::fix(Cursor cursor) const {
 
 Cursor Editor::cursor() const {
     return this->fix(rawCursor());
+}
+
+Cursor Editor::moveVertically(Cursor from, long lines) {
+    auto &bufferLines = buffer().lines();
+    if (bufferLines.empty()) {
+        return from;
+    }
+    const auto last = static_cast<long>(bufferLines.size() - 1);
+    const auto y = std::clamp(static_cast<long>(from.y()) + lines, 0l, last);
+
+    if (!_verticalByColumn) {
+        // The raw cursor keeps its index, also past the end of short lines.
+        from.y(static_cast<size_t>(y));
+        return from;
+    }
+
+    const auto tabWidth = _bufferView.tabWidth();
+    auto column = size_t{};
+    if (_wantedColumn && _wantedColumn->first == from.pos()) {
+        column = _wantedColumn->second;
+    }
+    else {
+        const auto fitted = fix(from);
+        column = columnOf(bufferLines.at(fitted.y()), fitted.x(), tabWidth);
+    }
+
+    auto &line = bufferLines.at(static_cast<size_t>(y));
+    const auto x = std::min(indexAtColumn(line, column, tabWidth), line.size());
+    auto ret = Cursor{buffer(), x, static_cast<size_t>(y)};
+    _wantedColumn = {{ret.pos(), column}};
+    return ret;
 }
 
 Cursor Editor::rawCursor() const {

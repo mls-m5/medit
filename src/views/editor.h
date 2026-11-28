@@ -120,6 +120,20 @@ public:
     /// The cursor as stored, not fitted to the line.
     Cursor rawCursor() const;
 
+    /// `from` moved `lines` lines down (negative: up), as j and k do. By
+    /// column, the cursor keeps its screen column (wide characters and tabs
+    /// counted) across lines, remembered until the cursor moves otherwise;
+    /// by character it keeps its index on the line.
+    Cursor moveVertically(Cursor from, long lines);
+
+    void verticalByColumn(bool value) {
+        _verticalByColumn = value;
+        _wantedColumn.reset();
+    }
+    bool verticalByColumn() const {
+        return _verticalByColumn;
+    }
+
     /// Close the buffer and open another buffer previously opened in editor
     /// @return true if another buffer was found and false if no other buffer
     /// existed
@@ -145,6 +159,9 @@ private:
     std::optional<TrackedPosition> _selectionAnchor;
     /// Where the cursor was when the view was last fitted to it.
     Position _fittedCursor;
+    bool _verticalByColumn = true;
+    /// The column j and k keep, for the position they left the cursor at.
+    std::optional<std::pair<Position, size_t>> _wantedColumn;
     std::shared_ptr<IMode> _mode;
     FormatType _background = 1;
 

@@ -34,6 +34,10 @@ struct MotionCommand {
     MotionCommand &operator=(MotionCommand &&) = default;
     ~MotionCommand() = default;
 
+    MotionCommand(FT2 f, bool shouldFitCursor)
+        : f2{std::move(f)}
+        , shouldFitCursor{shouldFitCursor} {}
+
     MotionCommand(FT f, bool shouldFitCursor = true)
         : f2{[f](EditorCursor cursor) -> EditorCursor {
             return {cursor.editor(), f(cursor)};
@@ -76,8 +80,18 @@ std::function<Cursor(Cursor)> combine(Args... args) {
 const static auto map = std::map<FString, MotionCommand, std::less<>>{
     {"h", {wrap(left, false)}},
     {"l", {wrap(right, false)}},
-    {"j", {down, false}},
-    {"k", {up, false}},
+    // The editor decides how the column is kept (see the
+    // vertical_movement setting).
+    {"j",
+     {MotionCommand::FT2{[](EditorCursor c) -> EditorCursor {
+          return {c.editor(), c.editor().moveVertically(c.cursor(), 1)};
+      }},
+      false}},
+    {"k",
+     {MotionCommand::FT2{[](EditorCursor c) -> EditorCursor {
+          return {c.editor(), c.editor().moveVertically(c.cursor(), -1)};
+      }},
+      false}},
     {"b", {combine(wrap(left, true), wordBegin)}},
     {"w", {wrap(nextWord, true)}},
     {"e", {combine(wrap(right, true), wordEnd)}},

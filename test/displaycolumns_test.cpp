@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace display_columns_test {
 
@@ -178,6 +179,45 @@ TEST_CASE("an error message is shown on its line when lines wrap") {
     });
     view.editor.draw(screen);
     EXPECT_TRUE(messageRow == std::optional<size_t>{3});
+}
+
+TEST_CASE("j and k keep the screen column, or the character position") {
+    auto buffer = std::make_shared<Buffer>("abcdef\nあいう\nab\nabcdef\n");
+    auto editor = Editor{nullptr, buffer};
+    // The positions after each move (EXPECT_EQ would move twice on failure).
+    auto moves = [&](Position start, std::vector<long> steps) {
+        editor.cursor({*buffer, start.x(), start.y()});
+        auto ret = std::vector<Position>{};
+        for (auto lines : steps) {
+            editor.cursor(editor.moveVertically(editor.rawCursor(), lines));
+            ret.push_back(editor.cursor().pos());
+        }
+        return ret;
+    };
+
+    // By column (the default): column 4 is う on the wide line, and a short
+    // line does not make it forget column 4.
+    EXPECT_TRUE(
+        (moves({4, 0}, {1, 1, 1, -2, -1}) ==
+         std::vector<Position>{{2, 1}, {1, 2}, {4, 3}, {2, 1}, {4, 0}}));
+    // Column 3 is the second half of い, which counts as い; back up, it is
+    // still column 3. At the top it stays on the line.
+    EXPECT_TRUE((moves({3, 0}, {1, -1, -1}) ==
+                 std::vector<Position>{{1, 1}, {3, 0}, {3, 0}}));
+
+    // By character: the index is kept, whatever columns it covers.
+    editor.verticalByColumn(false);
+    EXPECT_TRUE(
+        (moves({4, 0}, {1, 2}) == std::vector<Position>{{2, 1}, {4, 3}}));
+    EXPECT_TRUE((moves({2, 0}, {1}) == std::vector<Position>{{2, 1}}));
+}
+
+TEST_CASE("tabs follow the tab width") {
+    auto view = display_columns_test::View{"a\tb\n", "/tmp/c.txt", 20};
+    EXPECT_EQ(view.rows().at(0), "a   b");
+    view.editor.bufferView().tabWidth(8);
+    EXPECT_EQ(view.rows().at(0), "a       b");
+    EXPECT_EQ(view.screen({2, 0}), (Position{12, 0}));
 }
 
 TEST_SUIT_END

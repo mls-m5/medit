@@ -64,6 +64,8 @@ StaticCommandRegister MainWindowReg{{
     {"toggle_sidebar", [](auto &&env) { env->mainWindow().toggleSidebar(); }},
     {"resize_panels",
      [](auto &&env) { env->mainWindow().startResizingPanels(); }},
+    {"toggle_vertical_movement",
+     [](auto &&env) { env->mainWindow().toggleVerticalMovement(); }},
 }};
 
 } // namespace
@@ -108,8 +110,11 @@ MainWindow::MainWindow(CoreEnvironment &core,
     _console->showLines(false);
     _console->buffer().assignFile(std::make_unique<UnsavableFile>("Console"));
     _env->console(_console.get());
-    // The tree and an open locator follow the project's file list.
+    applyEditorSettings();
+    // The tree and an open locator follow the project's file list, and the
+    // editors its settings.
     _projectFiles = _env->core().project().subscribeToFiles([this] {
+        applyEditorSettings();
         if (_sidebarRequested) {
             updateSidebarFiles();
         }
@@ -751,6 +756,51 @@ void MainWindow::splitEditor() {
         std::make_unique<Editor>(this, buffer.shared_from_this()));
     _editors.back()->showLines(true);
     _editors.back()->showScrollbar(true);
+    applyEditorSettings(*_editors.back());
+}
+
+void MainWindow::applyEditorSettings() {
+    auto &settings = _env->core().project().settings();
+    // Only a changed setting is applied, so that a toggle is kept until the
+    // setting itself changes. TODO: medit's global settings, between the
+    // project's and the default.
+    if (!_appliedTabWidth || *_appliedTabWidth != settings.tabWidth) {
+        _appliedTabWidth = settings.tabWidth;
+        _tabWidth = settings.tabWidth ? settings.tabWidth : defaultTabWidth;
+    }
+    if (!_appliedVerticalMovement ||
+        *_appliedVerticalMovement != settings.verticalMovement) {
+        _appliedVerticalMovement = settings.verticalMovement;
+        const auto &value = settings.verticalMovement;
+        if (!value.empty() && value != "column" && value != "character") {
+            statusMessage(FString{"vertical_movement should be \"column\" or "
+                                  "\"character\", not \"" +
+                                  value + "\""});
+        }
+        _verticalByColumn = value != "character";
+    }
+    for (auto &editor : _editors) {
+        applyEditorSettings(*editor);
+    }
+    applyEditorSettings(*_console);
+}
+
+void MainWindow::applyEditorSettings(Editor &editor) {
+    editor.bufferView().tabWidth(_tabWidth);
+    if (editor.verticalByColumn() != _verticalByColumn) {
+        editor.verticalByColumn(_verticalByColumn);
+    }
+}
+
+void MainWindow::toggleVerticalMovement() {
+    _verticalByColumn = !_verticalByColumn;
+    for (auto &editor : _editors) {
+        applyEditorSettings(*editor);
+    }
+    applyEditorSettings(*_console);
+    statusMessage(FString{_verticalByColumn
+                              ? "j/k keep the screen column"
+                              : "j/k keep the character position"});
 }
 
 void MainWindow::closeEditor() {
