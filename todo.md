@@ -10,6 +10,13 @@ generate vim tests from real vim
 - [x] Resize window
 - [x] Quick-open
 - [ ] Vim
+  - [ ] Rewrite the vim engine (one model for counts, operators and motions
+        instead of key maps per mode)
+  - [ ] Generate test cases from real vim: common commands and combinations
+        that can behave differently, written in the format of
+        test/res/vim_*.md; list where medit differs
+  - [ ] Fix the commands where medit differs from vim (found so far: p and P
+        in visual mode, Ctrl+X in visual mode stays in visual mode)
   - [ ] Implement a lot of stuff
   - [x] Multi-letter vim combinations
   - [x] Visual mode
