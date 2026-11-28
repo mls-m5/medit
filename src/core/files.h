@@ -59,6 +59,11 @@ public:
     // Return a buffer only if it is loaded
     std::shared_ptr<Buffer> find(std::filesystem::path path);
 
+    /// Every open buffer.
+    const std::vector<std::shared_ptr<Buffer>> &buffers() const {
+        return _buffers;
+    }
+
     /// A read-only view (an UnsavableFile) made with this title, or null.
     std::shared_ptr<Buffer> findReadOnly(const std::string &title);
 

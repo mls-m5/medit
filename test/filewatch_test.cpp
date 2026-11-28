@@ -11,6 +11,7 @@
 #include "mock/screen/mockscreen.h"
 #include "plugin/build.h"
 #include "plugin/run.h"
+#include "script/gitdiff.h"
 #include "script/gitlog.h"
 #include "script/standardcommands.h"
 #include "text/buffer.h"
@@ -702,6 +703,64 @@ TEST_CASE("the changed files follow edits in directories without changes") {
     // And the file drops out when its change is undone.
     file_watch_test::write(root / "src" / "views" / "view.cpp", "a");
     EXPECT_TRUE(f.runUntil([&] { return project.files().empty(); }));
+}
+
+TEST_CASE("an open diff view follows its file") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+
+    auto runner = createCommandRunner();
+    auto git = [&](std::vector<std::string> arguments) {
+        arguments.insert(arguments.begin(), "git");
+        const auto result = runner->run({arguments, f.project});
+        if (result.exitCode) {
+            throw std::runtime_error("git failed: " + result.errors);
+        }
+    };
+    git({"init", "-q"});
+    git({"config", "user.name", "Test"});
+    git({"config", "user.email", "test@example.com"});
+    git({"config", "commit.gpgsign", "false"});
+    const auto path = f.project / "sub" / "a.txt";
+    file_watch_test::write(path, "one\ntwo\nthree\n");
+    git({"add", "--all"});
+    git({"commit", "-q", "-m", "base"});
+    file_watch_test::write(path, "one\nTWO\nthree\n");
+    auto &project = f.core.project();
+    project.source(FileSourceKind::Changed);
+    project.refreshNow();
+
+    showGitDiff(window._env, path);
+    auto *editor = window.currentEditor();
+    auto &shown = editor->buffer();
+    ASSERT_NE(shown.text().find("+TWO"), std::string::npos);
+    const auto lines = shown.lines().size();
+    editor->cursor({shown, 1, lines - 2});
+
+    // Changed again on disk: the diff follows, the cursor keeps its line.
+    file_watch_test::write(path, "one\nTWO\nthree\nfour\n");
+    EXPECT_TRUE(f.runUntil(
+        [&] { return shown.text().find("+four") != std::string::npos; }));
+    EXPECT_EQ(&editor->buffer(), &shown);
+    EXPECT_EQ(editor->cursor().y(), lines - 2);
+    EXPECT_FALSE(shown.isChanged());
+
+    // Staged: still the same diff from HEAD, made again for the index.
+    git({"add", "sub/a.txt"});
+    f.runFor(std::chrono::milliseconds{300});
+    EXPECT_NE(shown.text().find("+four"), std::string::npos);
+
+    // Back as committed: no changes.
+    git({"reset", "-q"});
+    file_watch_test::write(path, "one\ntwo\nthree\n");
+    EXPECT_TRUE(f.runUntil([&] {
+        return shown.text().find("No changes in sub/a.txt") !=
+               std::string::npos;
+    }));
 }
 
 TEST_CASE("with the changed source, opening a project file shows its diff") {

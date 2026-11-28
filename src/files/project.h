@@ -61,6 +61,13 @@ public:
     [[nodiscard]] std::shared_ptr<void> subscribeToFiles(
         std::function<void()> callback);
 
+    /// `callback` runs on the GUI thread with each path in the watched
+    /// directories that may have changed on disk, for example a saved file
+    /// (also .git/index). Hints: a path may come more than once. The
+    /// subscription lasts as long as the returned handle.
+    [[nodiscard]] std::shared_ptr<void> subscribeToFileChanges(
+        std::function<void(const std::filesystem::path &)> callback);
+
     /// Used by the next refresh.
     void fileLimit(size_t limit) {
         _fileLimit = limit;
@@ -173,6 +180,9 @@ private:
     bool _refreshPending = false;
 
     std::vector<std::weak_ptr<std::function<void()>>> _subscribers;
+    std::vector<
+        std::weak_ptr<std::function<void(const std::filesystem::path &)>>>
+        _changeSubscribers;
 
     std::vector<std::pair<std::filesystem::path, size_t>> _extensions;
 

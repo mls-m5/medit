@@ -55,6 +55,16 @@ void Project::stopWatching() {
 
 void Project::fileChanged(const std::filesystem::path &path) {
     _tv();
+    {
+        std::erase_if(_changeSubscribers, [](auto &s) { return s.expired(); });
+        // A copy: a callback may subscribe or unsubscribe.
+        auto subscribers = _changeSubscribers;
+        for (auto &weak : subscribers) {
+            if (auto callback = weak.lock()) {
+                (*callback)(path);
+            }
+        }
+    }
     const auto gitDirectory = _settings.root / ".git";
     if (path.parent_path() == gitDirectory && path.filename() != "index" &&
         path.filename() != "HEAD") {
@@ -204,6 +214,16 @@ void Project::source(FileSourceKind kind) {
     ++_sourceGeneration;
     // A listing in flight is dropped when it arrives; this one follows it.
     refresh();
+}
+
+std::shared_ptr<void> Project::subscribeToFileChanges(
+    std::function<void(const std::filesystem::path &)> callback) {
+    _tv();
+    auto handle =
+        std::make_shared<std::function<void(const std::filesystem::path &)>>(
+            std::move(callback));
+    _changeSubscribers.push_back(handle);
+    return handle;
 }
 
 std::shared_ptr<void> Project::subscribeToFiles(

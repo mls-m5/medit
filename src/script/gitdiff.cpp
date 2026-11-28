@@ -8,8 +8,10 @@
 #include "text/cursorops.h"
 #include "text/linemerge.h"
 #include "views/editor.h"
+#include "views/mainwindow.h"
 #include <algorithm>
 #include <functional>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -99,51 +101,173 @@ FString formatGitDiff(std::string_view diff) {
     return FString::join(lines);
 }
 
-void showGitDiff(std::shared_ptr<IEnvironment> env,
-                 const std::filesystem::path &file) {
-    auto &runner = env->core().commandRunner();
+GitDiff gitDiffOf(ICommandRunner &runner, const std::filesystem::path &file) {
+    auto ret = GitDiff{};
     const auto path = std::filesystem::weakly_canonical(file);
 
     const auto topLevel = runner.run(
         {{"git", "rev-parse", "--show-toplevel"}, path.parent_path()});
     if (topLevel.exitCode) {
-        env->statusMessage({"Not in a git repository"});
-        return;
+        ret.error = "Not in a git repository";
+        return ret;
     }
-    const auto root = std::filesystem::path{trimNewline(topLevel.output)};
-    const auto relative = path.lexically_relative(root).generic_string();
+    ret.repository = std::filesystem::path{trimNewline(topLevel.output)};
+    ret.relative = path.lexically_relative(ret.repository).generic_string();
 
     // The whole status, so a rename is reported with both of its paths.
     const auto status = runner.run(
         {{"git", "status", "--porcelain=v1", "-z", "--untracked-files=all"},
-         root});
+         ret.repository});
     if (status.exitCode) {
-        logError("git status failed: ", status.errors);
-        env->statusMessage({"git status failed, see the console"});
-        return;
+        ret.error = "git status failed: " + status.errors;
+        return ret;
     }
     const auto entries = parseGitStatus(status.output);
     const auto entry =
-        std::find_if(entries.begin(),
-                     entries.end(),
-                     [&relative](const auto &e) { return e.path == relative; });
+        std::find_if(entries.begin(), entries.end(), [&ret](const auto &e) {
+            return e.path == ret.relative;
+        });
     if (entry == entries.end()) {
-        env->statusMessage(FString{"No changes in " + relative});
-        return;
+        return ret; // No changes.
     }
 
     const auto hasHead =
-        runner.run({{"git", "rev-parse", "--verify", "--quiet", "HEAD"}, root})
+        runner
+            .run({{"git", "rev-parse", "--verify", "--quiet", "HEAD"},
+                  ret.repository})
             .exitCode == 0;
-    const auto command = gitDiffCommand(*entry, root, hasHead);
+    const auto command = gitDiffCommand(*entry, ret.repository, hasHead);
     const auto result = runner.run(command);
     if (!isGitDiffSuccess(command, result)) {
-        logError("git diff failed: ", result.errors);
-        env->statusMessage({"git diff failed, see the console"});
+        ret.error = "git diff failed: " + result.errors;
+        return ret;
+    }
+    ret.changed = true;
+    ret.diff = result.output;
+    return ret;
+}
+
+void showGitDiff(std::shared_ptr<IEnvironment> env,
+                 const std::filesystem::path &file) {
+    const auto path = std::filesystem::weakly_canonical(file);
+    auto diff = gitDiffOf(env->core().commandRunner(), path);
+    if (!diff.error.empty()) {
+        if (diff.repository.empty()) {
+            env->statusMessage(FString{diff.error});
+        }
+        else {
+            logError(diff.error);
+            env->statusMessage({"git failed, see the console"});
+        }
+        return;
+    }
+    if (!diff.changed) {
+        env->statusMessage(FString{"No changes in " + diff.relative});
         return;
     }
 
-    showDiff(env, "git diff " + relative, result.output);
+    const auto title = "git diff " + diff.relative;
+    showReadOnly(env, title, formatGitDiff(diff.diff), [&] {
+        return std::make_unique<GitDiffFile>(title, path, diff.repository);
+    });
+}
+
+namespace {
+
+/// Replaces the text of the read-only buffer `buffer` with `text`, keeping
+/// the cursors of the editors showing it on their lines.
+void replaceShownText(std::shared_ptr<IEnvironment> env,
+                      Buffer &buffer,
+                      FString text) {
+    auto &window = env->mainWindow();
+    auto positions = std::vector<std::pair<Editor *, Position>>{};
+    for (auto &editor : window._editors) {
+        if (&editor->buffer() == &buffer) {
+            positions.push_back({editor.get(), editor->cursor().pos()});
+        }
+    }
+    buffer.clear();
+    buffer.history().clear();
+    insert(buffer.end(), std::move(text));
+    buffer.isColorsOld(false);
+    buffer.isChanged(false);
+    const auto lines = buffer.lines().size();
+    for (auto &[editor, position] : positions) {
+        const auto y = std::min<size_t>(position.y(), lines ? lines - 1 : 0);
+        const auto width = buffer.lines().at(y).size();
+        editor->cursor({buffer, std::min<size_t>(position.x(), width), y});
+    }
+    window.triggerRedraw();
+}
+
+void refreshGitDiff(std::shared_ptr<IEnvironment> env,
+                    std::shared_ptr<Buffer> buffer) {
+    auto *file = dynamic_cast<GitDiffFile *>(buffer->file());
+    if (!file) {
+        return;
+    }
+    if (file->refreshing) {
+        file->again = true; // Once more after this one, with what is new.
+        return;
+    }
+    file->refreshing = true;
+    auto &context = env->context();
+    context.jobQueue().addTask([env = std::weak_ptr{env},
+                                weak = std::weak_ptr{buffer},
+                                path = file->file(),
+                                &context] {
+        auto core = env.lock();
+        if (!core) {
+            return;
+        }
+        auto diff = gitDiffOf(core->core().commandRunner(), path);
+        context.guiQueue().addTask([env, weak, diff = std::move(diff)] {
+            auto locked = env.lock();
+            auto buffer = weak.lock();
+            if (!locked || !buffer) {
+                return;
+            }
+            auto *file = dynamic_cast<GitDiffFile *>(buffer->file());
+            if (!file) {
+                return;
+            }
+            file->refreshing = false;
+            if (diff.error.empty()) {
+                replaceShownText(locked,
+                                 *buffer,
+                                 diff.changed ? formatGitDiff(diff.diff)
+                                              : FString{"No changes in " +
+                                                        diff.relative + "\n"});
+            }
+            if (std::exchange(file->again, false)) {
+                refreshGitDiff(locked, buffer);
+            }
+        });
+    });
+}
+
+} // namespace
+
+void refreshGitDiffs(std::shared_ptr<IEnvironment> env,
+                     const std::filesystem::path &changed) {
+    auto path = std::optional<std::filesystem::path>{};
+    for (auto &buffer : env->core().files().buffers()) {
+        auto *file = dynamic_cast<GitDiffFile *>(buffer->file());
+        if (!file) {
+            continue;
+        }
+        if (!path) {
+            // As the diff view's path: the watched directory may be reached
+            // through a symlink.
+            path = std::filesystem::weakly_canonical(changed);
+        }
+        const auto git = file->repository() / ".git";
+        const auto concerns = *path == file->file() || *path == git / "index" ||
+                              *path == git / "HEAD";
+        if (concerns) {
+            refreshGitDiff(env, buffer);
+        }
+    }
 }
 
 void showReadOnly(std::shared_ptr<IEnvironment> env,

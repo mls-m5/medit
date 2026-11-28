@@ -119,6 +119,11 @@ MainWindow::MainWindow(CoreEnvironment &core,
     applyEditorSettings();
     // The tree and an open locator follow the project's file list, and the
     // editors its settings.
+    // Diff views follow the files they show.
+    _fileChanges = _env->core().project().subscribeToFileChanges(
+        [this](const std::filesystem::path &path) {
+            refreshGitDiffs(_env, path);
+        });
     _projectFiles = _env->core().project().subscribeToFiles([this] {
         applyEditorSettings();
         if (_sidebarRequested) {

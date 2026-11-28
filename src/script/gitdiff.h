@@ -2,6 +2,7 @@
 
 #include "core/icommandrunner.h"
 #include "files/gitstatus.h"
+#include "files/unsavablefile.h"
 #include "script/ienvironment.h"
 #include "text/fstring.h"
 #include <filesystem>
@@ -24,10 +25,56 @@ bool isGitDiffSuccess(const Command &command, const CommandResult &result);
 /// Diff output with colors for added, removed and header lines.
 FString formatGitDiff(std::string_view diff);
 
+/// The file of a diff view: read-only, and knows the file it shows, so that
+/// the view can follow it (see refreshGitDiffs).
+class GitDiffFile : public UnsavableFile {
+public:
+    GitDiffFile(std::string title,
+                std::filesystem::path file,
+                std::filesystem::path repository)
+        : UnsavableFile{std::move(title)}
+        , _file{std::move(file)}
+        , _repository{std::move(repository)} {}
+
+    const std::filesystem::path &file() const {
+        return _file;
+    }
+    const std::filesystem::path &repository() const {
+        return _repository;
+    }
+
+    /// A diff is being made, and whether another is wanted after it.
+    bool refreshing = false;
+    bool again = false;
+
+private:
+    std::filesystem::path _file;
+    std::filesystem::path _repository;
+};
+
+/// The diff of `file` from HEAD, staged and unstaged changes together.
+struct GitDiff {
+    std::filesystem::path repository; ///< Empty outside a repository
+    std::string relative;             ///< `file` in the repository
+    bool changed = false;             ///< False: no changes, or an error
+    std::string diff;                 ///< The diff text when changed
+    std::string error;                ///< Why there is no diff, if not clean
+};
+
+/// Runs git for the diff of `file`: call it on the job thread where it can
+/// wait.
+GitDiff gitDiffOf(ICommandRunner &runner, const std::filesystem::path &file);
+
 /// Opens the diff of `file` in the current editor, in a buffer that cannot be
-/// saved.
+/// saved. It follows the file: see refreshGitDiffs.
 void showGitDiff(std::shared_ptr<IEnvironment> env,
                  const std::filesystem::path &file);
+
+/// Makes the diff again, on the job thread, for the open diff views that
+/// `changed` concerns: the file itself, or the repository's index or HEAD.
+/// The cursors stay on their lines.
+void refreshGitDiffs(std::shared_ptr<IEnvironment> env,
+                     const std::filesystem::path &changed);
 
 /// Opens `text` in the current editor in a buffer named `title` that cannot
 /// be saved, reusing the one already open with that title. `makeFile` makes

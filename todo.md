@@ -238,10 +238,9 @@ generate vim tests from real vim
       NCursesScreen::draw)
 - [x] The changed files in the project tree did not follow edits in
       directories without changes (only their directories were watched)
-- [ ] Diff views follow their file: a diff buffer that knows its repository
-      and path (like GitLogFile), Project passing on which paths changed,
-      and `git diff` run again on the job thread with the cursor kept on its
-      line. showGitDiff also runs git on the GUI thread today
+- [x] Diff views follow their file (GitDiffFile, refreshGitDiffs)
+- [ ] Opening a diff (showGitDiff) still runs git on the GUI thread; the
+      updates after it run on the job thread
 
 
 - [ ] Mark where on the line a annotation from lsp occucrs

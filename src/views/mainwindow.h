@@ -34,6 +34,7 @@ struct MainWindow : public Window {
     MainWindowLayout _layout;
     bool _sidebarRequested = false;
     std::shared_ptr<void> _projectFiles; // Subscription to the file list
+    std::shared_ptr<void> _fileChanges;  // ... and to changes on disk
     bool _paletteFromSidebar = false;
     /// A command from the palette opened in the tree is running.
     bool _commandFromSidebar = false;
