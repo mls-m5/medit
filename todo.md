@@ -202,8 +202,9 @@ generate vim tests from real vim
       project's .medit.json and the defaults: tab_width, vertical_movement
 - [ ] toggle_vertical_movement could save to the global settings; now it
       lasts until the setting changes or medit restarts
-- [ ] Watch ~/.config/medit/settings.json: an edit outside the settings
-      window is seen at the next refresh of the project
+- [x] Watch ~/.config/medit/settings.json, also for edits outside the
+      settings window (if the directory exists when the project's file
+      list is first watched or changes)
 - [x] A settings window for the project's .medit.json (the settings
       command; the settings are described in settingsSchema)
 - [x] The settings window's Global tab (Tab switches)

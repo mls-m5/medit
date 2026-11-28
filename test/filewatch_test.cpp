@@ -555,6 +555,28 @@ TEST_CASE("the settings window writes .medit.json, which the editors follow") {
     EXPECT_EQ(window.popup(), nullptr);
 }
 
+TEST_CASE("an edit of the global settings outside medit is followed") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    auto *editor = window.currentEditor();
+    const auto global = globalSettingsPath();
+    std::filesystem::create_directories(global.parent_path());
+    // Watched from the next change of the file list on.
+    auto &project = f.core.project();
+    file_watch_test::write(f.project / "x.txt", "");
+    EXPECT_TRUE(f.runUntil([&] {
+        return project.watchedDirectories().contains(global.parent_path());
+    }));
+
+    file_watch_test::write(global, R"({"tab_width": 7})");
+    EXPECT_TRUE(
+        f.runUntil([&] { return editor->bufferView().tabWidth() == 7; }));
+}
+
 TEST_CASE("global settings apply where the project does not set them") {
     file_watch_test::Fixture f;
     MockScreen screen;

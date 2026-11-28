@@ -3,6 +3,7 @@
 #include "core/ijobqueue.h"
 #include "core/itimer.h"
 #include "core/meditlog.h"
+#include "files/config.h"
 #include "files/extensions.h"
 #include "files/ifilesystem.h"
 #include "files/projectsettings.h"
@@ -65,6 +66,13 @@ void Project::fileChanged(const std::filesystem::path &path) {
             }
         }
     }
+    // In the global settings' directory (also the project list, pipes, ...)
+    // only the settings change anything here.
+    if (auto global = globalSettingsPath();
+        !global.empty() && path.parent_path() == global.parent_path() &&
+        path != global) {
+        return;
+    }
     const auto gitDirectory = _settings.root / ".git";
     if (path.parent_path() == gitDirectory && path.filename() != "index" &&
         path.filename() != "HEAD") {
@@ -89,6 +97,13 @@ void Project::fileChanged(const std::filesystem::path &path) {
 void Project::watchFiles() {
     _tv();
     auto directories = std::set<std::filesystem::path>{};
+    // The global settings, read with the project's (see
+    // ProjectSettings::load).
+    if (auto global = globalSettingsPath();
+        !global.empty() &&
+        _fileSystem->stat(global.parent_path()).isDirectory) {
+        directories.insert(global.parent_path());
+    }
     const auto &root = _files.root;
     if (!root.empty()) {
         directories.insert(root);
