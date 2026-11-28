@@ -27,6 +27,7 @@
 #include "project_test.cpp"
 #include "quicklist_test.cpp"
 #include "scrollbar_test.cpp"
+#include "selectiondraw_test.cpp"
 #include "serializescreen_test.cpp"
 #include "settings_test.cpp"
 #include "shortcut_test.cpp"

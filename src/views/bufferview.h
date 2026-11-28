@@ -66,6 +66,9 @@ private:
 
     void rewrapLines();
 
+    /// The columns for the line numbers, given the buffer's line count.
+    size_t wantedNumberWidth() const;
+
     void drawScrollbar(IScreen &) const;
 
     /// Columns for text: the width without line numbers and the indicator.

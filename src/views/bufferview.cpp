@@ -54,6 +54,7 @@ BufferView::BufferView(IView *parent, std::shared_ptr<Buffer> buffer)
     : ScrollView{parent}
     , _buffer(std::move(buffer)) {
     subscribeToBuffer();
+    rewrapLines();
 }
 
 void BufferView::draw(IScreen &screen) {
@@ -62,9 +63,11 @@ void BufferView::draw(IScreen &screen) {
     }
     PROFILE_FUNCTION();
 
+    // The wrapping depends on the width of the line numbers.
+    if (_numberWidth != wantedNumberWidth()) {
+        rewrapLines();
+    }
     auto &lines = _virtualLines;
-
-    _numberWidth = getLineNumWidth(lines.size()) + 2;
     auto fillStr =
         FString{std::string(_numberWidth, ' '), Palette::lineNumbers};
 
@@ -230,55 +233,52 @@ void BufferView::drawSpecial(IScreen &screen,
         return;
     }
 
-    auto &lines = _virtualLines;
+    const auto begin = range.begin().pos();
+    const auto end = range.end().pos();
+    const auto &bufferLines = _buffer->lines();
 
     for (size_t ty = 0; ty < height(); ++ty) {
-        auto l = ty + yScroll();
-        bool isAffected = false;
-        bool shouldDrawNewline = false;
-        if (l < lines.size()) {
-            auto line = FString{lines.at(l).text};
-            if (range.begin().y() == range.end().y() &&
-                l == range.begin().y()) {
-                // Selection on a single line
-                for (auto i = range.begin().x();
-                     i < line.size() && i < range.endPosition().x();
-                     ++i) {
-                    line.at(i).f = f;
-                }
-                isAffected = true;
-            }
-            else if (l > range.begin().y() && l < range.end().y()) {
-                // Selection on a full line
-                line.format(f);
-                isAffected = true;
-                shouldDrawNewline = true;
-            }
-            else if (l == range.begin().y()) {
-                // Selection on first line in multi line selection
-                for (auto i = range.begin().x(); i < line.size(); ++i) {
-                    line.at(i).f = f;
-                    isAffected = true;
-                }
-                shouldDrawNewline = true;
-            }
-            else if (l == range.end().y()) {
-                // Selection on last line in multi line selection
-                for (size_t i = 0; i < range.end().x() && i < line.size();
-                     ++i) {
-                    line.at(i).f = f;
-                    isAffected = true;
-                }
-            }
-            if (!line.empty() && isAffected) {
-                screen.draw(x() + _numberWidth, y() + ty, line);
-            }
-            if (shouldDrawNewline) {
-                /// Draw the newline after
-                screen.draw(x() + _numberWidth + line.size(),
-                            y() + ty,
-                            FString{" ", f});
-            }
+        const auto l = ty + yScroll();
+        if (l >= _virtualLines.size()) {
+            break;
+        }
+        // A screen row shows a piece of a buffer line when wrapping.
+        const auto &vline = _virtualLines.at(l);
+        const auto lineNum = vline.lineNum;
+        if (lineNum < begin.y() || lineNum > end.y()) {
+            continue;
+        }
+        const auto pieceBegin = vline.start;
+        const auto pieceEnd = vline.start + vline.text.size();
+        // The selected columns of the buffer line; past its end the newline
+        // is selected too.
+        const auto selectedBegin = lineNum == begin.y() ? begin.x() : 0;
+        const auto selectedEnd =
+            lineNum == end.y() ? end.x() : std::numeric_limits<size_t>::max();
+        const auto isLastPiece = lineNum >= bufferLines.size() ||
+                                 pieceEnd >= bufferLines.at(lineNum).size();
+        const auto hasNewline =
+            isLastPiece && lineNum < end.y() && selectedBegin <= pieceEnd;
+
+        auto line = FString{vline.text};
+        bool isAffected = hasNewline;
+        for (auto i = std::max(selectedBegin, pieceBegin);
+             i < std::min(selectedEnd, pieceEnd);
+             ++i) {
+            line.at(i - pieceBegin).f = f;
+            isAffected = true;
+        }
+        if (!isAffected) {
+            continue;
+        }
+        if (hasNewline) {
+            line += FString{" ", f};
+        }
+        // Clipped and scrolled like the text in draw().
+        const auto visibleLine =
+            line.substr(std::min(xScroll(), line.size()), textWidth());
+        if (!visibleLine.empty()) {
+            screen.draw(x() + _numberWidth, y() + ty, visibleLine);
         }
     }
 }
@@ -404,8 +404,13 @@ void BufferView::bufferChangedEvent() {
     }
 }
 
+size_t BufferView::wantedNumberWidth() const {
+    return getLineNumWidth(_buffer->lines().size()) + 2;
+}
+
 void BufferView::rewrapLines() {
     PROFILE_FUNCTION();
+    _numberWidth = wantedNumberWidth();
     auto maxLineWidth = std::max<size_t>(textWidth(), 1);
     maxLineWidth = std::min(_maxWrapLength, maxLineWidth);
     if (!shouldWrap()) {
