@@ -21,8 +21,13 @@ TEST_CASE("sidebar leaves editor splits and console inside the window") {
 TEST_CASE("hidden or narrow sidebar leaves all columns for editors") {
     auto hidden = MainWindowLayout::calculate(100, 30, 2, false, false, 10);
     ASSERT_EQ(hidden.sidebarWidth, 0u);
+    // Too narrow for the preferred width: the tree shrinks...
     auto narrow = MainWindowLayout::calculate(40, 30, 2, true, false, 10);
-    ASSERT_EQ(narrow.sidebarWidth, 0u);
+    ASSERT_EQ(narrow.sidebarWidth, 24u);
+    ASSERT_EQ(narrow.editorColumns(0, 2), 8u);
+    // ...and is hidden when not even its minimum fits.
+    auto tooNarrow = MainWindowLayout::calculate(30, 30, 2, true, false, 10);
+    ASSERT_EQ(tooNarrow.sidebarWidth, 0u);
     auto wide = MainWindowLayout::calculate(41, 30, 2, true, false, 10);
     ASSERT_EQ(wide.editorColumns(0, 2), 8u);
 }
@@ -38,6 +43,19 @@ TEST_CASE("small window layouts never exceed the available dimensions") {
             ASSERT_EQ(layout.editorX(1, 2) + layout.editorColumns(1, 2), width);
         }
     }
+}
+
+TEST_CASE("the preferred sizes are kept within the window") {
+    // A wider tree when asked for, leaving the editors their minimum.
+    auto wide = MainWindowLayout::calculate(100, 30, 1, true, true, 10, 40);
+    ASSERT_EQ(wide.sidebarWidth, 40u);
+    auto tooWide = MainWindowLayout::calculate(100, 30, 1, true, true, 10, 99);
+    ASSERT_EQ(tooWide.sidebarWidth, 92u);
+    auto tooNarrow = MainWindowLayout::calculate(100, 30, 1, true, true, 10, 3);
+    ASSERT_EQ(tooNarrow.sidebarWidth, MainWindowLayout::minimumSidebarWidth);
+    // The console never takes the last editor row.
+    auto tall = MainWindowLayout::calculate(100, 30, 1, true, true, 100);
+    ASSERT_EQ(tall.editorHeight, 1u);
 }
 
 TEST_CASE("tree uses only registered paths and sorts directories first") {

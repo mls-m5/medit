@@ -62,6 +62,8 @@ StaticCommandRegister MainWindowReg{{
     {"goto_definition", [](auto &&env) { env->mainWindow().gotoDefinition(); }},
     {"auto_complete", [](auto &&env) { env->mainWindow().autoComplete(); }},
     {"toggle_sidebar", [](auto &&env) { env->mainWindow().toggleSidebar(); }},
+    {"resize_panels",
+     [](auto &&env) { env->mainWindow().startResizingPanels(); }},
 }};
 
 } // namespace
@@ -230,7 +232,8 @@ void MainWindow::resize(size_t w, size_t h) {
                                           _editors.size(),
                                           _sidebarRequested,
                                           _env->showConsole(),
-                                          _split);
+                                          _split,
+                                          _sidebarWidth);
     _sidebar.visible(_layout.sidebarWidth > 0);
     _sidebar.x(0);
     _sidebar.y(0);
@@ -338,6 +341,28 @@ void MainWindow::updateCursor(IScreen &screen) const {
 }
 
 bool MainWindow::keyPress(std::shared_ptr<IEnvironment> env) {
+    if (_resizingPanels) {
+        const auto key = env->key();
+        if (key == KeyEvent{Key::Left}) {
+            resizePanels(-1, 0);
+        }
+        else if (key == KeyEvent{Key::Right}) {
+            resizePanels(1, 0);
+        }
+        else if (key == KeyEvent{Key::Up}) {
+            resizePanels(0, 1);
+        }
+        else if (key == KeyEvent{Key::Down}) {
+            resizePanels(0, -1);
+        }
+        else if (key == KeyEvent{Key::Escape} ||
+                 (key.key == Key::Text &&
+                  (key.symbol == '\n' || key.symbol == '\r'))) {
+            _resizingPanels = false;
+            statusMessage(FString{""});
+        }
+        return true; // Other keys do nothing until it ends.
+    }
     const auto sidebarOrEditorFocused =
         _inputFocus == &_sidebar ||
         _inputFocus == _editors.at(_currentEditor).get();
@@ -496,6 +521,12 @@ void MainWindow::paste(std::string text) {
 }
 
 bool MainWindow::mouseDown(int x, int y) {
+    _drag = Drag::None;
+    if (_layout.consoleRows > 0 &&
+        y == static_cast<int>(_layout.editorHeight)) {
+        _drag = Drag::Console; // The line above the console.
+        return true;
+    }
     if (_sidebar.visible() && x >= 0 && y >= 0 &&
         static_cast<size_t>(x) < _sidebar.width() &&
         static_cast<size_t>(y) < _sidebar.height()) {
@@ -506,6 +537,8 @@ bool MainWindow::mouseDown(int x, int y) {
         }
         else {
             _sidebar.dividerClicked(y);
+            _drag = Drag::Sidebar;
+            _dragStartX = x;
             triggerRedraw();
         }
         return true; // The divider must not fall through to an editor.
@@ -519,6 +552,68 @@ bool MainWindow::mouseDown(int x, int y) {
         }
     }
     return false;
+}
+
+bool MainWindow::mouseMove(int x, int y) {
+    switch (_drag) {
+    case Drag::None:
+        return false;
+    case Drag::Sidebar:
+        if (x != _dragStartX) {
+            // The divider follows the mouse; once moved sideways, the drag
+            // resizes (and no longer scrolls).
+            _dragStartX = -1;
+            resizePanels(
+                std::max(x, 0) + 1 - static_cast<int>(_layout.sidebarWidth), 0);
+        }
+        else {
+            _sidebar.dividerClicked(y);
+            triggerRedraw();
+        }
+        return true;
+    case Drag::Console:
+        // The separator follows the mouse.
+        resizePanels(0, static_cast<int>(_layout.editorHeight) - y);
+        return true;
+    }
+    return false;
+}
+
+bool MainWindow::mouseUp(int, int) {
+    const auto wasDragging = _drag != Drag::None;
+    _drag = Drag::None;
+    return wasDragging;
+}
+
+void MainWindow::startResizingPanels() {
+    _resizingPanels = true;
+    statusMessage(FString{
+        "Resize panels: arrows change the tree and the console, Enter or "
+        "Escape when done"});
+}
+
+void MainWindow::resizePanels(int sidebarColumns, int consoleRows) {
+    if (sidebarColumns && _layout.sidebarWidth > 0) {
+        const auto wanted =
+            static_cast<int>(_layout.sidebarWidth) + sidebarColumns;
+        _sidebarWidth = static_cast<size_t>(std::max(
+            wanted, static_cast<int>(MainWindowLayout::minimumSidebarWidth)));
+    }
+    if (consoleRows && _layout.consoleRows > 0) {
+        // The layout shows `_split - 1` rows (see MainWindowLayout).
+        const auto wanted = static_cast<int>(_layout.consoleRows) + consoleRows;
+        _split = static_cast<size_t>(std::max(wanted, 1)) + 1;
+    }
+    resize();
+    // Kept within the window: what the layout allowed is the new preference,
+    // so that growing again starts from what is shown.
+    if (_layout.sidebarWidth > 0) {
+        _sidebarWidth = _layout.sidebarWidth;
+    }
+    if (_layout.consoleRows > 0) {
+        _split = _layout.consoleRows + 1;
+    }
+    triggerRedraw();
 }
 
 void MainWindow::copy(bool shouldCut) {

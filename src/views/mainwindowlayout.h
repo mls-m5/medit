@@ -10,12 +10,22 @@ struct MainWindowLayout {
     size_t editorHeight = 0;
     size_t consoleRows = 0; // Includes the separator, excludes the status bar.
 
-    static MainWindowLayout calculate(size_t width,
-                                      size_t height,
-                                      size_t editorCount,
-                                      bool sidebarRequested,
-                                      bool showConsole,
-                                      size_t split) {
+    /// The tree is never narrower than this; it is hidden instead.
+    static constexpr size_t minimumSidebarWidth = 15;
+    static constexpr size_t defaultSidebarWidth = 25;
+    static constexpr size_t minimumEditorWidth = 8;
+
+    /// `split` is the console's preferred rows (with its separator) and
+    /// `sidebarWidth` the tree's preferred width (with its divider). Both
+    /// shrink to leave room for the editors.
+    static MainWindowLayout calculate(
+        size_t width,
+        size_t height,
+        size_t editorCount,
+        bool sidebarRequested,
+        bool showConsole,
+        size_t split,
+        size_t sidebarWidth = defaultSidebarWidth) {
         MainWindowLayout result;
         const auto contentHeight = height > 0 ? height - 1 : 0;
         // Leave at least one editor row when the console is visible.
@@ -23,12 +33,11 @@ struct MainWindowLayout {
             result.consoleRows = std::min(split - 1, contentHeight - 1);
         }
         result.editorHeight = contentHeight - result.consoleRows;
-        constexpr size_t sidebarWidth = 25;
-        constexpr size_t minimumEditorWidth = 8;
+        const auto editorsNeed = editorCount * minimumEditorWidth;
         if (sidebarRequested && result.editorHeight > 0 && editorCount > 0 &&
-            width >= sidebarWidth &&
-            (width - sidebarWidth) / editorCount >= minimumEditorWidth) {
-            result.sidebarWidth = sidebarWidth;
+            width >= editorsNeed + minimumSidebarWidth) {
+            result.sidebarWidth = std::clamp(
+                sidebarWidth, minimumSidebarWidth, width - editorsNeed);
         }
         result.editorWidth = width - result.sidebarWidth;
         return result;

@@ -6,6 +6,7 @@
 #include "mock/screen/mockscreen.h"
 #include "script/standardcommands.h"
 #include "views/mainwindow.h"
+#include "views/mainwindowlayout.h"
 #include <cstdlib>
 #include <filesystem>
 #include <optional>
@@ -114,7 +115,7 @@ TEST_CASE("F3 still toggles visibility and F6 does not focus a hidden panel") {
     EXPECT_FALSE(f.window._sidebar.visible());
     EXPECT_FALSE(f.sidebarFocused());
 
-    sidebar_focus_test::WindowFixture narrow{30};
+    sidebar_focus_test::WindowFixture narrow{20};
     narrow.key({Key::F6});
     EXPECT_FALSE(narrow.window._sidebar.visible());
     EXPECT_FALSE(narrow.sidebarFocused());
@@ -194,6 +195,95 @@ TEST_CASE("the palette shows F3 and F6 for the tree commands") {
     // The named command does what F3 does.
     sc.namedCommands.at("toggle_sidebar").f(f.window._env);
     EXPECT_TRUE(f.window._sidebar.visible());
+}
+
+TEST_CASE("dragging the tree's divider sideways resizes the tree") {
+    sidebar_focus_test::WindowFixture f;
+    f.key({Key::F6}); // Opens the tree.
+    auto &layout = f.window._layout;
+    ASSERT_EQ(layout.sidebarWidth, 25u);
+
+    // The divider is the tree's last column.
+    EXPECT_TRUE(f.window.mouseDown(24, 5));
+    EXPECT_TRUE(f.window.mouseMove(34, 5));
+    ASSERT_EQ(layout.sidebarWidth, 35u);
+    EXPECT_TRUE(f.window.mouseMove(29, 6));
+    ASSERT_EQ(layout.sidebarWidth, 30u);
+    EXPECT_TRUE(f.window.mouseUp(29, 6));
+    // The editor follows; moves after the release do nothing.
+    ASSERT_EQ(f.window._editors.front()->x(), 30u);
+    EXPECT_FALSE(f.window.mouseMove(50, 6));
+    ASSERT_EQ(layout.sidebarWidth, 30u);
+
+    // Kept within the window, leaving the editor its minimum.
+    f.window.mouseDown(29, 5);
+    f.window.mouseMove(99, 5);
+    ASSERT_EQ(layout.sidebarWidth, 100u - MainWindowLayout::minimumEditorWidth);
+    f.window.mouseMove(0, 5);
+    ASSERT_EQ(layout.sidebarWidth, MainWindowLayout::minimumSidebarWidth);
+    f.window.mouseUp(0, 5);
+}
+
+TEST_CASE("dragging along the divider scrolls the tree instead") {
+    sidebar_focus_test::WindowFixture f;
+    f.key({Key::F6});
+    f.window.mouseDown(24, 1);
+    f.window.mouseMove(24, 20);
+    f.window.mouseUp(24, 20);
+    ASSERT_EQ(f.window._layout.sidebarWidth, 25u);
+}
+
+TEST_CASE("dragging the console's separator resizes the console") {
+    sidebar_focus_test::WindowFixture f;
+    f.window._env->showConsole(true);
+    f.window.resize();
+    auto &layout = f.window._layout;
+    const auto separator = static_cast<int>(layout.editorHeight);
+    const auto rows = layout.consoleRows;
+
+    EXPECT_TRUE(f.window.mouseDown(50, separator));
+    f.window.mouseMove(50, separator - 5);
+    ASSERT_EQ(layout.consoleRows, rows + 5);
+    ASSERT_EQ(static_cast<int>(layout.editorHeight), separator - 5);
+    f.window.mouseUp(50, separator - 5);
+    // Never all of the window.
+    f.window.mouseDown(50, static_cast<int>(layout.editorHeight));
+    f.window.mouseMove(50, 0);
+    ASSERT_EQ(layout.editorHeight, 1u);
+    f.window.mouseUp(50, 0);
+}
+
+TEST_CASE("the arrow keys resize the panels until Enter or Escape") {
+    sidebar_focus_test::WindowFixture f;
+    f.key({Key::F6});
+    f.window._env->showConsole(true);
+    f.window.resize();
+    f.window.resetFocus();
+    auto &layout = f.window._layout;
+    const auto rows = layout.consoleRows;
+
+    f.key({Key::KeyCombination, 'G', Modifiers::Ctrl});
+    f.key({Key::Right});
+    f.key({Key::Right});
+    f.key({Key::Left});
+    f.key({Key::Up});
+    f.key({Key::Up});
+    ASSERT_EQ(layout.sidebarWidth, 26u);
+    ASSERT_EQ(layout.consoleRows, rows + 2);
+    f.key({Key::Escape});
+    EXPECT_FALSE(f.window._resizingPanels);
+    // The arrows move the cursor again.
+    f.key({Key::Right});
+    ASSERT_EQ(layout.sidebarWidth, 26u);
+    ASSERT_EQ(StandardCommands::get().shortcutDescription("resize_panels"),
+              "Ctrl+G");
+}
+
+TEST_CASE("the named commands still work from their keys") {
+    sidebar_focus_test::WindowFixture f;
+    EXPECT_FALSE(f.window._env->showConsole());
+    f.key({Key::KeyCombination, 'T', Modifiers::Ctrl});
+    EXPECT_TRUE(f.window._env->showConsole());
 }
 
 TEST_SUIT_END

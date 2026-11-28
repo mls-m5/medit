@@ -26,7 +26,19 @@ struct MainWindow : public Window {
     bool _sidebarRequested = false;
     std::shared_ptr<void> _projectFiles; // Subscription to the file list
     bool _paletteFromSidebar = false;
-    size_t _split = 10;
+    size_t _split = 10; // The console's preferred rows, with its separator
+    size_t _sidebarWidth = MainWindowLayout::defaultSidebarWidth;
+
+    /// A drag that started on a divider.
+    enum class Drag {
+        None,
+        Sidebar, // The tree's divider: sideways resizes, up and down scrolls
+        Console, // The line above the console: resizes it
+    };
+    Drag _drag = Drag::None;
+    int _dragStartX = 0;
+    /// Arrow keys resize the panels until Enter or Escape.
+    bool _resizingPanels = false;
     FString _splitString;
     IKeySink *_inputFocus = nullptr;
     std::vector<std::weak_ptr<Buffer>> _buffersToUpdate;
@@ -82,6 +94,16 @@ struct MainWindow : public Window {
     void paste(std::string text);
 
     bool mouseDown(int x, int y) override;
+    /// A move with the button held, after mouseDown.
+    bool mouseMove(int x, int y);
+    bool mouseUp(int x, int y);
+
+    /// Lets the arrow keys resize the tree (left, right) and the console
+    /// (up, down) until Enter or Escape.
+    void startResizingPanels();
+    /// Changes the tree's width and the console's rows by the given amounts,
+    /// within what the window allows.
+    void resizePanels(int sidebarColumns, int consoleRows);
     void copy(bool shouldCut);
 
     // Window management ----------
