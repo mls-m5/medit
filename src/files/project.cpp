@@ -88,8 +88,14 @@ void Project::watchFiles() {
     }
     // Closest to the root first, when there are too many.
     auto candidates = std::vector<std::filesystem::path>{};
+    // The directories of the files, and those the source asks for (the
+    // changed source lists only some files).
+    auto starts = _files.directories;
     for (auto &file : _files.files) {
-        for (auto dir = file.parent_path();
+        starts.push_back(file.parent_path());
+    }
+    for (auto &start : starts) {
+        for (auto dir = start;
              !root.empty() && dir != root && dir.has_relative_path() &&
              dir.native().starts_with(root.native());
              dir = dir.parent_path()) {

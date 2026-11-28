@@ -70,6 +70,11 @@ public:
     /// limit); beyond that, changes are noticed at the next refresh.
     static constexpr size_t maxWatchedDirectories = 2000;
 
+    /// The directories watched for changes to the file list.
+    const std::set<std::filesystem::path> &watchedDirectories() const {
+        return _watched;
+    }
+
     /// Stops watching for changes. Called before the job queues stop, since
     /// the watcher posts to them.
     void stopWatching();

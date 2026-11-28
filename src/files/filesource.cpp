@@ -4,6 +4,7 @@
 #include "files/gitstatus.h"
 #include "files/ifilesystem.h"
 #include <algorithm>
+#include <set>
 #include <string_view>
 
 namespace {
@@ -130,7 +131,9 @@ public:
         auto ret = ProjectFiles{root, {}, false};
         if (root.empty() || !listRepository(root, limit, ret)) {
             ret.fellBack = !root.empty();
+            return ret;
         }
+        listDirectories(root, limit, ret);
         return ret;
     }
 
@@ -189,6 +192,39 @@ private:
             files.status[path] = std::string{entry.index, entry.worktree};
         }
         return true;
+    }
+
+    /// The directories of the files Git lists (as the Git source lists
+    /// them), where an edit can change the status of a file.
+    void listDirectories(const Path &root, size_t limit, ProjectFiles &files) {
+        const auto result = _runner.run({{"git",
+                                          "ls-files",
+                                          "-z",
+                                          "--cached",
+                                          "--others",
+                                          "--exclude-standard"},
+                                         root});
+        if (result.exitCode != 0) {
+            return;
+        }
+        auto directories = std::set<Path>{};
+        auto output = std::string_view{result.output};
+        while (!output.empty() && directories.size() < limit) {
+            const auto end = output.find('\0');
+            const auto name = output.substr(0, end);
+            output = end == std::string_view::npos ? std::string_view{}
+                                                   : output.substr(end + 1);
+            if (name.empty()) {
+                continue;
+            }
+            const auto parent = (root / Path{std::string{name}})
+                                    .lexically_normal()
+                                    .parent_path();
+            if (parent != root) {
+                directories.insert(parent);
+            }
+        }
+        files.directories.assign(directories.begin(), directories.end());
     }
 
     ICommandRunner &_runner;

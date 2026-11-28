@@ -21,6 +21,10 @@ struct ProjectFiles {
     /// Two-letter Git status ("XY" as in `git status --porcelain`) of each
     /// file, for the changed source; empty for the others.
     std::map<Path, std::string> status;
+    /// More directories to watch than those of `files`: the changed source
+    /// lists only some files, but a change in any directory of the
+    /// repository can change the list. Absolute, sorted, unique.
+    std::vector<Path> directories;
 
     bool operator==(const ProjectFiles &) const = default;
 };

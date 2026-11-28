@@ -194,6 +194,29 @@ TEST_CASE("the changed source lists changed files with their status") {
     ASSERT_EQ(files.status.at(root / "src/untracked file.txt"), "??");
 }
 
+TEST_CASE("the changed source names every directory with files to watch") {
+    git_source_test::Directory dir;
+    git_source_test::Git git;
+    const auto root = dir.path;
+    git.init(root);
+    git_source_test::write(root / "top.cpp");
+    git_source_test::write(root / "src" / "views" / "a.cpp");
+    git_source_test::write(root / "docs" / "b.md");
+    git_source_test::write(root / ".gitignore", "build/\n");
+    git_source_test::write(root / "build" / "out.o");
+    git(root, {"add", "--all"});
+    git(root, {"commit", "-q", "-m", "base"});
+    git_source_test::write(root / "docs" / "b.md", "changed");
+
+    auto source = createChangedSource(*git.runner, localFileSystem());
+    const auto files = source->list(root, 1000);
+    // Only docs has a change, but an edit in src/views would make one.
+    EXPECT_EQ(files.files.size(), 1u);
+    EXPECT_TRUE((files.directories ==
+                 std::vector<std::filesystem::path>{root / "docs",
+                                                    root / "src" / "views"}));
+}
+
 TEST_CASE("the changed source keeps to a root inside the repository") {
     git_source_test::Directory dir;
     git_source_test::Git git;

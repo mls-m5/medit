@@ -448,6 +448,52 @@ TEST_CASE("a .gitignore change updates the Git file list") {
     EXPECT_TRUE(has(root / "kept.txt"));
 }
 
+TEST_CASE("the changed files follow edits in directories without changes") {
+    file_watch_test::Fixture f;
+    auto runner = createCommandRunner();
+    auto git = [&](std::vector<std::string> arguments) {
+        arguments.insert(arguments.begin(), "git");
+        const auto result = runner->run({arguments, f.project});
+        if (result.exitCode) {
+            throw std::runtime_error("git failed: " + result.errors);
+        }
+    };
+    git({"init", "-q"});
+    git({"config", "user.name", "Test"});
+    git({"config", "user.email", "test@example.com"});
+    git({"config", "commit.gpgsign", "false"});
+    const auto root = f.project;
+    file_watch_test::write(root / "top.cpp", "a");
+    std::filesystem::create_directories(root / "src" / "views");
+    file_watch_test::write(root / "src" / "views" / "view.cpp", "a");
+    git({"add", "--all"});
+    git({"commit", "-q", "-m", "base"});
+
+    auto &project = f.core.project();
+    project.source(FileSourceKind::Changed);
+    EXPECT_TRUE(f.runUntil([&] { return project.files().empty(); }));
+    project.refreshNow();
+    ASSERT_EQ(project.files().size(), 0u);
+    // Where no file has changes yet. (Waiting for the list alone is not
+    // enough to test this: git status can rewrite .git/index right after a
+    // commit, which refreshes the list anyway.)
+    EXPECT_TRUE(project.watchedDirectories().contains(root / "src" / "views"));
+
+    // No changed file there yet: the directory is watched anyway.
+    file_watch_test::write(root / "src" / "views" / "view.cpp", "b");
+    EXPECT_TRUE(f.runUntil([&] {
+        return project.files() == std::vector<std::filesystem::path>{
+                                      root / "src" / "views" / "view.cpp"};
+    }));
+    EXPECT_EQ(
+        project.projectFiles().status.at(root / "src" / "views" / "view.cpp"),
+        " M");
+
+    // And the file drops out when its change is undone.
+    file_watch_test::write(root / "src" / "views" / "view.cpp", "a");
+    EXPECT_TRUE(f.runUntil([&] { return project.files().empty(); }));
+}
+
 TEST_CASE("with the changed source, opening a project file shows its diff") {
     file_watch_test::Fixture f;
     MockScreen screen;
