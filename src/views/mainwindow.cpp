@@ -562,6 +562,11 @@ bool MainWindow::open(std::filesystem::path path,
 }
 
 Editor *MainWindow::currentEditor() {
+    if (_popup && !_popup->isClosed()) {
+        if (auto editor = _popup->currentEditor()) {
+            return editor; // A text field in the popup.
+        }
+    }
     if (_locator->visible()) {
         return _locator.get();
     }

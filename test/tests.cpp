@@ -37,6 +37,8 @@
 #include "sidebarfocus_test.cpp"
 // After sidebarfocus_test.cpp: uses its window fixture.
 #include "popup_test.cpp"
+// After popup_test.cpp: uses its grid.
+#include "form_test.cpp"
 #include "trackedposition_test.cpp"
 #include "utf8char_test.cpp"
 #include "vim_test.cpp"

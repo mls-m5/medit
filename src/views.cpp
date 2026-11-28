@@ -1,6 +1,8 @@
 #include "views/bufferview.cpp"
 #include "views/commandpalette.cpp"
 #include "views/completeview.cpp"
+#include "views/controls/controls.cpp"
+#include "views/controls/form.cpp"
 #include "views/console.cpp"
 #include "views/editor.cpp"
 #include "views/editorcursor.cpp"

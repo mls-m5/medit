@@ -36,6 +36,10 @@ public:
 
     //! @see IWindow
     void close() override;
+    /// The content's editor, for example a text field being edited.
+    Editor *currentEditor() override {
+        return _content ? _content->currentEditor() : nullptr;
+    }
 
     //! @see IView
     void draw(IScreen &) override;
