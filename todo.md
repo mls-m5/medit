@@ -1,7 +1,8 @@
 # Todo
 Todo:
-git tree in side view, or editor or bottom (havent decided yet.
-view specific git commits
+- [x] git tree: `git_log` (and `git_log_file`) shows `git log --graph` in a
+      read-only buffer in the editor
+- [x] view specific git commits: Enter (or F2) on a commit in the log shows it
 generate vim tests from real vim
 
 
