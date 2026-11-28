@@ -300,6 +300,7 @@ void MainWindow::placePopup() {
     // Over the editors, or over everything but the status line if they are
     // too small for it.
     auto x = _layout.sidebarWidth;
+    auto y = size_t{0};
     auto w = _layout.editorWidth;
     auto h = _layout.editorHeight;
     if (w < 20 || h < 5) {
@@ -307,8 +308,17 @@ void MainWindow::placePopup() {
         w = width();
         h = height() > 0 ? height() - 1 : 0;
     }
+    // Centered when there is more room than it wants.
+    if (auto max = _popup->maxWidth(); max && w > max) {
+        x += (w - max) / 2;
+        w = max;
+    }
+    if (auto max = _popup->maxHeight(); max && h > max) {
+        y += (h - max) / 2;
+        h = max;
+    }
     _popup->x(x);
-    _popup->y(0);
+    _popup->y(y);
     _popup->width(w);
     _popup->height(h);
 }

@@ -220,6 +220,25 @@ TEST_CASE("a popup that closes itself is dropped") {
     EXPECT_EQ(f.window.popup(), nullptr);
 }
 
+TEST_CASE("a popup with a largest size is centered in a larger window") {
+    popup_test::PopupFixture f;
+    f.show();
+    f.popup->maxSize(60, 10);
+    f.window.resize(100, 30);
+    const auto editorHeight = f.window._layout.editorHeight;
+    EXPECT_EQ(f.popup->x(), 20u);
+    EXPECT_EQ(f.popup->width(), 60u);
+    EXPECT_EQ(f.popup->y(), (editorHeight - 10) / 2);
+    EXPECT_EQ(f.popup->height(), 10u);
+
+    // Smaller than that: all the room there is.
+    f.window.resize(50, 8);
+    EXPECT_EQ(f.popup->x(), 0u);
+    EXPECT_EQ(f.popup->width(), 50u);
+    EXPECT_EQ(f.popup->y(), 0u);
+    EXPECT_EQ(f.popup->height(), f.window._layout.editorHeight);
+}
+
 TEST_CASE("showing a popup closes the one before") {
     popup_test::PopupFixture f;
     f.show();

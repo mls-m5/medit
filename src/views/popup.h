@@ -30,6 +30,19 @@ public:
         _title = std::move(value);
     }
 
+    /// At most this many columns and rows (0: no limit); centered in the
+    /// area the window gives it when there is more room.
+    void maxSize(size_t width, size_t height) {
+        _maxWidth = width;
+        _maxHeight = height;
+    }
+    size_t maxWidth() const {
+        return _maxWidth;
+    }
+    size_t maxHeight() const {
+        return _maxHeight;
+    }
+
     /// Called once when the popup closes.
     void onClose(std::function<void()> f) {
         _onClose = std::move(f);
@@ -57,4 +70,6 @@ private:
     FString _title;
     std::shared_ptr<IControl> _content;
     std::function<void()> _onClose;
+    size_t _maxWidth = 0;
+    size_t _maxHeight = 0;
 };

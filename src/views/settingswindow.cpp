@@ -177,5 +177,7 @@ void showSettings(std::shared_ptr<IEnvironment> env) {
     auto popup = std::make_shared<Popup>(&env->mainWindow(),
                                          FString{"Settings: " + title});
     popup->content(form);
+    // The rows, the frame and the lines below them; not wider than needed.
+    popup->maxSize(100, form->rows() + 2 + 3);
     env->mainWindow().showPopup(popup);
 }
