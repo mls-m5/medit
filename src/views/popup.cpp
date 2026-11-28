@@ -87,6 +87,11 @@ bool Popup::keyPress(std::shared_ptr<IEnvironment> env) {
     if (isClosed()) {
         return false;
     }
+    // Ctrl+W closes the popup, not the buffer behind it (or medit).
+    if (env->key() == KeyEvent{Key::KeyCombination, 'W', Modifiers::Ctrl}) {
+        close();
+        return true;
+    }
     if (_content && _content->keyPress(env)) {
         return true;
     }

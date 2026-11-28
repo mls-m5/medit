@@ -189,7 +189,19 @@ bool TextField::keyPress(std::shared_ptr<IEnvironment> env) {
         change(std::move(text));
         return true;
     }
-    _editor->keyPress(env);
+    // Only the shortcuts for editing text: the others (save, open, the
+    // palette, ...) would work on this field's editor.
+    const auto isWordMove = (key.key == Key::Left || key.key == Key::Right) &&
+                            key.modifiers == Modifiers::Ctrl;
+    const auto isShortcut =
+        key.modifiers != Modifiers::None && key.key != Key::Text && !isWordMove;
+    const auto isTextShortcut =
+        key.key == Key::KeyCombination && key.modifiers == Modifiers::Ctrl &&
+        std::string_view{"CXZY\b"}.find(key.symbol.front()) !=
+            std::string_view::npos;
+    if (!isShortcut || isTextShortcut) {
+        _editor->keyPress(env);
+    }
     return true; // An editing field takes every key.
 }
 

@@ -10,8 +10,9 @@
 /// gives it an area (see MainWindow::showPopup), draws it last and gives it
 /// every key until it closes. The content is one control inside the frame.
 ///
-/// Keys go to the content first. A key it does not handle and Escape close
-/// the popup; it closes as well when the content calls close().
+/// Keys go to the content first, but Ctrl+W, which closes the popup. Escape
+/// closes it if the content does not use it; it closes as well when the
+/// content calls close().
 class Popup : public Window {
 public:
     Popup(IWindow *parent, FString title = {});

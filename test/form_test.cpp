@@ -1,6 +1,8 @@
+#include "main.h"
 #include "mls-unit-test/unittest.h"
 #include "mock/screen/mockscreen.h"
 #include "views/controls/controls.h"
+#include "views/commandpalette.h"
 #include "views/controls/form.h"
 #include "views/popup.h"
 #include <memory>
@@ -237,6 +239,46 @@ TEST_CASE("Escape is left to the popup the form is in") {
     EXPECT_EQ(f.form->current(), 2u);
     f.send({Key::Escape});
     EXPECT_TRUE(f.popup->isClosed());
+}
+
+TEST_CASE("Ctrl+W closes the popup, also while a field is edited") {
+    const auto ctrlW = KeyEvent{Key::KeyCombination, 'W', Modifiers::Ctrl};
+    {
+        form_test::Fixture f;
+        auto *editor = f.window._editors.front().get();
+        auto *buffer = &editor->buffer();
+        f.send(ctrlW);
+        EXPECT_TRUE(f.popup->isClosed());
+        EXPECT_EQ(&editor->buffer(), buffer); // Not closed behind it.
+        EXPECT_FALSE(medit::main::shouldQuit);
+    }
+    {
+        form_test::Fixture f;
+        f.form->current(5);
+        f.rows();
+        f.enter();
+        f.type("x");
+        f.send(ctrlW);
+        EXPECT_TRUE(f.popup->isClosed());
+        EXPECT_FALSE(medit::main::shouldQuit);
+        EXPECT_EQ(f.build->value(), "make"); // The edit is dropped.
+    }
+}
+
+TEST_CASE("an edited field ignores shortcuts other than text editing") {
+    form_test::Fixture f;
+    f.form->current(5);
+    f.rows();
+    f.enter();
+    f.send({Key::KeyCombination, 'S', Modifiers::Ctrl}); // Save
+    f.send({Key::KeyCombination, 'P', Modifiers::Ctrl}); // The palette
+    f.send({Key::Left, {}, Modifiers::Alt});             // Back
+    EXPECT_TRUE(f.build->editing());
+    EXPECT_FALSE(f.window._commandPalette->visible());
+    f.type(" -j8");
+    f.enter();
+    EXPECT_EQ(f.build->value(), "make -j8");
+    EXPECT_FALSE(medit::main::shouldQuit);
 }
 
 TEST_CASE("a long form scrolls to the selected row with its section") {
