@@ -202,6 +202,12 @@ generate vim tests from real vim
       project's .medit.json and the defaults: tab_width, vertical_movement.
       toggle_vertical_movement could save there; now it lasts until the
       setting changes or medit restarts
+- [x] A settings window for the project's .medit.json (the settings
+      command; the settings are described in settingsSchema)
+- [ ] The settings window's Global tab, once there are global settings
+      (see the mockup with Project and Global tabs)
+- [ ] Escape takes a second in the terminal: ncurses waits ESCDELAY (1000
+      ms by default) for a key sequence. Something like set_escdelay(25)
 - [ ] Per-buffer indentation: a buffer's own tab width (and indentation)
       over the project's, from the file (.editorconfig, or guessed from its
       indentation) or a command; kept on the Buffer so that all its views
