@@ -1,5 +1,10 @@
 # Todo
 Todo:
+git tree in side view, or editor or bottom (havent decided yet.
+view specific git commits
+generate vim tests from real vim
+
+
 - [x] Show/hide console
 - [x] Resize window
 - [x] Quick-open
