@@ -36,6 +36,11 @@ add_test(NAME medit_tests
     COMMAND medit_tests
     )
 
+# The tests read these from the build directory: copy them again when one is
+# added, removed or changed.
+file(GLOB_RECURSE MEDIT_TEST_RESOURCES CONFIGURE_DEPENDS res/*)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
+    ${MEDIT_TEST_RESOURCES})
 file(
     COPY res
     DESTINATION test
