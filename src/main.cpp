@@ -172,6 +172,12 @@ struct User {
         if (auto ce = std::get_if<MouseDownEvent>(&e)) {
             mainWindow.mouseDown(ce->x, ce->y);
         }
+        if (auto ce = std::get_if<MouseMoveEvent>(&e)) {
+            mainWindow.mouseMove(ce->x, ce->y);
+        }
+        if (auto ce = std::get_if<MouseUpEvent>(&e)) {
+            mainWindow.mouseUp(ce->x, ce->y);
+        }
     }
 };
 

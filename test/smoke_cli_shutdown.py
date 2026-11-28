@@ -63,6 +63,10 @@ def check(binary):
             assert process.poll() == 0, f"medit exited with {process.poll()}"
             assert b"\x1b[?1049l" in output, "alternate screen was not left"
             assert b"\x1bc" not in output, "terminal was reset after endwin"
+            # Drag reports (turned on for resizing panels) must be turned off,
+            # or the shell keeps receiving mouse moves.
+            assert output.rfind(b"\x1b[?1002l") > output.rfind(b"\x1b[?1002h"), \
+                "mouse drag reports were not turned off"
             assert termios.tcgetattr(slave) == original, "terminal attributes were not restored"
         finally:
             if process.poll() is None:

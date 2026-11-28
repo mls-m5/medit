@@ -709,6 +709,21 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
                                       _screen->cache.charHeight};
 
             break;
+
+        case SDL_MOUSEBUTTONUP:
+            return MouseUpEvent{1,
+                                sdlEvent.button.x / _screen->cache.charWidth,
+                                sdlEvent.button.y / _screen->cache.charHeight};
+
+        case SDL_MOUSEMOTION:
+            // Only drags: moves with the left button held.
+            if (sdlEvent.motion.state & SDL_BUTTON_LMASK) {
+                return MouseMoveEvent{
+                    1,
+                    sdlEvent.motion.x / _screen->cache.charWidth,
+                    sdlEvent.motion.y / _screen->cache.charHeight};
+            }
+            break;
         }
 
         return NullEvent{};

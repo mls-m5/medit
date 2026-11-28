@@ -101,7 +101,17 @@ public:
     void visit(Archive &arch);
 };
 
+/// The mouse moved with `button` held (a drag).
 struct MouseMoveEvent {
+public:
+    int button = 1;
+    int x = -1;
+    int y = -1;
+
+    void visit(Archive &arch);
+};
+
+struct MouseUpEvent {
 public:
     int button = 1;
     int x = -1;
@@ -132,7 +142,8 @@ using Event = std::variant<NullEvent,
                            MouseDownEvent,
                            MouseMoveEvent,
                            PasteEvent,
-                           ResizeEvent>;
+                           ResizeEvent,
+                           MouseUpEvent>; // Last: serialized by index
 
 /// Serialization
 void load(Archive &arch, Event &e);

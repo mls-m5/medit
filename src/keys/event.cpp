@@ -155,6 +155,12 @@ void MouseMoveEvent::visit(Archive &arch) {
     ARCH_PAIR(y);
 }
 
+void MouseUpEvent::visit(Archive &arch) {
+    ARCH_PAIR(button);
+    ARCH_PAIR(x);
+    ARCH_PAIR(y);
+}
+
 void NullEvent::visit(Archive &arch) {}
 
 void PasteEvent::visit(Archive &arch) {
@@ -191,6 +197,10 @@ void load(Archive &arch, Event &e) {
     }
     case 5: {
         e = ResizeEvent{};
+        break;
+    }
+    case 6: {
+        e = MouseUpEvent{};
         break;
     }
     }

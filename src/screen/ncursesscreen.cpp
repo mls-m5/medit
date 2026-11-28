@@ -5,6 +5,7 @@
 #include "syntax/color.h"
 #include <climits>
 #include <clocale>
+#include <cstdio>
 #include <cwchar>
 #include <map>
 #include <ncurses.h>
@@ -93,8 +94,15 @@ void NCursesScreen::init() {
     ::keypad(stdscr, true);
     ::noecho();
 
-    //    mousemask(ALL_MOUSE_EVENTS, NULL);
-    mousemask(BUTTON1_PRESSED, NULL);
+    // Presses, releases and moves with the button held, for dragging the
+    // panel dividers. No click detection: a press is reported at once.
+    mousemask(BUTTON1_PRESSED | BUTTON1_RELEASED | REPORT_MOUSE_POSITION,
+              nullptr);
+    ::mouseinterval(0);
+    // Ask the terminal for moves while a button is held (xterm mode 1002);
+    // ncurses only turns on press and release reports.
+    ::fputs("\033[?1002h", stdout);
+    ::fflush(stdout);
 
     ::timeout(10);
 }
@@ -167,6 +175,8 @@ NCursesScreen::NCursesScreen()
 
 NCursesScreen::~NCursesScreen() {
     _threadQueue.push_back([this] {
+        ::fputs("\033[?1002l", stdout); // Turned on in init().
+        ::fflush(stdout);
         ::endwin();
         _isRunning = false;
     });
@@ -213,7 +223,16 @@ Event NCursesScreen::getInput() {
             return NullEvent{};
         }
 
-        return MouseDownEvent{1, event.x, event.y};
+        if (event.bstate & BUTTON1_PRESSED) {
+            return MouseDownEvent{1, event.x, event.y};
+        }
+        if (event.bstate & BUTTON1_RELEASED) {
+            return MouseUpEvent{1, event.x, event.y};
+        }
+        if (event.bstate & REPORT_MOUSE_POSITION) {
+            return MouseMoveEvent{1, event.x, event.y};
+        }
+        return NullEvent{};
     }
 
     if (result == KEY_CODE_YES && c == 409) { // Seems to come with scroll wheel
