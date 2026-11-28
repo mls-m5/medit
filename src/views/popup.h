@@ -1,0 +1,55 @@
+#pragma once
+
+#include "text/fstring.h"
+#include "views/icontrol.h"
+#include "views/window.h"
+#include <functional>
+#include <memory>
+
+/// A window shown over the others, with a frame and a title. The main window
+/// gives it an area (see MainWindow::showPopup), draws it last and gives it
+/// every key until it closes. The content is one control inside the frame.
+///
+/// Keys go to the content first. A key it does not handle and Escape close
+/// the popup; it closes as well when the content calls close().
+class Popup : public Window {
+public:
+    Popup(IWindow *parent, FString title = {});
+    ~Popup() override;
+
+    void content(std::shared_ptr<IControl> content);
+    IControl *content() const {
+        return _content.get();
+    }
+
+    const FString &title() const {
+        return _title;
+    }
+    void title(FString value) {
+        _title = std::move(value);
+    }
+
+    /// Called once when the popup closes.
+    void onClose(std::function<void()> f) {
+        _onClose = std::move(f);
+    }
+
+    //! @see IWindow
+    void close() override;
+
+    //! @see IView
+    void draw(IScreen &) override;
+    void onResize(size_t oldWidth, size_t oldHeight) override;
+
+    //! @see IKeySink
+    bool keyPress(std::shared_ptr<IEnvironment>) override;
+    void updateCursor(IScreen &) const override;
+    bool mouseDown(int x, int y) override;
+
+private:
+    void placeContent();
+
+    FString _title;
+    std::shared_ptr<IControl> _content;
+    std::function<void()> _onClose;
+};

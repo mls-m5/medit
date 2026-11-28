@@ -10,6 +10,7 @@
 #include "script/localenvironment.h"
 #include "views/fileswitcher.h"
 #include "views/mainwindowlayout.h"
+#include "views/popup.h"
 #include "views/sidebar.h"
 #include "views/window.h"
 #include <memory>
@@ -25,6 +26,8 @@ struct MainWindow : public Window {
     std::shared_ptr<FileSwitcher> _fileSwitcher;
     std::shared_ptr<CommandPalette> _commandPalette;
     std::shared_ptr<CompleteView> _completeView;
+    /// Shown over everything and gets every key, see showPopup.
+    std::shared_ptr<Popup> _popup;
     SideBar _sidebar{this};
     MainWindowLayout _layout;
     bool _sidebarRequested = false;
@@ -92,7 +95,13 @@ struct MainWindow : public Window {
               std::optional<int> x = {},
               std::optional<int> y = {});
 
-    // void showPopup(std::unique_ptr<IWindow> popup);
+    /// Shows `popup` over the editors until it closes. It gets every key
+    /// and click meanwhile. A popup already shown is closed first.
+    void showPopup(std::shared_ptr<Popup> popup);
+
+    Popup *popup() const {
+        return _popup.get();
+    }
 
     Editor *currentEditor() override;
 
@@ -137,6 +146,11 @@ struct MainWindow : public Window {
     }
 
     void updateTitle();
+
+    /// Places the popup over the editors.
+    void placePopup();
+    /// Forgets the popup if it has closed. @return true if it had.
+    bool dropClosedPopup();
 
     /// Opens a file chosen from the project's file list (the tree or the
     /// locator). With the changed-in-Git source, shows its diff instead.

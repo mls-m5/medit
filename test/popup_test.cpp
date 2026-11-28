@@ -1,0 +1,233 @@
+#include "mls-unit-test/unittest.h"
+#include "mock/screen/mockscreen.h"
+#include "text/displaycolumns.h"
+#include "views/popup.h"
+#include "views/view.h"
+#include <string>
+#include <vector>
+
+namespace popup_test {
+
+/// What a screen shows, one string of cells per row.
+struct Grid {
+    std::vector<std::vector<std::string>> cells;
+
+    Grid(size_t width, size_t height)
+        : cells(height, std::vector<std::string>(width, " ")) {}
+
+    void draw(size_t x, size_t y, FStringView text) {
+        if (y >= cells.size()) {
+            return;
+        }
+        for (const auto &c : text) {
+            if (x >= cells[y].size()) {
+                return;
+            }
+            cells[y][x] = std::string{std::string_view{c.c}};
+            x += std::max<size_t>(charColumns(c.c), 1);
+        }
+    }
+
+    std::string row(size_t y) const {
+        auto ret = std::string{};
+        for (const auto &cell : cells.at(y)) {
+            ret += cell;
+        }
+        return ret;
+    }
+
+    void attach(MockScreen &screen) {
+        screen.mock_draw_3.nice();
+        screen.mock_draw_3.onCall(
+            [this](size_t x, size_t y, FStringView text) { draw(x, y, text); });
+    }
+};
+
+/// A control that remembers its keys and draws "content" where it is.
+struct TestControl : public View, public IControl {
+    std::vector<KeyEvent> keys;
+    bool handlesEscape = false;
+    std::pair<size_t, size_t> cursorAt{};
+
+    TestControl()
+        : View{nullptr} {}
+
+    void draw(IScreen &screen) override {
+        screen.draw(x(), y(), FString{"content"});
+    }
+
+    bool keyPress(std::shared_ptr<IEnvironment> env) override {
+        const auto key = env->key();
+        if (key == KeyEvent{Key::Escape} && !handlesEscape) {
+            return false;
+        }
+        keys.push_back(key);
+        return true;
+    }
+
+    void updateCursor(IScreen &screen) const override {
+        screen.cursor(x() + 2, y());
+    }
+
+    bool mouseDown(int, int) override {
+        return true;
+    }
+};
+
+} // namespace popup_test
+
+TEST_SUIT_BEGIN(PopupWindow)
+
+TEST_CASE("a popup draws a frame with its title and the content inside") {
+    using namespace popup_test;
+    auto popup = Popup{nullptr, FString{"Settings"}};
+    auto control = std::make_shared<TestControl>();
+    popup.content(control);
+    popup.x(2);
+    popup.y(1);
+    popup.width(20);
+    popup.height(5);
+
+    auto screen = MockScreen{};
+    auto grid = Grid{24, 7};
+    grid.attach(screen);
+    popup.draw(screen);
+
+    EXPECT_EQ(grid.row(0), std::string(24, ' '));
+    EXPECT_EQ(grid.row(1), "  ┌─ Settings ───────┐  ");
+    EXPECT_EQ(grid.row(2), "  │content           │  ");
+    EXPECT_EQ(grid.row(3), "  │                  │  ");
+    EXPECT_EQ(grid.row(5), "  └──────────────────┘  ");
+    EXPECT_EQ(control->x(), 3u);
+    EXPECT_EQ(control->y(), 2u);
+    EXPECT_EQ(control->width(), 18u);
+    EXPECT_EQ(control->height(), 3u);
+}
+
+TEST_CASE("a long title is cut to fit the frame") {
+    using namespace popup_test;
+    auto popup = Popup{nullptr, FString{"A title much too long"}};
+    popup.width(12);
+    popup.height(3);
+    auto screen = MockScreen{};
+    auto grid = Grid{12, 3};
+    grid.attach(screen);
+    popup.draw(screen);
+    EXPECT_EQ(grid.row(0), "┌─ A titl ─┐");
+}
+
+TEST_SUIT_END
+
+namespace popup_test {
+
+struct PopupFixture : sidebar_focus_test::WindowFixture {
+    std::shared_ptr<TestControl> control = std::make_shared<TestControl>();
+    std::shared_ptr<Popup> popup;
+    int closed = 0;
+
+    void show() {
+        popup = std::make_shared<Popup>(&window, FString{"Test"});
+        popup->content(control);
+        popup->onClose([this] { ++closed; });
+        window.showPopup(popup);
+    }
+
+    std::string text() {
+        return window.currentEditor()->buffer().text();
+    }
+};
+
+} // namespace popup_test
+
+TEST_SUIT_BEGIN(PopupInMainWindow)
+
+TEST_CASE("a popup covers the editors and gets every key until Escape") {
+    popup_test::PopupFixture f;
+    f.show();
+    EXPECT_EQ(f.window.popup(), f.popup.get());
+    EXPECT_EQ(f.popup->x(), 0u);
+    EXPECT_EQ(f.popup->width(), 100u);
+    EXPECT_EQ(f.popup->height(), f.window._layout.editorHeight);
+
+    f.key({Key::Text, 'i'});
+    f.key({Key::Text, 'a'});
+    f.key({Key::KeyCombination, 'T', Modifiers::Ctrl}); // Not the console.
+    EXPECT_EQ(f.control->keys.size(), 3u);
+    EXPECT_EQ(f.text(), "");
+    EXPECT_FALSE(f.window._env->showConsole());
+
+    f.key({Key::Escape});
+    EXPECT_EQ(f.closed, 1);
+    EXPECT_EQ(f.window.popup(), nullptr);
+
+    // The editor has the keys again.
+    f.key({Key::Text, 'i'});
+    f.key({Key::Text, 'a'});
+    EXPECT_EQ(f.text(), "a");
+    EXPECT_EQ(f.control->keys.size(), 3u);
+}
+
+TEST_CASE("Escape the content handles does not close the popup") {
+    popup_test::PopupFixture f;
+    f.control->handlesEscape = true;
+    f.show();
+    f.key({Key::Escape});
+    EXPECT_EQ(f.closed, 0);
+    EXPECT_EQ(f.window.popup(), f.popup.get());
+}
+
+TEST_CASE("a popup is placed beside the tree and follows resizes") {
+    popup_test::PopupFixture f;
+    f.key({Key::F3}); // Opens the tree.
+    f.key({Key::Escape});
+    f.show();
+    EXPECT_EQ(f.popup->x(), f.window._layout.sidebarWidth);
+    EXPECT_EQ(f.popup->width(), f.window._layout.editorWidth);
+
+    f.window.resize(80, 20);
+    EXPECT_EQ(f.popup->x(), f.window._layout.sidebarWidth);
+    EXPECT_EQ(f.popup->width(), f.window._layout.editorWidth);
+    EXPECT_EQ(f.popup->height(), f.window._layout.editorHeight);
+}
+
+TEST_CASE("the cursor and clicks go to the popup") {
+    popup_test::PopupFixture f;
+    f.key({Key::F3});
+    f.key({Key::Escape});
+    f.show();
+
+    auto cursor = std::pair<size_t, size_t>{};
+    f.screen.mock_cursor_2.onCall([&](size_t x, size_t y) { cursor = {x, y}; });
+    f.window.updateCursor(f.screen);
+    EXPECT_EQ(cursor.first, f.popup->x() + 3);
+    EXPECT_EQ(cursor.second, 1u);
+
+    // A click on the tree does not reach it.
+    EXPECT_TRUE(f.window.mouseDown(1, 2));
+    EXPECT_FALSE(f.sidebarFocused());
+}
+
+TEST_CASE("a popup that closes itself is dropped") {
+    popup_test::PopupFixture f;
+    f.show();
+    f.popup->close();
+    f.popup->close();
+    EXPECT_EQ(f.closed, 1);
+
+    f.screen.mock_draw_3.nice();
+    f.screen.mock_cursorStyle_1.nice();
+    f.window.draw(f.screen);
+    EXPECT_EQ(f.window.popup(), nullptr);
+}
+
+TEST_CASE("showing a popup closes the one before") {
+    popup_test::PopupFixture f;
+    f.show();
+    auto first = f.popup;
+    f.show();
+    EXPECT_TRUE(first->isClosed());
+    EXPECT_EQ(f.closed, 1);
+    EXPECT_EQ(f.window.popup(), f.popup.get());
+}
+
+TEST_SUIT_END

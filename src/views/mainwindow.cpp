@@ -288,10 +288,49 @@ void MainWindow::resize(size_t w, size_t h) {
         split += isDivider ? "┴" : "─";
     }
     _splitString = FString{split, Palette::lineNumbers};
+    placePopup();
+}
+
+void MainWindow::placePopup() {
+    if (!_popup) {
+        return;
+    }
+    // Over the editors, or over everything but the status line if they are
+    // too small for it.
+    auto x = _layout.sidebarWidth;
+    auto w = _layout.editorWidth;
+    auto h = _layout.editorHeight;
+    if (w < 20 || h < 5) {
+        x = 0;
+        w = width();
+        h = height() > 0 ? height() - 1 : 0;
+    }
+    _popup->x(x);
+    _popup->y(0);
+    _popup->width(w);
+    _popup->height(h);
+}
+
+void MainWindow::showPopup(std::shared_ptr<Popup> popup) {
+    if (_popup) {
+        _popup->close();
+    }
+    _popup = std::move(popup);
+    placePopup();
+    triggerRedraw();
+}
+
+bool MainWindow::dropClosedPopup() {
+    if (_popup && _popup->isClosed()) {
+        _popup.reset();
+        return true;
+    }
+    return false;
 }
 
 void MainWindow::draw(IScreen &screen) {
-    if (_inputFocus == &_sidebar)
+    dropClosedPopup();
+    if (_popup || _inputFocus == &_sidebar)
         screen.cursorStyle(CursorStyle::Block);
     else if (auto e = currentEditor())
         screen.cursorStyle(e->mode().cursorStyle());
@@ -318,6 +357,10 @@ void MainWindow::draw(IScreen &screen) {
     if (_inputFocus != &_sidebar)
         _completeView->draw(screen);
 
+    if (_popup) {
+        _popup->draw(screen);
+    }
+
     if (height() > 0 && width() > 0) {
         auto &editor = _editors.at(_currentEditor);
         auto statusMessage =
@@ -343,6 +386,10 @@ void MainWindow::draw(IScreen &screen) {
 void MainWindow::updateCursor(IScreen &screen) const {
     if (width() == 0 || height() == 0)
         return;
+    if (_popup && !_popup->isClosed()) {
+        _popup->updateCursor(screen);
+        return;
+    }
     if (_inputFocus == &_sidebar) {
         _sidebar.updateCursor(screen);
         return;
@@ -356,6 +403,13 @@ void MainWindow::updateCursor(IScreen &screen) const {
 }
 
 bool MainWindow::keyPress(std::shared_ptr<IEnvironment> env) {
+    if (_popup) {
+        _popup->keyPress(env);
+        if (dropClosedPopup()) {
+            triggerRedraw();
+        }
+        return true; // Nothing behind a popup gets keys.
+    }
     if (_resizingPanels) {
         const auto key = env->key();
         if (key == KeyEvent{Key::Left}) {
@@ -535,7 +589,7 @@ void MainWindow::switchEditor() {
 }
 
 void MainWindow::paste(std::string text) {
-    if (_inputFocus == &_sidebar)
+    if (_popup || _inputFocus == &_sidebar)
         return;
     if (auto e = currentEditor()) {
         _env->standardCommands().normal_mode(env().shared_from_this());
@@ -546,6 +600,12 @@ void MainWindow::paste(std::string text) {
 
 bool MainWindow::mouseDown(int x, int y) {
     _drag = Drag::None;
+    if (_popup) {
+        if (_popup->isInside(x, y)) {
+            _popup->mouseDown(x, y);
+        }
+        return true; // Nothing behind a popup gets clicks.
+    }
     if (_layout.consoleRows > 0 &&
         y == static_cast<int>(_layout.editorHeight)) {
         _drag = Drag::Console; // The line above the console.
