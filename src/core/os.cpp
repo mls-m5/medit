@@ -39,8 +39,13 @@ void revealInExplorer(std::filesystem::path path) {
 
 #else
 
+#include "core/threadname.h"
+#include <cerrno>
+#include <csignal>
+#include <fcntl.h>
 #include <filesystem>
 #include <signal.h>
+#include <thread>
 #include <unistd.h>
 
 bool hasCommand(std::string_view command) {
@@ -102,15 +107,51 @@ bool isProcessRunning(int pid) {
     return std::filesystem::exists(path);
 }
 
-void sigintHandler(int signum) {
-    std::puts("received interrupt");
-    signalCallback();
+namespace {
+
+/// The handler writes to it; a thread waits on it and quits.
+int quitPipe[2] = {-1, -1};
+volatile std::sig_atomic_t quitRequested = 0;
+
+/// A signal handler may only do what is async-signal-safe: no locks, so it
+/// cannot stop the queues itself (that hung when the main thread was the one
+/// waiting for them).
+void quitSignalHandler(int) {
+    if (quitRequested) {
+        // A second Ctrl+C: quit at once, in case quitting hangs.
+        _exit(130);
+    }
+    quitRequested = 1;
+    const char byte = 1;
+    [[maybe_unused]] auto written = ::write(quitPipe[1], &byte, 1);
 }
+
+} // namespace
 
 void setupSignals(std::function<void()> f) {
     signal(SIGPIPE, SIG_IGN);
-    signalCallback = f;
-    signal(SIGINT, sigintHandler);
+    signalCallback = std::move(f);
+    if (quitPipe[0] >= 0 || ::pipe2(quitPipe, O_CLOEXEC) != 0) {
+        return;
+    }
+    std::thread{[] {
+        setThreadName("signals");
+        auto byte = char{};
+        while (::read(quitPipe[0], &byte, 1) < 0 && errno == EINTR) {
+        }
+        if (signalCallback) {
+            signalCallback();
+        }
+    }}.detach();
+
+    // SIGINT for Ctrl+C in the terminal that started the GUI, SIGTERM for
+    // kill and pkill. Set before SDL starts, which then keeps them.
+    struct sigaction action = {};
+    action.sa_handler = quitSignalHandler;
+    sigemptyset(&action.sa_mask);
+    action.sa_flags = SA_RESTART;
+    sigaction(SIGINT, &action, nullptr);
+    sigaction(SIGTERM, &action, nullptr);
 }
 
 #endif

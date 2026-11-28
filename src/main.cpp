@@ -272,8 +272,16 @@ void MainData::quit() {
 int main(int argc, char **argv) {
     auto settings = Settings{argc, argv};
 
-    setThreadName("main");
-    setupSignals([]() { mainData->quit(); });
+    // The main thread's name is the process's name, so it stays "medit" for
+    // `pkill medit` and `killall medit`; gdb shows it for thread 1. The
+    // profiler calls it "main".
+    setThreadName("medit");
+    setProfilerThreadName("main");
+    setupSignals([]() {
+        if (mainData) {
+            mainData->quit();
+        }
+    });
 
     if (settings.enablePerformanceProfiling) {
         enableProfiling();
@@ -304,8 +312,7 @@ int main(int argc, char **argv) {
         }
         return 1;
     }
-    setThreadName("main loop"); // Renaming since all child threads inherits the
-                                // first name
+    setProfilerThreadName("main loop");
 
     mainData->loop();
 #ifndef __EMSCRIPTEN__

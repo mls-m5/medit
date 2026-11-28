@@ -1,7 +1,11 @@
 #include "lsp/connection.h"
 #include "lsp/randomutil.h"
 #include <filesystem>
+#include <cerrno>
+#include <csignal>
 #include <fcntl.h>
+#include <spawn.h>
+#include <sys/wait.h>
 #include <unistd.h>
 #include <fstream>
 #include <iostream>
@@ -12,6 +16,43 @@
 using namespace std::literals;
 
 namespace {
+
+/// Like std::system, but without ignoring SIGINT in the whole process while
+/// the command runs: the server runs as long as the editor, which could then
+/// not be stopped with Ctrl+C. The command gets the default handling of the
+/// signals the editor changes.
+int runShell(const std::string &command) {
+    auto attributes = posix_spawnattr_t{};
+    posix_spawnattr_init(&attributes);
+    auto defaults = sigset_t{};
+    sigemptyset(&defaults);
+    sigaddset(&defaults, SIGINT);
+    sigaddset(&defaults, SIGTERM);
+    sigaddset(&defaults, SIGPIPE);
+    posix_spawnattr_setsigdefault(&attributes, &defaults);
+    posix_spawnattr_setflags(&attributes, POSIX_SPAWN_SETSIGDEF);
+
+    const char *argv[] = {"sh", "-c", command.c_str(), nullptr};
+    auto pid = pid_t{};
+    const auto error = posix_spawn(&pid,
+                                   "/bin/sh",
+                                   nullptr,
+                                   &attributes,
+                                   const_cast<char *const *>(argv),
+                                   environ);
+    posix_spawnattr_destroy(&attributes);
+    if (error) {
+        return -1;
+    }
+    auto status = 0;
+    while (waitpid(pid, &status, 0) < 0) {
+        if (errno != EINTR) {
+            return -1;
+        }
+    }
+    return status;
+}
+
 void createFifo(std::filesystem::path path) {
     auto command = "mkfifo "s + path.string();
     std::system(command.c_str());
@@ -98,8 +139,7 @@ void Connection::startProcess(std::string_view command) {
     ss << "( " << command << " ) > " << _inPath << " < " << _outPath << " 2> "
        << _errorPath;
     _isServerRunning = true;
-    auto ret =
-        std::system(ss.str().c_str()); // This is where the magic happends
+    auto ret = runShell(ss.str());
     if (ret) {
         std::cerr << "failed to start " + std::string{command} + "\n";
         _exitedCallback();
