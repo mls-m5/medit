@@ -1,7 +1,9 @@
 #include "mls-unit-test/unittest.h"
 #include "mock/screen/mockscreen.h"
+#include "syntax/palette.h"
 #include "views/mainwindowlayout.h"
 #include "views/sidebar.h"
+#include <map>
 
 TEST_SUIT_BEGIN(Sidebar)
 
@@ -157,6 +159,47 @@ TEST_CASE("single-column tree markers show selection and directory state") {
         });
     sidebar.draw(expandedScreen);
     ASSERT_EQ(expanded, true);
+}
+
+TEST_CASE("the Git status of files is shown as a dim letter first") {
+    SideBar sidebar{nullptr};
+    sidebar.width(20);
+    sidebar.height(5);
+    sidebar.files("/tmp/tree",
+                  {"/tmp/tree/a.md", "/tmp/tree/new.md", "/tmp/tree/x.md"},
+                  {{"/tmp/tree/a.md", " M"},
+                   {"/tmp/tree/new.md", "??"},
+                   {"/tmp/tree/x.md", "UU"}});
+    MockScreen screen;
+    auto rows = std::map<size_t, FString>{};
+    screen.mock_draw_3.expectNum(10);
+    screen.mock_draw_3.expectArgs([&](auto x, auto y, FStringView text) {
+        if (x == 0) {
+            rows[y] = FString{text};
+        }
+        return true;
+    });
+    sidebar.draw(screen);
+    // The root has no status; the selection marker comes after the column.
+    EXPECT_TRUE(static_cast<std::string>(rows.at(1)).starts_with(" ›▾"));
+    EXPECT_TRUE(static_cast<std::string>(rows.at(2)).starts_with("M "));
+    EXPECT_TRUE(rows.at(2).front().f == Palette::comment);
+    EXPECT_TRUE(static_cast<std::string>(rows.at(3)).starts_with("? "));
+    EXPECT_TRUE(static_cast<std::string>(rows.at(4)).starts_with("U "));
+
+    // Without statuses there is no extra column.
+    sidebar.files("/tmp/tree", {"/tmp/tree/a.md"});
+    MockScreen plain;
+    auto first = FString{};
+    plain.mock_draw_3.expectNum(10);
+    plain.mock_draw_3.expectArgs([&](auto x, auto y, FStringView text) {
+        if (x == 0 && y == 1) {
+            first = FString{text};
+        }
+        return true;
+    });
+    sidebar.draw(plain);
+    EXPECT_TRUE(static_cast<std::string>(first).starts_with("›▾"));
 }
 
 TEST_CASE("mouse clicks map rows to entries and exclude the divider") {

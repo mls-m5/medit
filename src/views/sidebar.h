@@ -23,7 +23,11 @@ public:
     explicit SideBar(IView *parent)
         : ScrollView{parent} {}
 
-    void files(Path root, const std::vector<Path> &paths);
+    /// `status` is the Git status ("XY") of files, shown as one letter at the
+    /// start of their row; the column is only there when it is not empty.
+    void files(Path root,
+               const std::vector<Path> &paths,
+               std::map<Path, std::string> status = {});
     /// The heading above the tree.
     void title(std::string title) {
         _title = std::move(title);
@@ -60,6 +64,7 @@ private:
     };
     Node _root;
     std::string _title = " Project";
+    std::map<Path, std::string> _status;
     std::set<Path> _directories;
     std::set<Path> _expanded;
     std::vector<Entry> _entries;

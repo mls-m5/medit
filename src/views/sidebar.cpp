@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdio>
 #include <iterator>
+#include <optional>
 
 namespace {
 
@@ -34,7 +35,28 @@ std::string safeLabel(const std::string &name) {
 
 } // namespace
 
-void SideBar::files(Path root, const std::vector<Path> &paths) {
+namespace {
+
+/// One letter for a Git status "XY": what happened to the file.
+char gitStatusLetter(const std::string &status) {
+    if (status.size() != 2)
+        return ' ';
+    const auto x = status[0];
+    const auto y = status[1];
+    if (x == '?' && y == '?')
+        return '?';
+    if (x == 'U' || y == 'U' || (x == 'A' && y == 'A') ||
+        (x == 'D' && y == 'D'))
+        return 'U'; // Unmerged
+    return x != ' ' ? x : y;
+}
+
+} // namespace
+
+void SideBar::files(Path root,
+                    const std::vector<Path> &paths,
+                    std::map<Path, std::string> status) {
+    _status = std::move(status);
     root = absolutePath(root);
     auto selection = _entries.empty() ? root : _entries[_current].path;
     if (root != _root.path) {
@@ -241,10 +263,16 @@ void SideBar::draw(IScreen &screen) {
                 format = Palette::currentLine;
             auto line = FString{contentWidth, FChar{' ', format}};
             std::string label;
+            auto statusLetter = std::optional<char>{};
             if (row == 0)
                 label = _title;
             else if (index < _entries.size()) {
                 const auto &entry = _entries[index];
+                if (!_status.empty()) {
+                    statusLetter = ' ';
+                    if (auto it = _status.find(entry.path); it != _status.end())
+                        statusLetter = gitStatusLetter(it->second);
+                }
                 label = index == _current ? "›" : " ";
                 label += std::string(
                     std::min(entry.depth, contentWidth / 2) * 2, ' ');
@@ -255,7 +283,14 @@ void SideBar::draw(IScreen &screen) {
                 const auto name = entry.path.filename().string();
                 label += safeLabel(name.empty() ? entry.path.string() : name);
             }
-            const auto text = FString{label, format};
+            auto text = FString{label, format};
+            if (statusLetter) {
+                // A dim letter first: the row's Git status.
+                auto status = FString{std::string(1, *statusLetter), format};
+                if (*statusLetter != ' ')
+                    status.at(0).f = Palette::comment;
+                text = status + text;
+            }
             const auto clipped = text.substr(0, contentWidth);
             std::copy(clipped.begin(), clipped.end(), line.begin());
             screen.draw(x(), y() + row, line);

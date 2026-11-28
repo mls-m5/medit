@@ -378,7 +378,9 @@ void MainWindow::updateLocatorBuffer() {
 void MainWindow::updateSidebarFiles() {
     auto &project = _env->core().project();
     _sidebar.title(sidebarTitle(project.sourceKind()));
-    _sidebar.files(project.settings().root, project.files());
+    _sidebar.files(project.settings().root,
+                   project.files(),
+                   project.projectFiles().status);
 }
 
 void MainWindow::openProjectFile(const std::filesystem::path &path) {
