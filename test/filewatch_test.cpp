@@ -4,6 +4,7 @@
 #include "core/jobqueue.h"
 #include "core/meditlog.h"
 #include "core/timer.h"
+#include "files/ifilesystem.h"
 #include "files/project.h"
 #include "mls-unit-test/unittest.h"
 #include "mock/screen/mockscreen.h"
@@ -230,6 +231,85 @@ TEST_CASE("a closed buffer is no longer shown") {
     // Nothing shown before that: an empty buffer.
     ASSERT_EQ(editor->buffer().text(), "");
     EXPECT_FALSE(editor->buffer().file());
+}
+
+TEST_CASE("a renamed file keeps its buffer, and the new path is watched") {
+    file_watch_test::Fixture f;
+    auto &files = f.core.files();
+    auto &project = f.core.project();
+    const auto from = f.project / "old.txt";
+    const auto to = f.project / "sub" / "new.txt";
+    file_watch_test::write(from, "1\n");
+    project.refreshNow();
+    auto buffer = files.open(from);
+    insert(Cursor{*buffer, 0, 0}, FString{"mine "}); // Unsaved, and kept.
+
+    // Relative to the file's directory.
+    ASSERT_EQ(files.rename(from, "sub/new.txt"), "");
+    EXPECT_TRUE(buffer->file()->path() == to);
+    EXPECT_TRUE(files.find(to) == buffer);
+    EXPECT_FALSE(files.find(from));
+    EXPECT_FALSE(std::filesystem::exists(from));
+    auto listed = [&project](const std::filesystem::path &path) {
+        auto &list = project.files();
+        return std::find(list.begin(), list.end(), path) != list.end();
+    };
+    EXPECT_TRUE(f.runUntil([&] { return listed(to) && !listed(from); }));
+
+    // The old path disappearing did not count as a deletion.
+    f.runFor(std::chrono::milliseconds{300});
+    EXPECT_TRUE(files.find(to) == buffer);
+    EXPECT_TRUE(buffer->diskState() == DiskState::InSync);
+    ASSERT_EQ(buffer->text(), "mine 1\n");
+    EXPECT_TRUE(buffer->isChanged());
+
+    // Saving writes the new path, which is then followed.
+    buffer->save();
+    ASSERT_EQ(*localFileSystem().read(to), "mine 1\n");
+    file_watch_test::write(to, "theirs\n");
+    EXPECT_TRUE(f.runUntil([&] { return buffer->text() == "theirs\n"; }));
+}
+
+TEST_CASE("renaming refuses to replace files and names the problem") {
+    file_watch_test::Fixture f;
+    auto &files = f.core.files();
+    const auto a = f.project / "a.txt";
+    const auto b = f.project / "b.txt";
+    file_watch_test::write(a, "a\n");
+    file_watch_test::write(b, "b\n");
+    auto buffer = files.open(a);
+
+    EXPECT_TRUE(files.rename(a, b).find("already exists") != std::string::npos);
+    EXPECT_TRUE(
+        files.rename(a, f.project / "missing" / "c.txt").find("no directory") !=
+        std::string::npos);
+    EXPECT_FALSE(files.rename(a, "").empty());
+    ASSERT_EQ(*localFileSystem().read(b), "b\n");
+    EXPECT_TRUE(buffer->file()->path() == a);
+    ASSERT_EQ(files.rename(a, a), ""); // Nothing to do.
+
+    // A file that is not open is renamed on disk only.
+    ASSERT_EQ(files.rename(b, "c.txt"), "");
+    EXPECT_FALSE(std::filesystem::exists(b));
+    ASSERT_EQ(*localFileSystem().read(f.project / "c.txt"), "b\n");
+    EXPECT_FALSE(files.find(f.project / "c.txt"));
+}
+
+TEST_CASE("the window title follows a renamed buffer") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    auto titles = std::vector<std::string>{};
+    screen.mock_title_1.nice();
+    screen.mock_title_1.onCall(
+        [&titles](std::string title) { titles.push_back(title); });
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    const auto path = f.project / "a.txt";
+    file_watch_test::write(path, "a\n");
+    window.open(path);
+    ASSERT_EQ(f.core.files().rename(path, "b.txt"), "");
+    ASSERT_EQ(titles.back(), "b.txt - medit");
 }
 
 TEST_CASE("opening a file again notices a change the watcher missed") {

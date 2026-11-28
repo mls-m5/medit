@@ -168,35 +168,50 @@ std::shared_ptr<Buffer> Files::find(std::filesystem::path path) {
     return nullptr;
 }
 
-bool Files::rename(std::filesystem::path from, std::filesystem::path to) {
+std::string Files::rename(std::filesystem::path from,
+                          std::filesystem::path to) {
     _tv();
 
+    if (to.empty()) {
+        return "no new name given";
+    }
+    if (to.is_relative()) {
+        to = from.parent_path() / to;
+    }
+    to = to.lexically_normal();
     if (from == to) {
-        return true;
+        return {};
     }
 
-    if (find(to)) {
-        return true;
+    auto &fileSystem = _core.fileSystem();
+    if (find(to) || fileSystem.stat(to).exists) {
+        return to.string() + " already exists";
     }
-
-    if (_core.fileSystem().stat(to).exists) {
-        return true;
+    if (!fileSystem.stat(to.parent_path()).isDirectory) {
+        return "there is no directory " + to.parent_path().string();
     }
 
     auto buffer = find(from);
-
-    if (!buffer) {
-        return true;
+    auto file = buffer ? buffer->file() : nullptr;
+    if (buffer && !file) {
+        return "the buffer has no file";
+    }
+    if (file && file->isReadOnly()) {
+        return from.string() + " is not a file on disk";
     }
 
-    auto file = buffer->file();
+    if (!fileSystem.stat(from).exists) {
+        // Not saved yet: only the buffer changes name.
+        if (!file) {
+            return from.string() + " does not exist";
+        }
+    }
+    else if (!fileSystem.rename(from, to)) {
+        return "could not rename " + from.string() + " to " + to.string();
+    }
 
     if (!file) {
-        return true;
-    }
-
-    if (!_core.fileSystem().rename(from, to)) {
-        return true;
+        return {};
     }
 
     unwatchFile(from);
@@ -214,7 +229,7 @@ bool Files::rename(std::filesystem::path from, std::filesystem::path to) {
         .type = BufferEvent::Open,
     });
 
-    return false;
+    return {};
 }
 
 std::shared_ptr<Buffer> Files::create() {

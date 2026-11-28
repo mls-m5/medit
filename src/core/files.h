@@ -9,6 +9,7 @@
 #include <functional>
 #include <map>
 #include <memory>
+#include <string>
 
 struct BufferEvent {
     std::shared_ptr<Buffer> buffer;
@@ -61,7 +62,11 @@ public:
     /// A read-only view (an UnsavableFile) made with this title, or null.
     std::shared_ptr<Buffer> findReadOnly(const std::string &title);
 
-    bool rename(std::filesystem::path from, std::filesystem::path to);
+    /// Renames a file on disk and the buffer showing it, if any. A relative
+    /// `to` is relative to the directory of `from`. Never replaces an existing
+    /// file. A buffer whose file is not saved yet is only renamed.
+    /// @returns an error message, empty on success
+    std::string rename(std::filesystem::path from, std::filesystem::path to);
 
     /// Forgets the buffer and emits BufferEvent::Close for it, so that views
     /// stop showing it. Used for a file deleted on disk without unsaved

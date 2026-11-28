@@ -1,5 +1,5 @@
 #include "core/coreenvironment.h"
-#include "core/debugoutput.h"
+#include "core/files.h"
 #include "script/ienvironment.h"
 #include "script/interaction.h"
 #include "script/simpleinteraction.h"
@@ -7,6 +7,7 @@
 #include "text/fstring.h"
 #include "views/editor.h"
 #include "views/mainwindow.h"
+#include <filesystem>
 #include <memory>
 
 namespace {
@@ -16,32 +17,22 @@ void handleUserResponse(std::shared_ptr<IEnvironment> env,
     auto si = SimpleInteraction{};
     si.deserialize(i.text);
 
-    auto path = si.at("from");
-
-    auto buffer = env->core().files().find(path);
-
-    if (!buffer) {
-        debugOutput(
-            "failed to rename from ", si.at("from"), " to ", si.at("to"));
+    const auto from = std::filesystem::path{si.at("from")};
+    const auto to = std::filesystem::path{si.at("to")};
+    const auto error = env->core().files().rename(from, to);
+    if (error.empty()) {
+        env->statusMessage(FString{"renamed to " + to.string()});
     }
-
-    auto file = buffer->file();
-
-    if (!file) {
-        debugOutput(
-            "failed to rename from ", si.at("from"), " to ", si.at("to"));
-    }
-
-    if (env->core().files().rename(si.at("from"), si.at("to"))) {
-        debugOutput(
-            "failed to rename from ", si.at("from"), " to ", si.at("to"));
+    else {
+        env->statusMessage(FString{"rename failed: " + error});
     }
 }
 
 void beginRenameFileInteraction(std::shared_ptr<IEnvironment> env) {
     auto &e = env->editor();
     auto file = e.file();
-    if (!file) {
+    if (!file || file->isReadOnly()) {
+        env->statusMessage(FString{"rename_file: the buffer has no file"});
         return;
     }
 
@@ -56,7 +47,7 @@ void beginRenameFileInteraction(std::shared_ptr<IEnvironment> env) {
                                 }};
 
     env->mainWindow().interactions().newInteraction(
-        Interaction{si.serialize(), {3 + pathStr.size(), 2}, "rename file"},
+        Interaction{si.serialize(), {4 + pathStr.size(), 2}, "rename file"},
         handleUserResponse);
 }
 

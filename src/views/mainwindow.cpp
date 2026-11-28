@@ -119,11 +119,15 @@ MainWindow::MainWindow(CoreEnvironment &core,
         triggerRedraw();
     });
 
-    // Buffers can be closed from the core, e.g. when their file is deleted.
+    // Buffers can be closed from the core, e.g. when their file is deleted,
+    // and renamed.
     _env->core().files().subscribeToBufferEvents(
         [this](BufferEvent event) {
             if (event.type == BufferEvent::Close && event.buffer) {
                 bufferClosed(*event.buffer);
+            }
+            else if (event.type == BufferEvent::Open && event.buffer) {
+                updateTitle(); // A renamed buffer gets a new path.
             }
         },
         nullptr,
