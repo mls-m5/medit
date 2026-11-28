@@ -28,6 +28,7 @@
 #include "sdlpp/window.hpp"
 #include "syntax/color.h"
 #include "syntax/palette.h"
+#include "text/displaycolumns.h"
 #include "text/fstringview.h"
 #include "text/position.h"
 #include <array>
@@ -146,6 +147,8 @@ bool hasVisibleVideoDriver() {
 struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
     std::vector<FString> lines;
     std::vector<FString> shownLines;
+    /// Cells with a wide character, found while rendering the lines.
+    std::vector<std::pair<int, int>> _wideCells;
     std::mutex refreshMutex;
     std::mutex _functionMutex;
     CursorStyle _cursorStyle = CursorStyle::Block;
@@ -285,9 +288,31 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
             return;
         }
 
+        // One cell per column: a wide character takes two, the second
+        // blank in its style; combining marks take none and are not shown.
         auto &line = lines.at(y);
-        for (size_t i = 0; i < str.size() && i + x < line.size(); ++i) {
-            line.at(i + x) = str.at(i);
+        auto cell = x;
+        for (size_t i = 0; i < str.size(); ++i) {
+            const auto &c = str.at(i);
+            const auto columns = advance(c.c, cell - x);
+            if (!columns) {
+                continue;
+            }
+            if (cell + columns > line.size()) {
+                break;
+            }
+            if (c.c == '\t') {
+                for (size_t t = 0; t < columns; ++t) {
+                    line.at(cell + t) = FChar{' ', c.f};
+                }
+            }
+            else {
+                line.at(cell) = c;
+                if (columns == 2) {
+                    line.at(cell + 1) = FChar{' ', c.f};
+                }
+            }
+            cell += columns;
         }
     }
 
@@ -391,6 +416,10 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
         _tv();
         for (size_t x = 0; x < str.size() && x < _screen->canvas.width; ++x) {
             auto c = str.at(x);
+            if (charColumns(c.c) == 2 && x + 1 < _screen->canvas.width) {
+                _wideCells.push_back(
+                    {static_cast<int>(x), static_cast<int>(y)});
+            }
 
             if (!static_cast<uint32_t>(c.c)) {
                 continue;
@@ -410,6 +439,25 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
 
             s.bg = style.bg;
             s.fg = style.fg;
+        }
+    }
+
+    /// The matrix screen draws each glyph in one cell: draw wide characters
+    /// again over their two cells.
+    void renderWideCells(sdl::Rect rect) {
+        for (auto [x, y] : _wideCells) {
+            if (y >= rect.y + rect.h) {
+                continue;
+            }
+            auto &cell = _screen->canvas.at(x, y);
+            auto dst = _screen->getDstRect(x, y, rect, 0, 0);
+            dst.w *= 2;
+            _renderer.drawColor(cell.bg);
+            _renderer.fillRect(dst);
+            if (cell.texture) {
+                cell.texture.colorMod(cell.fg);
+                _renderer.copy(cell.texture, dst);
+            }
         }
     }
 
@@ -448,6 +496,7 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
 
             {
                 auto d = ProfileDuration{"Render Lines"};
+                _wideCells.clear();
                 for (size_t y = 0; y < shownLines.size(); ++y) {
                     renderLine(y, shownLines.at(y));
                 }
@@ -461,6 +510,7 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
             {
                 auto d = ProfileDuration{"RenderScreen"};
                 _screen->render(_renderer, 0, 0, rect);
+                renderWideCells(rect);
             }
             drawBottomLine(_renderer);
 

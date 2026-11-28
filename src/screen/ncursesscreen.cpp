@@ -3,6 +3,7 @@
 #ifndef __EMSCRIPTEN__
 #include "ncursesscreen.h"
 #include "syntax/color.h"
+#include "text/displaycolumns.h"
 #include <climits>
 #include <clocale>
 #include <cstdio>
@@ -117,18 +118,24 @@ void NCursesScreen::draw(size_t x, size_t y, FStringView rstr) {
     _threadQueue.push_back([str = std::move(str), this, x, y] {
         _tv();
         ::move(y, x);
-        for (size_t tx = 0, i = 0; i < str.size() && tx < width(); ++tx, ++i) {
+        // Columns, not characters: a wide character takes two. The editor
+        // expands its tabs; other views may still send them.
+        for (size_t tx = x, i = 0; i < str.size(); ++i) {
             auto c = str.at(i);
+            const auto columns = c.c == '\t' ? _tabWidth : charColumns(c.c);
+            if (tx + columns > width()) {
+                break;
+            }
             attron(COLOR_PAIR(c.f));
             if (c.c == '\t') {
                 ::printw("%s",
                          std::string{std::string(_tabWidth, ' ')}.c_str());
-                tx += _tabWidth - 1;
             }
             else {
                 ::printw("%s", std::string{std::string_view{c}}.c_str());
             }
             attroff(COLOR_PAIR(c.f));
+            tx += columns;
         }
     });
 }
