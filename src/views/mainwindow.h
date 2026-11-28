@@ -143,7 +143,8 @@ struct MainWindow : public Window {
 
     // Commands --------------------
     void escape();
-    void showConsole();
+    /// Shows the console, and with `focus` gives it the keys.
+    void showConsole(bool focus = true);
 
     ///! Create a new editor
     void splitEditor();

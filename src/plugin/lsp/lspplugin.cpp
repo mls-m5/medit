@@ -20,6 +20,7 @@
 #include "text/cursorrangeops.h"
 #include "text/utf8caseconversion.h"
 #include "views/editor.h"
+#include <algorithm>
 #include <cctype>
 #include <filesystem>
 #include <iostream>
@@ -271,13 +272,30 @@ LspPlugin::Instance *LspPlugin::createInstance(std::filesystem::path path) {
         return nullptr;
     }
 
+    // A server that could not start is not tried again for every buffer
+    // event and request; that would log the error and wait each time.
+    const auto command = config->command;
+    // Its extensions are then skipped before looking for a configuration,
+    // which can log too.
+    if (std::find(_failedCommands.begin(), _failedCommands.end(), command) !=
+        _failedCommands.end()) {
+        _unsupportedExtensions.push_back(path.extension());
+        return nullptr;
+    }
+
     try {
         _instances.push_back(
             std::make_unique<Instance>(std::move(*config), this));
         return _instances.back().get();
     }
     catch (std::runtime_error &e) {
-        logError(e.what());
+        _failedCommands.push_back(command);
+        _unsupportedExtensions.push_back(path.extension());
+        logError("Could not start the language server '",
+                 command,
+                 "' (",
+                 e.what(),
+                 "); it is not tried again until medit restarts");
         return nullptr;
     }
 }

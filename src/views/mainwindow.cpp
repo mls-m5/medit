@@ -140,7 +140,9 @@ MainWindow::MainWindow(CoreEnvironment &core,
                         _env->statusMessage(FString{data});
                     }
                     else {
-                        showConsole();
+                        // Shown, but the focus stays where the user types:
+                        // a message from a plugin must not take the keys.
+                        showConsole(false);
                         // TODO: Create some nice formatting for errors and add
                         // that. The current is unusable
                         _console->buffer().pushBack(FString{data});
@@ -736,9 +738,11 @@ void MainWindow::escape() {
     _inputFocus = currentEditor();
 }
 
-void MainWindow::showConsole() {
+void MainWindow::showConsole(bool focus) {
     _env->showConsole(true);
-    _inputFocus = _console.get();
+    if (focus) {
+        _inputFocus = _console.get();
+    }
 }
 
 void MainWindow::splitEditor() {

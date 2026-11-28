@@ -298,4 +298,23 @@ TEST_CASE("Ctrl+T and Ctrl+G work whatever has the focus") {
     ASSERT_EQ(sc.shortcutDescription("resize_panels"), "Ctrl+G");
 }
 
+TEST_CASE("an error message shows the console without taking the keys") {
+    sidebar_focus_test::WindowFixture f;
+    auto *editor = f.window.currentEditor();
+    ASSERT_EQ(f.window._inputFocus, editor);
+
+    // As when a language server cannot start.
+    f.core.printToAllLogs(LogType::Error, "Could not start the server");
+    f.gui.work(false);
+    EXPECT_TRUE(f.window._env->showConsole());
+    EXPECT_TRUE(f.window._console->buffer().text().find(
+                    "Could not start the server") != std::string::npos);
+    ASSERT_EQ(f.window._inputFocus, editor);
+
+    // Typing still goes to the editor.
+    f.key({Key::Text, 'i'});
+    f.key({Key::Text, 'x'});
+    EXPECT_TRUE(editor->buffer().text().starts_with("x"));
+}
+
 TEST_SUIT_END

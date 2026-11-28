@@ -108,6 +108,8 @@ private:
 
     std::vector<std::unique_ptr<Instance>> _instances;
     std::vector<std::filesystem::path> _unsupportedExtensions;
+    /// Commands of servers that failed to start.
+    std::vector<std::string> _failedCommands;
 };
 
 class LspComplete : public ICompletionSource {
