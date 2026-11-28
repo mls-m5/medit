@@ -113,60 +113,135 @@ void NCursesScreen::init() {
     ::timeout(10);
 }
 
-void NCursesScreen::draw(size_t x, size_t y, FStringView rstr) {
-    PROFILE_FUNCTION();
-    // Drawing runs later on the terminal thread; own the text until then.
-    // TODO(performance): This allocates and copies for every draw. Consider a
-    // reusable allocator or bounded ring buffer; do not reuse a slot until
-    // the terminal thread has finished drawing from it.
-    auto str = FString{rstr.begin(), rstr.end()};
-    _threadQueue.push_back([str = std::move(str), this, x, y] {
-        _tv();
-        ::move(y, x);
-        // Columns, not characters: a wide character takes two. The editor
-        // expands its tabs; other views may still send them.
-        for (size_t tx = x, i = 0; i < str.size(); ++i) {
-            auto c = str.at(i);
-            const auto columns = c.c == '\t' ? _tabWidth : charColumns(c.c);
-            if (tx + columns > width()) {
-                break;
-            }
-            attron(COLOR_PAIR(c.f));
-            if (c.c == '\t') {
-                ::printw("%s",
-                         std::string{std::string(_tabWidth, ' ')}.c_str());
-            }
-            else {
-                ::printw("%s", std::string{std::string_view{c}}.c_str());
-            }
-            attroff(COLOR_PAIR(c.f));
-            tx += columns;
+namespace {
+
+/// Equal text in equal formats; FString's == compares only the characters.
+bool sameRow(const std::vector<std::pair<size_t, FString>> &a,
+             const std::vector<std::pair<size_t, FString>> &b) {
+    if (a.size() != b.size()) {
+        return false;
+    }
+    for (size_t i = 0; i < a.size(); ++i) {
+        const auto &[ax, as] = a.at(i);
+        const auto &[bx, bs] = b.at(i);
+        if (ax != bx || as.size() != bs.size()) {
+            return false;
         }
-    });
+        for (size_t j = 0; j < as.size(); ++j) {
+            if (as.at(j).c != bs.at(j).c || as.at(j).f != bs.at(j).f) {
+                return false;
+            }
+        }
+    }
+    return true;
+}
+
+} // namespace
+
+void NCursesScreen::post(std::function<void()> f) {
+    auto lock = std::lock_guard{_mutex};
+    _threadQueue.push_back(std::move(f));
+}
+
+void NCursesScreen::draw(size_t x, size_t y, FStringView str) {
+    PROFILE_FUNCTION();
+    if (y >= _building.rows.size()) {
+        _building.rows.resize(y + 1);
+    }
+    auto &row = _building.rows.at(y);
+    // A piece from the start of the row covers what was drawn before it
+    // (the screen buffer sends whole rows).
+    if (x == 0) {
+        row.clear();
+    }
+    row.emplace_back(x, FString{str.begin(), str.end()});
 }
 
 void NCursesScreen::refresh() {
     PROFILE_FUNCTION();
-    _threadQueue.push_back([this] {
-        _tv();
-        ::refresh();
-    });
+    // The latest frame: one the terminal did not get to yet is replaced.
+    // Moved, not copied: the screen buffer in front of this screen draws
+    // every row of each frame.
+    auto frame = std::move(_building);
+    _building = {};
+    _building.cursorX = frame.cursorX;
+    _building.cursorY = frame.cursorY;
+    auto lock = std::lock_guard{_mutex};
+    _ready = std::move(frame);
 }
 
 void NCursesScreen::clear() {
     PROFILE_FUNCTION();
-    _threadQueue.push_back([this] {
-        _tv();
-        ::clear();
-    });
+    _building.rows.clear();
+    _building.clear = true;
 }
 
 void NCursesScreen::cursor(size_t x, size_t y) {
     PROFILE_FUNCTION();
-    _threadQueue.push_back([this, x, y] {
-        _tv();
-        ::move(y, x);
-    });
+    _building.cursorX = x;
+    _building.cursorY = y;
+}
+
+void NCursesScreen::drawRow(size_t y, const Row &row) {
+    _tv();
+    const auto width = this->width();
+    ::move(static_cast<int>(y), 0);
+    ::clrtoeol();
+    auto run = std::string{};
+    for (const auto &[x, str] : row) {
+        ::move(static_cast<int>(y), static_cast<int>(x));
+        // Columns, not characters: a wide character takes two. The editor
+        // expands its tabs; other views may still send them. Characters in
+        // the same format are written together.
+        auto format = FormatType{-1};
+        auto flush = [&] {
+            if (!run.empty()) {
+                ::attron(COLOR_PAIR(format));
+                ::addstr(run.c_str());
+                ::attroff(COLOR_PAIR(format));
+                run.clear();
+            }
+        };
+        for (size_t tx = x, i = 0; i < str.size(); ++i) {
+            const auto &c = str.at(i);
+            const auto columns = c.c == '\t' ? _tabWidth : charColumns(c.c);
+            if (tx + columns > width) {
+                break;
+            }
+            if (c.f != format) {
+                flush();
+                format = c.f;
+            }
+            if (c.c == '\t') {
+                run.append(_tabWidth, ' ');
+            }
+            else {
+                run += std::string_view{c};
+            }
+            tx += columns;
+        }
+        flush();
+    }
+}
+
+void NCursesScreen::render(const Frame &frame) {
+    _tv();
+    if (frame.clear) {
+        ::clear();
+        _shown.clear();
+    }
+    const auto height = this->height();
+    _shown.resize(std::min(frame.rows.size(), height));
+    for (size_t y = 0; y < frame.rows.size() && y < height; ++y) {
+        const auto &row = frame.rows.at(y);
+        if (sameRow(_shown.at(y), row)) {
+            continue; // Already on the terminal.
+        }
+        drawRow(y, row);
+        _shown.at(y) = row;
+    }
+    ::move(static_cast<int>(frame.cursorY), static_cast<int>(frame.cursorX));
+    ::refresh();
 }
 
 NCursesScreen::NCursesScreen()
@@ -186,7 +261,7 @@ NCursesScreen::NCursesScreen()
 }
 
 NCursesScreen::~NCursesScreen() {
-    _threadQueue.push_back([this] {
+    post([this] {
         ::fputs("\033[?1002l", stdout); // Turned on in init().
         ::fflush(stdout);
         ::endwin();
@@ -198,12 +273,15 @@ NCursesScreen::~NCursesScreen() {
 
 void NCursesScreen::subscribe(CallbackT f) {
     PROFILE_FUNCTION();
-    _callback = f;
+    {
+        auto lock = std::lock_guard{_mutex};
+        _callback = f;
+    }
 
     auto r = ResizeEvent();
     r.width = ::COLS; // * 2; // TODO: Find out why * 2
     r.height = ::LINES;
-    _callback({r});
+    f({r});
 }
 
 Event NCursesScreen::getInput() {
@@ -221,6 +299,7 @@ Event NCursesScreen::getInput() {
         ::refresh();
         ::clear();
         init();
+        _shown.clear(); // Drawn again in full.
         auto r = ResizeEvent();
         r.width = ::COLS; // * 2; // TODO: Find out why * 2
         r.height = ::LINES;
@@ -301,9 +380,10 @@ void NCursesScreen::title(std::string title) {
 
 void NCursesScreen::palette(const Palette &palette) {
     PROFILE_FUNCTION();
-    _palette = palette;
-    _threadQueue.push_back([this] {
+    // A copy for the ncurses thread, which owns _palette.
+    post([this, palette] {
         _tv();
+        _palette = palette;
         _palette.update(*this);
     });
 }
@@ -358,12 +438,26 @@ void NCursesScreen::loop() {
             list.push_back(std::move(e));
         }
 
-        if (_callback && !list.empty()) {
-            _callback(std::move(list));
+        auto tasks = std::deque<std::function<void()>>{};
+        auto frame = std::optional<Frame>{};
+        auto callback = CallbackT{};
+        {
+            auto lock = std::lock_guard{_mutex};
+            tasks.swap(_threadQueue);
+            frame.swap(_ready);
+            callback = _callback;
         }
 
-        for (; !_threadQueue.empty(); _threadQueue.pop_front()) {
-            _threadQueue.front()();
+        if (callback && !list.empty()) {
+            callback(std::move(list));
+        }
+
+        // Palette changes first: the frame may use them.
+        for (auto &task : tasks) {
+            task();
+        }
+        if (frame && _isRunning) {
+            render(*frame);
         }
 
         std::this_thread::sleep_for(1ms);

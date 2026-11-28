@@ -5,11 +5,22 @@
 #include "core/threadvalidation.h"
 #include "screen/iscreen.h"
 #include "syntax/palette.h"
+#include "text/fstring.h"
+#include <atomic>
 #include <deque>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <thread>
+#include <utility>
+#include <vector>
 
+/// The terminal, through ncurses, which runs on a thread of its own.
+///
+/// The editor's thread collects a frame (draw, cursor) and hands it over at
+/// refresh(); the ncurses thread draws the latest frame it got, only the
+/// rows that changed since the one before. Everything shared between the
+/// threads is behind `_mutex`.
 class NCursesScreen : public IScreen {
 public:
     void draw(size_t x, size_t y, FStringView str) override;
@@ -29,6 +40,7 @@ public:
     void subscribe(CallbackT f) override;
 
     void unsubscribe() override {
+        auto lock = std::lock_guard{_mutex};
         _callback = {};
     }
 
@@ -64,14 +76,36 @@ private:
 
     ThreadValidation _tv{"ncurses thread"};
 
-    bool _isRunning = false;
+    std::atomic<bool> _isRunning = false;
 
-    std::thread _ncursesThread;
+    /// The text of one row, as drawn: where each piece starts. Usually one
+    /// piece at 0 with the whole row (see BufferedScreen).
+    using Row = std::vector<std::pair<size_t, FString>>;
+
+    struct Frame {
+        std::vector<Row> rows;
+        size_t cursorX = 0;
+        size_t cursorY = 0;
+        bool clear = false; ///< Clear the terminal before drawing
+    };
+
+    Frame _building; ///< The editor's thread only
+
     std::mutex _mutex;
+    std::optional<Frame> _ready;                    ///< Behind _mutex
+    std::deque<std::function<void()>> _threadQueue; ///< Behind _mutex
+    CallbackT _callback;                            ///< Behind _mutex
 
-    CallbackT _callback;
+    std::vector<Row> _shown; ///< The ncurses thread only: on the terminal
 
-    std::deque<std::function<void()>> _threadQueue;
+    /// Last: it starts in the constructor, and uses the members above.
+    std::thread _ncursesThread;
+
+    /// Runs `f` on the ncurses thread, before the next frame is drawn.
+    void post(std::function<void()> f);
+    /// Draws `frame` on the ncurses thread.
+    void render(const Frame &frame);
+    void drawRow(size_t y, const Row &row);
 
     //! @see IScreen interface
     size_t addStyle(const Color &fg, const Color &bg, size_t index) override;
