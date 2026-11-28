@@ -354,6 +354,17 @@ TEST_CASE("the project file list follows the directories it watches") {
     EXPECT_TRUE(f.runUntil([&] { return !has(root / "a.cpp"); }));
 }
 
+TEST_CASE("the project settings follow changes to .medit.json") {
+    file_watch_test::Fixture f;
+    auto &project = f.core.project();
+    project.refreshNow();
+    ASSERT_EQ(project.settings().runCommand, "");
+    file_watch_test::write(f.project / ".medit.json",
+                           R"({"run": "./app --flag"})");
+    EXPECT_TRUE(f.runUntil(
+        [&] { return project.settings().runCommand == "./app --flag"; }));
+}
+
 TEST_CASE("a .gitignore change updates the Git file list") {
     file_watch_test::Fixture f;
     auto &project = f.core.project();

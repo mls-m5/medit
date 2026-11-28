@@ -154,7 +154,7 @@ generate vim tests from real vim
       - [ ] Make so that changing mode and pressing escape always resets selection
 - [ ] When trying to build and the build directory does not exist, it does not
       continue. Ask if the user wants to create the directory
-- [ ] .medit.json does not reload when changed. Fix that
+- [x] .medit.json does not reload when changed. Fix that
 - [ ] Maybe sessions that reopens files when project is closed
 - [x] Build before running
 - [ ] Locator performance is really bad when opening large project
@@ -174,8 +174,12 @@ generate vim tests from real vim
 - [x] When open a file where there is no project/.git, the program freezes
 - [ ] Segmentation fault when using goto symbol on std::numeric::pi
 - [x] Move cursor to the left when exiting input mode (like regular vim)
-- [ ] When creating a new file and saving it, it does not show up in the quick open bar
+- [x] When creating a new file and saving it, it does not show up in the quick open bar
 - [ ] When scrolling horizontally, selection is not moved like it should
+- [ ] The selection is not shown on the wrapped rows of a long line
+      (BufferView::drawSpecial mixes up screen rows and buffer lines)
+- [ ] p and P do not work in visual mode (should replace the selection)
+- [ ] Ctrl+X in visual mode stays in visual mode
 - [ ] Back history does not update when file is changed. Maybe make some way to update the cursor from revisions that could also be used for networking.
 
 
