@@ -38,8 +38,9 @@ void deindent(std::shared_ptr<IEnvironment> env) {
     for (size_t i = selectionStart; i <= selectionEnd; ++i) {
         auto iw = indentWidth;
         auto line = buffer.lineAt(i);
-        for (int j = 0; j < iw; ++j) {
-            if (line.at(j) != space) {
+        // Short and empty lines have less to remove.
+        for (size_t j = 0; j < iw; ++j) {
+            if (j >= line.size() || line.at(j) != space) {
                 iw = j;
                 break;
             }

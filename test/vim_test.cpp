@@ -1,7 +1,12 @@
 /*
  * Scripted tests. The tests are loaded from a file
  * */
+#include "core/icommandrunner.h"
+#include "core/jobqueue.h"
 #include "core/registers.h"
+#include "core/timer.h"
+#include "files/memoryfilesystem.h"
+#include "files/project.h"
 #include "keys/event.h"
 #include "mls-unit-test/expect.h"
 #include "mls-unit-test/unittest.h"
@@ -246,6 +251,34 @@ std::vector<VimTest> loadVimTests() {
     return ret;
 }
 
+namespace {
+
+/// For the project the indentation commands ask for: nothing runs.
+class NoCommands : public ICommandRunner {
+public:
+    CommandResult run(const Command &, const CommandOutput &) override {
+        auto result = CommandResult{};
+        result.exitCode = 127;
+        return result;
+    }
+    std::unique_ptr<RunningCommand> start(Command,
+                                          CommandOutput,
+                                          DoneT) override {
+        return nullptr;
+    }
+};
+
+struct TestProject {
+    MemoryFileSystem fileSystem;
+    NoCommands runner;
+    JobQueue jobs;
+    JobQueue gui;
+    Timer timer;
+    Project project{"/vim/.medit.json", fileSystem, runner, jobs, gui, timer};
+};
+
+} // namespace
+
 std::shared_ptr<MockEnvironment> createMockEnvironment() {
     auto env = std::make_unique<MockEnvironment>();
 
@@ -295,6 +328,8 @@ struct TestSuitVim : public unittest::StaticTestSuit {
 
                     auto env = createMockEnvironment();
                     env->mock_registers_0.returnValueRef(registers);
+                    TestProject project;
+                    env->mock_project_0.returnValueRef(project.project);
 
                     auto buffer = std::make_shared<Buffer>(test.front());
                     auto editor = Editor{nullptr, buffer};
