@@ -16,4 +16,5 @@
 #include "views/popup.cpp"
 #include "views/quicklist.cpp"
 #include "views/scrollview.cpp"
+#include "views/settingswindow.cpp"
 #include "views/sidebar.cpp"

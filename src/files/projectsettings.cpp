@@ -1,6 +1,7 @@
 #include "projectsettings.h"
 #include "config.h"
 #include "core/meditlog.h"
+#include "files/settingsschema.h"
 #include "text/startswith.h"
 #include <algorithm>
 #include <filesystem>
@@ -71,37 +72,12 @@ bool ProjectSettings::load(std::filesystem::path projectFile) {
         }
     }
 
-    // TODO: Add multiple build configuration
-    if (auto it = json.find("build"); it != json.end()) {
-        buildCommand = it->value;
-    }
-
-    // TODO: Add multiple build configuration
-    if (auto it = json.find("run"); it != json.end()) {
-        runCommand = it->value;
-    }
-
-    // Read again on every load, so that removing a setting resets it.
-    tabWidth = 0;
-    if (auto it = json.find("tab_width"); it != json.end()) {
-        try {
-            tabWidth = std::stoul(it->value);
-        }
-        catch (std::exception &) {
-            logStatusMessage("tab_width in ", projectFile, " is not a number");
-        }
-    }
-    verticalMovement.clear();
-    if (auto it = json.find("vertical_movement"); it != json.end()) {
-        verticalMovement = it->value;
-    }
-
-    if (auto it = json.find("debug"); it != json.end()) {
-        if (auto command = it->find("command"); command != it->end()) {
-            debug.command = command->string();
-        }
-        if (auto dir = it->find("working_dir"); dir != it->end()) {
-            debug.workingDir = dir->string();
+    // Every setting is read again on each load, so that removing one from
+    // the file resets it.
+    for (auto &setting : settingsSchema()) {
+        auto value = settingValue(json, setting).value_or("");
+        if (auto error = setting.set(*this, value); !error.empty()) {
+            logStatusMessage(error, " in ", projectFile);
         }
     }
 

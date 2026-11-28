@@ -19,6 +19,7 @@
 #include "files/popenstream.cpp"
 #include "files/project.cpp"
 #include "files/projectsettings.cpp"
+#include "files/settingsschema.cpp"
 #include "keys/event.cpp"
 #include "linux/filewatcher.cpp"
 #include "syntax/palette.cpp"

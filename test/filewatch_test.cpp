@@ -22,6 +22,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <json/json.h>
 #include <optional>
 #include <stdexcept>
 #include <thread>
@@ -396,6 +397,70 @@ TEST_CASE("the editors follow the tab width and j/k settings") {
     EXPECT_TRUE(
         f.runUntil([&] { return editor->bufferView().tabWidth() == 4; }));
     EXPECT_TRUE(editor->verticalByColumn());
+}
+
+TEST_CASE("the settings window writes .medit.json, which the editors follow") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    auto key = [&](KeyEvent event) {
+        window._env->key(event);
+        window.keyPress(window._env);
+    };
+    auto type = [&](std::string_view text) {
+        for (char c : text) {
+            key({Key::Text, c});
+        }
+    };
+    auto json = [&] {
+        auto file = std::ifstream{f.project / ".medit.json"};
+        return Json::Parse(file);
+    };
+    auto has = [&](const std::string &name) {
+        const auto all = json();
+        return all.find(name) != all.end();
+    };
+    file_watch_test::write(f.project / ".medit.json",
+                           R"({"debug2": {"command": "tests"}})");
+    f.core.project().refreshNow();
+    auto *editor = window.currentEditor();
+
+    StandardCommands::get().namedCommands.at("settings").f(window._env);
+    ASSERT_NE(window.popup(), nullptr);
+    EXPECT_EQ(static_cast<std::string>(window.popup()->title()),
+              "Settings: .medit.json");
+
+    key({Key::Text, 'l'}); // tab_width: from the default, 4.
+    EXPECT_EQ(json()["tab_width"].value, "5");
+    EXPECT_TRUE(
+        f.runUntil([&] { return editor->bufferView().tabWidth() == 5; }));
+
+    key({Key::Down});
+    key({Key::Right}); // vertical_movement
+    EXPECT_EQ(json()["vertical_movement"].string(), "character");
+    EXPECT_TRUE(f.runUntil([&] { return !editor->verticalByColumn(); }));
+    type("d"); // Back to the default.
+    EXPECT_FALSE(has("vertical_movement"));
+    EXPECT_TRUE(f.runUntil([&] { return editor->verticalByColumn(); }));
+
+    key({Key::Down}); // build
+    key({Key::Text, '\n'});
+    type("make -j8");
+    EXPECT_FALSE(has("build")); // Not yet.
+    key({Key::Text, '\n'});
+    EXPECT_EQ(json()["build"].string(), "make -j8");
+    EXPECT_TRUE(f.runUntil([&] {
+        return f.core.project().settings().buildCommand == "make -j8";
+    }));
+    // The rest of the file is kept, and nothing went to the file behind.
+    EXPECT_EQ(json()["debug2"]["command"].string(), "tests");
+    EXPECT_EQ(window._editors.front()->buffer().text(), "");
+
+    key({Key::Escape});
+    EXPECT_EQ(window.popup(), nullptr);
 }
 
 TEST_CASE("open_character_test opens a file of wide characters and tabs") {

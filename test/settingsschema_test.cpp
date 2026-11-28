@@ -1,0 +1,150 @@
+#include "files/projectsettings.h"
+#include "files/settingsschema.h"
+#include "mls-unit-test/unittest.h"
+#include <cstdlib>
+#include <filesystem>
+#include <fstream>
+#include <json/json.h>
+#include <sstream>
+#include <stdexcept>
+#include <string>
+
+namespace settings_schema_test {
+
+const SettingInfo &setting(const std::string &key) {
+    for (auto &s : settingsSchema()) {
+        if (s.key == key) {
+            return s;
+        }
+    }
+    throw std::runtime_error{"no setting " + key};
+}
+
+struct TemporaryFile {
+    std::filesystem::path directory;
+    std::filesystem::path path;
+
+    explicit TemporaryFile(const std::string &content) {
+        auto pattern = (std::filesystem::temp_directory_path() /
+                        "medit-settings-test-XXXXXX")
+                           .string();
+        if (!mkdtemp(pattern.data())) {
+            throw std::runtime_error{"cannot create a directory"};
+        }
+        directory = pattern;
+        path = directory / ".medit.json";
+        std::ofstream{path} << content;
+    }
+
+    ~TemporaryFile() {
+        std::error_code error;
+        std::filesystem::remove_all(directory, error);
+    }
+
+    std::string read() const {
+        auto file = std::ifstream{path};
+        auto ss = std::ostringstream{};
+        ss << file.rdbuf();
+        return ss.str();
+    }
+
+    Json json() const {
+        return Json::Parse(read());
+    }
+};
+
+} // namespace settings_schema_test
+
+TEST_SUIT_BEGIN(SettingsSchema)
+
+TEST_CASE("values are read from the file, also nested ones") {
+    using namespace settings_schema_test;
+    const auto json = Json::Parse(
+        R"({"tab_width": 8, "build": "make", "debug": {"command": "medit"}})");
+    EXPECT_EQ(settingValue(json, setting("tab_width")).value(), "8");
+    EXPECT_EQ(settingValue(json, setting("build")).value(), "make");
+    EXPECT_EQ(settingValue(json, setting("debug.command")).value(), "medit");
+    EXPECT_FALSE(settingValue(json, setting("run")).has_value());
+    EXPECT_FALSE(settingValue(json, setting("debug.working_dir")).has_value());
+}
+
+TEST_CASE("setting a value keeps the other keys and writes numbers") {
+    using namespace settings_schema_test;
+    auto json = Json::Parse(R"({"build": "make", "debug2": {"command": "x"}})");
+    setSettingValue(json, setting("tab_width"), "8");
+    setSettingValue(json, setting("debug.command"), "medit");
+    setSettingValue(json, setting("build"), "make -j8");
+
+    EXPECT_EQ(json.find("tab_width")->type, Json::Number);
+    EXPECT_EQ(json["tab_width"].value, "8");
+    EXPECT_EQ(json["build"].string(), "make -j8");
+    EXPECT_EQ(json["debug"]["command"].string(), "medit");
+    EXPECT_EQ(json["debug2"]["command"].string(), "x");
+    // In the order they were, new keys after.
+    EXPECT_EQ(json.at(0).name, "build");
+    EXPECT_EQ(json.at(1).name, "debug2");
+    EXPECT_EQ(json.at(2).name, "tab_width");
+
+    setSettingValue(json, setting("build"), std::nullopt);
+    setSettingValue(json, setting("run"), std::nullopt); // Was not set.
+    EXPECT_TRUE(json.find("build") == json.end());
+    EXPECT_EQ(json.size(), 3u);
+}
+
+TEST_CASE("writing a setting keeps the rest of the file") {
+    using namespace settings_schema_test;
+    auto file = TemporaryFile{R"({
+    "build": "make",
+    "debug2": {"working_dir": "test", "command": "tests"}
+})"};
+    EXPECT_EQ(writeSetting(file.path.string(), setting("tab_width"), "2"), "");
+    auto json = file.json();
+    EXPECT_EQ(json["tab_width"].value, "2");
+    EXPECT_EQ(json["build"].string(), "make");
+    EXPECT_EQ(json["debug2"]["command"].string(), "tests");
+
+    EXPECT_EQ(writeSetting(file.path.string(), setting("build"), std::nullopt),
+              "");
+    const auto written = file.json();
+    EXPECT_TRUE(written.find("build") == written.end());
+    EXPECT_FALSE(std::filesystem::exists(file.path.string() + ".tmp"));
+}
+
+TEST_CASE("a file that cannot be read is not written") {
+    using namespace settings_schema_test;
+    auto file = TemporaryFile{R"({"build": "make", oops})"};
+    const auto before = file.read();
+    EXPECT_NE(writeSetting(file.path.string(), setting("tab_width"), "2"), "");
+    EXPECT_EQ(file.read(), before);
+}
+
+TEST_CASE("a missing file is created") {
+    using namespace settings_schema_test;
+    auto file = TemporaryFile{""};
+    std::filesystem::remove(file.path);
+    EXPECT_EQ(writeSetting(file.path.string(), setting("run"), "./a.out"), "");
+    EXPECT_EQ(file.json()["run"].string(), "./a.out");
+}
+
+TEST_CASE("loading resets settings removed from the file") {
+    using namespace settings_schema_test;
+    auto file = TemporaryFile{
+        R"({"build": "make", "run": "./a", "tab_width": 8,
+            "debug": {"command": "a", "working_dir": "out"}})"};
+    auto settings = ProjectSettings{};
+    ASSERT_EQ(settings.load(file.path), true);
+    EXPECT_EQ(settings.buildCommand, "make");
+    EXPECT_EQ(settings.runCommand, "./a");
+    EXPECT_EQ(settings.tabWidth, 8u);
+    EXPECT_EQ(settings.debug.command, "a");
+    EXPECT_EQ(settings.debug.workingDir, "out");
+
+    std::ofstream{file.path} << R"({"tab_width": 99})";
+    ASSERT_EQ(settings.load(file.path), true);
+    EXPECT_EQ(settings.buildCommand, "");
+    EXPECT_EQ(settings.runCommand, "");
+    EXPECT_EQ(settings.tabWidth, 0u); // Out of range: the default.
+    EXPECT_EQ(settings.debug.command, "");
+}
+
+TEST_SUIT_END

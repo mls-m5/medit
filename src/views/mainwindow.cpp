@@ -27,6 +27,7 @@
 #include "views/completeview.h"
 #include "views/editor.h"
 #include "views/locator.h"
+#include "views/settingswindow.h"
 #include <filesystem>
 #include <memory>
 
@@ -46,6 +47,7 @@ std::string sidebarTitle(FileSourceKind kind) {
 }
 
 StaticCommandRegister MainWindowReg{{
+    {"settings", [](auto &&env) { showSettings(env); }},
     {"command_palette",
      [](auto &&env) { env->mainWindow().showCommandPalette(); }},
     {"focus_sidebar", [](auto &&env) { env->mainWindow().focusSidebar(); }},

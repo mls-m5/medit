@@ -1,0 +1,224 @@
+#include "files/settingsschema.h"
+#include "files/projectsettings.h"
+#include <charconv>
+#include <filesystem>
+#include <fstream>
+#include <json/json.h>
+#include <sstream>
+
+namespace {
+
+std::vector<std::string> split(const std::string &key) {
+    auto ret = std::vector<std::string>{};
+    auto start = size_t{0};
+    for (auto dot = key.find('.'); dot != std::string::npos;
+         dot = key.find('.', start)) {
+        ret.push_back(key.substr(start, dot - start));
+        start = dot + 1;
+    }
+    ret.push_back(key.substr(start));
+    return ret;
+}
+
+/// The number in `text`, if all of it is one from `min` to `max`.
+std::optional<size_t> parseNumber(const std::string &text,
+                                  size_t min,
+                                  size_t max) {
+    auto value = size_t{};
+    const auto *end = text.data() + text.size();
+    auto [ptr, error] = std::from_chars(text.data(), end, value);
+    if (text.empty() || error != std::errc{} || ptr != end || value < min ||
+        value > max) {
+        return std::nullopt;
+    }
+    return value;
+}
+
+SettingInfo text(std::string key,
+                 std::string section,
+                 std::string description,
+                 std::string ProjectSettings::*member) {
+    auto ret = SettingInfo{};
+    ret.key = std::move(key);
+    ret.section = std::move(section);
+    ret.description = std::move(description);
+    ret.set = [member](ProjectSettings &settings, const std::string &value) {
+        settings.*member = value;
+        return std::string{};
+    };
+    return ret;
+}
+
+std::vector<SettingInfo> createSchema() {
+    auto ret = std::vector<SettingInfo>{};
+
+    auto tabWidth = SettingInfo{};
+    tabWidth.key = "tab_width";
+    tabWidth.section = "Editor";
+    tabWidth.type = SettingInfo::Type::Number;
+    tabWidth.defaultValue = "4";
+    tabWidth.min = 1;
+    tabWidth.max = 16;
+    tabWidth.description = "Columns between tab stops.";
+    tabWidth.set = [](ProjectSettings &settings, const std::string &value) {
+        settings.tabWidth = 0;
+        if (value.empty()) {
+            return std::string{};
+        }
+        auto number = parseNumber(value, 1, 16);
+        if (!number) {
+            return std::string{"tab_width is not a number from 1 to 16"};
+        }
+        settings.tabWidth = *number;
+        return std::string{};
+    };
+    ret.push_back(std::move(tabWidth));
+
+    auto movement = SettingInfo{};
+    movement.key = "vertical_movement";
+    movement.section = "Editor";
+    movement.type = SettingInfo::Type::Choice;
+    movement.defaultValue = "column";
+    movement.choices = {"column", "character"};
+    movement.description = "How j and k move: keep the screen column, or "
+                           "the character's place on the line.";
+    movement.set = [](ProjectSettings &settings, const std::string &value) {
+        settings.verticalMovement = value;
+        return std::string{};
+    };
+    ret.push_back(std::move(movement));
+
+    ret.push_back(text("build",
+                       "Build",
+                       "The build command, run in the project's root.",
+                       &ProjectSettings::buildCommand));
+    ret.push_back(text("run",
+                       "Build",
+                       "The run command, run in the project's root.",
+                       &ProjectSettings::runCommand));
+
+    auto debugCommand = SettingInfo{};
+    debugCommand.key = "debug.command";
+    debugCommand.section = "Debug";
+    debugCommand.description = "The program the debugger starts.";
+    debugCommand.set = [](ProjectSettings &settings, const std::string &value) {
+        settings.debug.command = value;
+        return std::string{};
+    };
+    ret.push_back(std::move(debugCommand));
+
+    auto debugDirectory = SettingInfo{};
+    debugDirectory.key = "debug.working_dir";
+    debugDirectory.section = "Debug";
+    debugDirectory.description = "Where the debugged program runs.";
+    debugDirectory.set = [](ProjectSettings &settings,
+                            const std::string &value) {
+        settings.debug.workingDir = value;
+        return std::string{};
+    };
+    ret.push_back(std::move(debugDirectory));
+
+    return ret;
+}
+
+} // namespace
+
+const std::vector<SettingInfo> &settingsSchema() {
+    static const auto schema = createSchema();
+    return schema;
+}
+
+std::optional<std::string> settingValue(const Json &json,
+                                        const SettingInfo &setting) {
+    const auto *node = &json;
+    for (auto &name : split(setting.key)) {
+        if (node->type != Json::Object) {
+            return std::nullopt;
+        }
+        auto it = node->find(name);
+        if (it == node->end()) {
+            return std::nullopt;
+        }
+        node = &*it;
+    }
+    if (node->type == Json::Object || node->type == Json::Array ||
+        node->type == Json::Null || node->type == Json::None) {
+        return std::nullopt;
+    }
+    return node->value;
+}
+
+void setSettingValue(Json &json,
+                     const SettingInfo &setting,
+                     const std::optional<std::string> &value) {
+    const auto names = split(setting.key);
+    auto *node = &json;
+    for (size_t i = 0; i + 1 < names.size(); ++i) {
+        auto it = node->find(names.at(i));
+        if (it == node->end()) {
+            if (!value) {
+                return; // Nothing to remove.
+            }
+            node = &(*node)[names.at(i)];
+            node->type = Json::Object;
+        }
+        else {
+            node = &*it;
+        }
+    }
+    const auto &name = names.back();
+    if (!value || value->empty()) {
+        if (node->find(name) != node->end()) {
+            node->remove(name);
+        }
+        return;
+    }
+    // Through the child: assigning a Json to it would also replace its name.
+    auto &child = (*node)[name];
+    if (setting.type == SettingInfo::Type::Number) {
+        if (auto number = parseNumber(*value, setting.min, setting.max)) {
+            child.number(*number);
+            return;
+        }
+    }
+    child.string(*value);
+}
+
+std::string writeSetting(const std::string &path,
+                         const SettingInfo &setting,
+                         const std::optional<std::string> &value) {
+    auto json = Json{Json::Object};
+    if (std::filesystem::exists(path)) {
+        auto file = std::ifstream{path};
+        if (!file) {
+            return "Could not read " + path;
+        }
+        try {
+            json.parse(file);
+        }
+        catch (std::exception &error) {
+            // Not written: it would lose what could not be read.
+            return path + " could not be read: " + error.what();
+        }
+        if (json.type != Json::Object) {
+            return path + " is not a JSON object";
+        }
+    }
+    setSettingValue(json, setting, value);
+
+    // Through a new file, so that a failed write leaves the old one.
+    const auto temporary = path + ".tmp";
+    {
+        auto file = std::ofstream{temporary};
+        file << json.stringify(4) << "\n";
+        if (!file) {
+            return "Could not write " + temporary;
+        }
+    }
+    auto error = std::error_code{};
+    std::filesystem::rename(temporary, path, error);
+    if (error) {
+        return "Could not write " + path + ": " + error.message();
+    }
+    return {};
+}
