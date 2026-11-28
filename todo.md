@@ -228,7 +228,7 @@ generate vim tests from real vim
 - [ ] p and P do not work in visual mode (should replace the selection)
 - [ ] Ctrl+X in visual mode stays in visual mode
 - [ ] Back history does not update when file is changed. Maybe make some way to update the cursor from revisions that could also be used for networking.
-- [ ] Priority soon: the threading in NCursesScreen. Problems show when
+- [x] Priority soon: the threading in NCursesScreen. Problems show when
       scrolling a lot. The screen queues every draw as a task with its own
       copy of the text for the terminal thread (see the TODO in
       NCursesScreen::draw)
