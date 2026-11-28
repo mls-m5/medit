@@ -138,15 +138,15 @@ generate vim tests from real vim
 - [x] Status line for common operations (for example saving, changing mode)
 - [ ] Test: Add margin from the cursor to the bottom of the screen (when not on end of file)
 - [ ] Fast way to create matching source for header (interaction with multiple alternative paths)
-- [ ] Reload file lists when files are added or deleted (using the inotify code)
+- [x] Reload file lists when files are added or deleted (using the inotify code)
 - [x] Replace selection instead of just inserting when pasting
 - [ ] Do something about selection when undoing
 - [x] When doing dd in beginning of file nothing happens, also dd moves cursor
       to previous row. That should not happend either
 - [x] Highlighting does not update with timer (only when pressing key)
-- [ ] Really want "rename_file" functionality
+- [x] Really want "rename_file" functionality
 - [x] Also really want that the locator updates when there is changes to files
-- [ ] Scroll-bar to show location in file
+- [x] Scroll-bar to show location in file
 - [ ] Sometimes selection is active when not in visual mode. For example when
       pasing (maybe when pasting in visual mode or normal mode)
       - [ ] Fix that
@@ -164,7 +164,7 @@ generate vim tests from real vim
     - [ ] Save information about window layout, zoom and other things in the project. The project should be saved somewhere in the home folder.
 - [x] "List-tool" that creates lists, then checklists and then checks the list (ctrl+l or just space in normal mode in markdown files)
 - [ ] List issues in current document/on current line in console so they are more readable
-- [ ] Include all files that is recognized by git
+- [x] Include all files that is recognized by git
 - [ ] Interaction for listing and opening any buffer that is loaded into memory
     - [ ] Links between interactions with  `[[]]`  syntax
 - [ ] Add checkbocks asking if you want to push in commit interaction
