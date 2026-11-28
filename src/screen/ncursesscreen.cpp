@@ -22,6 +22,8 @@ struct KeyTranslation {
 const auto keytranslations = std::map<int, KeyTranslation>{
     {KEY_BACKSPACE, {Key::Backspace}},
     {10, {Key::Text, "\n"}},
+    // Tab, which is also Ctrl+I: as the GUI sends it.
+    {9, {Key::Tab, "\t"}},
     //    {KEY_ENTER, {Key::Return, "\n"}},
     {KEY_ENTER, {Key::Text, "\n"}},
     {32, {Key::Space, " "}},
@@ -72,6 +74,9 @@ void NCursesScreen::init() {
     // Otherwise printw counts UTF-8 bytes as cells and the cursor drifts.
     std::setlocale(LC_CTYPE, "");
     ::initscr();
+    // After Escape, ncurses waits this long for the rest of a key sequence
+    // (an arrow key, ...); its default of a second made Escape feel stuck.
+    ::set_escdelay(25);
 
     _tv.reset();
 
