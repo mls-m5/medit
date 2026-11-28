@@ -198,6 +198,14 @@ generate vim tests from real vim
       double-width characters (e.g. Japanese) are cut off (the editor now
       counts columns for wrapping, the cursor, clicks, scrolling and tabs)
 - [ ] Check wide characters in the GUI: they should take two cells
+- [ ] Global medit settings (e.g. in the home directory), between the
+      project's .medit.json and the defaults: tab_width, vertical_movement.
+      toggle_vertical_movement could save there; now it lasts until the
+      setting changes or medit restarts
+- [ ] Per-buffer indentation: a buffer's own tab width (and indentation)
+      over the project's, from the file (.editorconfig, or guessed from its
+      indentation) or a command; kept on the Buffer so that all its views
+      agree. Possibly per file type too (Makefiles, Go)
 - [x] Without a language server (no clangd), opening a .cpp file opens the
       console with "Failed to initialize lsp plugin" and the editor stops
       getting keys

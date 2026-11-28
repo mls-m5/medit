@@ -28,6 +28,8 @@
 #include "views/editor.h"
 #include "views/mainwindow.h"
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
 #include <functional>
 #include <iostream>
 #include <map>
@@ -68,11 +70,11 @@ StandardCommands create() {
     };
     DEF(up) {
         auto &e = env->editor();
-        e.cursor(::up(e.cursor()));
+        e.cursor(e.moveVertically(e.rawCursor(), -1));
     };
     DEF(down) {
         auto &e = env->editor();
-        e.cursor(::down(e.cursor()));
+        e.cursor(e.moveVertically(e.rawCursor(), 1));
     };
     DEF(home) {
         auto &e = env->editor();
@@ -462,6 +464,48 @@ StandardCommands create() {
             }
         }
         e.cursor(::down(e.cursor()));
+    };
+    // A file with characters that take other than one column, to check the
+    // layout: wide characters, tabs, combining marks, emoji, long lines.
+    DEF(open_character_test) {
+        const auto path =
+            std::filesystem::temp_directory_path() / "medit-character-test.txt";
+        if (!env->core().files().find(path)) {
+            // Not open: written fresh. Open: shown as it is, with any edits.
+            auto file = std::ofstream{path, std::ios::binary};
+            file
+                << "Character test: wide characters, tabs and other columns\n"
+                   "\n"
+                   "ASCII:      The quick brown fox jumps over the lazy dog.\n"
+                   "Latin:      Räksmörgås, crème brûlée, Ærøskøbing\n"
+                   "Combining:  e\xcc\x81 a\xcc\x88 o\xcc\x8a (letter + mark)\n"
+                   "Japanese:   日本語のテキスト、ひらがなとカタカナ\n"
+                   "Chinese:    中文字符测试\n"
+                   "Korean:     한국어 텍스트\n"
+                   "Fullwidth:  ＡＢＣ１２３！\n"
+                   "Emoji:      😀 🚀 ✅ ⭐\n"
+                   "Box:        ┌──┬──┐ ⠁⠃⠇ (one column each)\n"
+                   "\n"
+                   "Tabs (stops every tab_width columns):\n"
+                   "\tone tab\n"
+                   "\t\ttwo tabs\n"
+                   "a\tb\tc\td\n"
+                   "ab\tcd\tef\tgh\n"
+                   "日本\t語\tx\n"
+                   "\t日本語\tafter a tab\n"
+                   "\n"
+                   "Columns to compare (each block is 10 columns):\n"
+                   "0123456789|0123456789|\n"
+                   "あいうえお|かきくけこ|\n"
+                   "\n"
+                   "A long line to wrap: あいうえおかきくけこさしすせそ"
+                   "たちつてとなにぬねの\tand\ttabs\tand ASCII text after "
+                   "it, then more 日本語 and an emoji 😀 at the end.\n"
+                   "\n"
+                   "Move with j and k through the lines above to see how the "
+                   "column is kept (toggle_vertical_movement switches).\n";
+        }
+        env->mainWindow().open(path);
     };
     DEF(reload_file) {
         auto &e = env->editor();

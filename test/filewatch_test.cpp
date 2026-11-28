@@ -365,6 +365,68 @@ TEST_CASE("the project settings follow changes to .medit.json") {
         [&] { return project.settings().runCommand == "./app --flag"; }));
 }
 
+TEST_CASE("the editors follow the tab width and j/k settings") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    auto *editor = window.currentEditor();
+    ASSERT_EQ(editor->bufferView().tabWidth(), 4u);
+    EXPECT_TRUE(editor->verticalByColumn());
+
+    file_watch_test::write(
+        f.project / ".medit.json",
+        R"({"tab_width": 8, "vertical_movement": "character"})");
+    EXPECT_TRUE(
+        f.runUntil([&] { return editor->bufferView().tabWidth() == 8; }));
+    EXPECT_FALSE(editor->verticalByColumn());
+    EXPECT_EQ(window._console->bufferView().tabWidth(), 8u);
+
+    // A toggle lasts until the setting itself changes, not just any refresh.
+    window.toggleVerticalMovement();
+    EXPECT_TRUE(editor->verticalByColumn());
+    file_watch_test::write(f.project / "other.txt", "");
+    f.runFor(std::chrono::milliseconds{400});
+    EXPECT_TRUE(editor->verticalByColumn());
+
+    // Removed settings: the defaults again.
+    file_watch_test::write(f.project / ".medit.json", "{}");
+    EXPECT_TRUE(
+        f.runUntil([&] { return editor->bufferView().tabWidth() == 4; }));
+    EXPECT_TRUE(editor->verticalByColumn());
+}
+
+TEST_CASE("open_character_test opens a file of wide characters and tabs") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    const auto path =
+        std::filesystem::temp_directory_path() / "medit-character-test.txt";
+    std::filesystem::remove(path);
+
+    StandardCommands::get()
+        .namedCommands.at("open_character_test")
+        .f(window._env);
+    auto &buffer = window.currentEditor()->buffer();
+    EXPECT_TRUE(buffer.file()->path() == path);
+    EXPECT_TRUE(buffer.text().find("日本語") != std::string::npos);
+    EXPECT_TRUE(buffer.text().find("\t") != std::string::npos);
+
+    // Again, with edits: shown as it is, not written over.
+    insert(Cursor{buffer, 0, 0}, FString{"mine "});
+    StandardCommands::get()
+        .namedCommands.at("open_character_test")
+        .f(window._env);
+    EXPECT_TRUE(window.currentEditor()->buffer().text().starts_with("mine "));
+    f.core.files().close(f.core.files().find(path));
+    std::filesystem::remove(path);
+}
+
 TEST_CASE("a .gitignore change updates the Git file list") {
     file_watch_test::Fixture f;
     auto &project = f.core.project();
