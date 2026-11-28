@@ -72,11 +72,28 @@ bool ProjectSettings::load(std::filesystem::path projectFile) {
         }
     }
 
+    // Where the project does not set them: the global settings.
+    auto global = Json{Json::Object};
+    if (auto path = globalSettingsPath();
+        !path.empty() && std::filesystem::exists(path)) {
+        try {
+            auto file = std::ifstream{path};
+            file >> global;
+        }
+        catch (std::exception &error) {
+            logStatusMessage(path.string(), ": ", error.what());
+        }
+    }
+
     // Every setting is read again on each load, so that removing one from
     // the file resets it.
     for (auto &setting : settingsSchema()) {
-        auto value = settingValue(json, setting).value_or("");
-        if (auto error = setting.set(*this, value); !error.empty()) {
+        auto value = settingValue(json, setting);
+        if (!value && setting.global) {
+            value = settingValue(global, setting);
+        }
+        if (auto error = setting.set(*this, value.value_or(""));
+            !error.empty()) {
             logStatusMessage(error, " in ", projectFile);
         }
     }

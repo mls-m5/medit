@@ -198,16 +198,20 @@ generate vim tests from real vim
       double-width characters (e.g. Japanese) are cut off (the editor now
       counts columns for wrapping, the cursor, clicks, scrolling and tabs)
 - [ ] Check wide characters in the GUI: they should take two cells
-- [ ] Global medit settings (e.g. in the home directory), between the
-      project's .medit.json and the defaults: tab_width, vertical_movement.
-      toggle_vertical_movement could save there; now it lasts until the
-      setting changes or medit restarts
+- [x] Global medit settings (~/.config/medit/settings.json), between the
+      project's .medit.json and the defaults: tab_width, vertical_movement
+- [ ] toggle_vertical_movement could save to the global settings; now it
+      lasts until the setting changes or medit restarts
+- [ ] Watch ~/.config/medit/settings.json: an edit outside the settings
+      window is seen at the next refresh of the project
 - [x] A settings window for the project's .medit.json (the settings
       command; the settings are described in settingsSchema)
-- [ ] The settings window's Global tab, once there are global settings
-      (see the mockup with Project and Global tabs)
-- [ ] Escape takes a second in the terminal: ncurses waits ESCDELAY (1000
-      ms by default) for a key sequence. Something like set_escdelay(25)
+- [x] The settings window's Global tab (Tab switches)
+- [x] Escape takes a second in the terminal (ncurses' ESCDELAY)
+- [ ] Create a working directory that does not exist when building or
+      running in it (e.g. build/default for a new checkout)
+- [ ] End in tmux (xterm-256color) comes as Escape and "[4~" in the terminal
+      version: the 4 is taken as a count
 - [ ] Per-buffer indentation: a buffer's own tab width (and indentation)
       over the project's, from the file (.editorconfig, or guessed from its
       indentation) or a command; kept on the Buffer so that all its views

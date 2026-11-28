@@ -1,4 +1,5 @@
 #include "views/settingswindow.h"
+#include "files/config.h"
 #include "files/project.h"
 #include "files/projectsettings.h"
 #include "script/ienvironment.h"
@@ -6,6 +7,8 @@
 #include "views/controls/controls.h"
 #include "views/mainwindow.h"
 #include "views/popup.h"
+#include <array>
+#include <cstdlib>
 #include <fstream>
 #include <json/json.h>
 
@@ -24,14 +27,54 @@ std::shared_ptr<Control> createControl(const SettingInfo &setting) {
     return std::make_shared<TextField>();
 }
 
+/// The settings file at `path`, or an empty object if it does not exist or
+/// cannot be read (then `error` says why).
+Json readSettings(const std::filesystem::path &path, std::string &error) {
+    auto json = Json{Json::Object};
+    if (path.empty() || !std::filesystem::exists(path)) {
+        return json;
+    }
+    try {
+        auto file = std::ifstream{path};
+        json.parse(file);
+    }
+    catch (std::exception &e) {
+        error = path.string() + " could not be read: " + e.what();
+        return Json{Json::Object};
+    }
+    return json;
+}
+
+/// `path` from the home directory as "~/...", or as it is.
+std::string shortPath(const std::filesystem::path &path) {
+    if (auto home = getenv("HOME"); home && *home) {
+        auto relative = path.lexically_relative(home);
+        if (!relative.empty() && *relative.begin() != "..") {
+            return "~/" + relative.string();
+        }
+    }
+    return path.string();
+}
+
 } // namespace
 
-SettingsForm::SettingsForm(std::filesystem::path path)
-    : _path{std::move(path)} {
-    help(FString{"↑↓ move  ←→ change  Enter edit  d default  Esc close",
+SettingsForm::SettingsForm(SettingsScope scope,
+                           std::filesystem::path projectPath,
+                           std::filesystem::path globalPath)
+    : _scope{scope}
+    , _projectPath{std::move(projectPath)}
+    , _globalPath{std::move(globalPath)} {
+    help(FString{scope == SettingsScope::Project
+                     ? "↑↓ move  ←→ change  Enter edit  d default  "
+                       "Tab global  Esc close"
+                     : "↑↓ move  ←→ change  Enter edit  d default  "
+                       "Tab project  Esc close",
                  Palette::comment});
     auto section = std::string{};
     for (auto &setting : settingsSchema()) {
+        if (scope == SettingsScope::Global && !setting.global) {
+            continue; // Belongs to a project.
+        }
         if (setting.section != section) {
             section = setting.section;
             this->section(FString{section});
@@ -41,7 +84,7 @@ SettingsForm::SettingsForm(std::filesystem::path path)
             add(FString{setting.key}, control, FString{setting.description});
         _settings.push_back({&setting, row, control});
     }
-    readFile();
+    readFiles();
     for (size_t i = 0; i < _settings.size(); ++i) {
         _settings.at(i).control->onChange([this, i] {
             if (!_showing) {
@@ -52,30 +95,37 @@ SettingsForm::SettingsForm(std::filesystem::path path)
     }
 }
 
-void SettingsForm::readFile() {
-    auto json = Json{Json::Object};
-    if (std::filesystem::exists(_path)) {
-        try {
-            auto file = std::ifstream{_path};
-            json.parse(file);
-        }
-        catch (std::exception &error) {
-            status(_path.string() + " could not be read: " + error.what());
-        }
+void SettingsForm::readFiles() {
+    auto error = std::string{};
+    const auto project = readSettings(_projectPath, error);
+    const auto global = readSettings(_globalPath, error);
+    if (!error.empty()) {
+        status(error);
     }
+    const auto &own = _scope == SettingsScope::Project ? project : global;
+    const auto &other = _scope == SettingsScope::Project ? global : project;
     for (auto &row : _settings) {
-        show(row, settingValue(json, *row.setting));
+        show(row,
+             settingValue(own, *row.setting),
+             row.setting->global ? settingValue(other, *row.setting)
+                                 : std::nullopt);
     }
 }
 
 void SettingsForm::show(SettingRow &row,
-                        const std::optional<std::string> &value) {
+                        const std::optional<std::string> &own,
+                        const std::optional<std::string> &other) {
     _showing = true;
-    row.isSet = value.has_value();
-    const auto shown = value.value_or(row.setting->defaultValue);
+    const auto &setting = *row.setting;
+    // A project without its own value has the global one; the global
+    // settings show their own value, or the default.
+    auto inherited = _scope == SettingsScope::Project ? other : std::nullopt;
+    const auto value = own ? own : inherited;
+    const auto shown = value.value_or(setting.defaultValue);
+
     auto *control = row.control.get();
     if (auto number = dynamic_cast<NumberField *>(control)) {
-        number->value(shown.empty() ? std::to_string(row.setting->min) : shown);
+        number->value(shown.empty() ? std::to_string(setting.min) : shown);
     }
     else if (auto choice = dynamic_cast<Choice *>(control)) {
         choice->value(shown);
@@ -83,7 +133,18 @@ void SettingsForm::show(SettingRow &row,
     else if (auto text = dynamic_cast<TextField *>(control)) {
         text->value(value.value_or(""));
     }
-    note(row.row, FString{row.isSet ? "project" : "default"});
+
+    auto note = std::string{};
+    if (_scope == SettingsScope::Project) {
+        note = own ? "project" : inherited ? "global" : "default";
+    }
+    else {
+        note = own ? "global" : "default";
+        if (other) {
+            note += "  (project: " + *other + ")";
+        }
+    }
+    this->note(row.row, FString{note});
     _showing = false;
 }
 
@@ -100,22 +161,21 @@ std::string SettingsForm::controlValue(const SettingRow &row) const {
 
 void SettingsForm::write(SettingRow &row,
                          const std::optional<std::string> &value) {
-    auto error = writeSetting(_path.string(), *row.setting, value);
-    if (!error.empty()) {
-        status(error);
-        readFile(); // Show what the file has.
+    if (path().empty()) {
+        status("No home directory for the global settings");
+        readFiles();
         return;
     }
+    auto error = writeSetting(path().string(), *row.setting, value);
+    if (!error.empty()) {
+        status(error);
+        readFiles(); // Show what the files have.
+        return;
+    }
+    readFiles();
     const auto isSet = value && !value->empty();
-    if (isSet) {
-        row.isSet = true;
-        note(row.row, FString{"project"});
-    }
-    else {
-        show(row, std::nullopt);
-    }
     status(row.setting->key + (isSet ? " = " + *value : " reset") + " in " +
-           _path.filename().string());
+           shortPath(path()));
     if (_written) {
         _written();
     }
@@ -132,6 +192,12 @@ bool SettingsForm::keyPress(std::shared_ptr<IEnvironment> env) {
         return true;
     }
     const auto key = env->key();
+    if (key.key == Key::Tab && !key.hasModifiers()) {
+        if (_switch) {
+            _switch();
+        }
+        return true;
+    }
     if (key.key == Key::Text && !key.hasModifiers() && key.symbol == 'd') {
         for (auto &row : _settings) {
             if (row.row == current()) {
@@ -145,39 +211,80 @@ bool SettingsForm::keyPress(std::shared_ptr<IEnvironment> env) {
 
 void showSettings(std::shared_ptr<IEnvironment> env) {
     auto &project = env->project();
-    auto path = project.settings().settingsPath;
-    if (path.empty()) {
+    auto projectPath = project.settings().settingsPath;
+    if (projectPath.empty()) {
         if (project.settings().root.empty()) {
             env->statusMessage(FString{"No project to show the settings of"});
             return;
         }
-        path = project.settings().root / ProjectSettings::projectFileName;
+        projectPath =
+            project.settings().root / ProjectSettings::projectFileName;
     }
-    auto form = std::make_shared<SettingsForm>(path);
-    auto weak = std::weak_ptr{env};
-    form->onStatus([weak](std::string text) {
-        if (auto env = weak.lock()) {
-            env->statusMessage(FString{text});
-        }
-    });
-    form->onWritten([weak] {
-        // Also when the file is outside the watched project directory.
-        if (auto env = weak.lock()) {
-            env->project().refresh();
-        }
-    });
-    auto title = path.string();
+    const auto globalPath = globalSettingsPath();
+
+    auto projectTitle = projectPath.string();
     const auto &root = project.settings().root;
     if (!root.empty()) {
-        auto relative = path.lexically_relative(root);
+        auto relative = projectPath.lexically_relative(root);
         if (!relative.empty() && *relative.begin() != "..") {
-            title = relative.string();
+            projectTitle = relative.string();
         }
     }
-    auto popup = std::make_shared<Popup>(&env->mainWindow(),
-                                         FString{"Settings: " + title});
-    popup->content(form);
+
+    auto forms = std::array{
+        std::make_shared<SettingsForm>(
+            SettingsScope::Project, projectPath, globalPath),
+        std::make_shared<SettingsForm>(
+            SettingsScope::Global, projectPath, globalPath),
+    };
+    const auto titles = std::array{
+        FString{"Project settings: " + projectTitle},
+        FString{"Global settings: " + shortPath(globalPath)},
+    };
+
+    auto popup =
+        std::make_shared<Popup>(&env->mainWindow(), FString{titles.at(0)});
+    auto weakPopup = std::weak_ptr{popup};
+    auto weak = std::weak_ptr{env};
+    for (size_t i = 0; i < forms.size(); ++i) {
+        auto &form = forms.at(i);
+        form->onStatus([weak](std::string text) {
+            if (auto env = weak.lock()) {
+                env->statusMessage(FString{text});
+            }
+        });
+        form->onWritten([weak] {
+            // The global file and a settings file outside the project are
+            // not watched.
+            if (auto env = weak.lock()) {
+                env->project().refresh();
+            }
+        });
+        // Each form holds the other for Tab; the popup's onClose below
+        // breaks that cycle.
+        form->onSwitch(
+            [weakPopup, next = forms.at(1 - i), title = titles.at(1 - i)] {
+                auto popup = weakPopup.lock();
+                if (!popup) {
+                    return;
+                }
+                next->readFiles(); // The other form may have written one.
+                popup->title(title);
+                popup->content(next);
+                popup->maxSize(100, next->rows() + 2 + 3);
+                if (auto *window =
+                        dynamic_cast<MainWindow *>(popup->window())) {
+                    window->placePopup();
+                }
+            });
+    }
+    popup->onClose([forms] {
+        for (auto &form : forms) {
+            form->onSwitch({});
+        }
+    });
+    popup->content(forms.at(0));
     // The rows, the frame and the lines below them; not wider than needed.
-    popup->maxSize(100, form->rows() + 2 + 3);
+    popup->maxSize(100, forms.at(0)->rows() + 2 + 3);
     env->mainWindow().showPopup(popup);
 }

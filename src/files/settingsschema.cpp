@@ -60,6 +60,7 @@ std::vector<SettingInfo> createSchema() {
     tabWidth.min = 1;
     tabWidth.max = 16;
     tabWidth.description = "Columns between tab stops.";
+    tabWidth.global = true;
     tabWidth.set = [](ProjectSettings &settings, const std::string &value) {
         settings.tabWidth = 0;
         if (value.empty()) {
@@ -82,6 +83,7 @@ std::vector<SettingInfo> createSchema() {
     movement.choices = {"column", "character"};
     movement.description = "How j and k move: keep the screen column, or "
                            "the character's place on the line.";
+    movement.global = true;
     movement.set = [](ProjectSettings &settings, const std::string &value) {
         settings.verticalMovement = value;
         return std::string{};
@@ -205,6 +207,15 @@ std::string writeSetting(const std::string &path,
         }
     }
     setSettingValue(json, setting, value);
+
+    if (auto parent = std::filesystem::path{path}.parent_path();
+        !parent.empty() && !std::filesystem::exists(parent)) {
+        auto error = std::error_code{};
+        std::filesystem::create_directories(parent, error);
+        if (error) {
+            return "Could not create " + parent.string();
+        }
+    }
 
     // Through a new file, so that a failed write leaves the old one.
     const auto temporary = path + ".tmp";

@@ -7,6 +7,10 @@
 std::optional<std::filesystem::path> localConfigDirectory(
     std::filesystem::path relativePath = {}, bool createIfNonexistent = false);
 
+/// ~/.config/medit/settings.json: settings for every project, used where a
+/// project does not set them. Empty without a home directory.
+std::filesystem::path globalSettingsPath();
+
 /// Look for files in some directory medit looks in
 std::filesystem::path findConfig(std::filesystem::path file);
 

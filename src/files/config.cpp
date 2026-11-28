@@ -28,6 +28,13 @@ std::optional<std::filesystem::path> localConfigDirectory(
     return std::nullopt;
 }
 
+std::filesystem::path globalSettingsPath() {
+    if (auto home = getenv("HOME"); home && *home) {
+        return std::filesystem::path{home} / ".config/medit/settings.json";
+    }
+    return {};
+}
+
 std::filesystem::path findConfig(std::filesystem::path file) {
     namespace filesystem = std::filesystem;
     if (auto configPath = localConfigDirectory()) {

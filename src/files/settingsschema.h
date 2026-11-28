@@ -29,6 +29,8 @@ struct SettingInfo {
     size_t min = 0;
     size_t max = 0;
     std::string description;
+    /// Can also be set for every project, in the global settings.
+    bool global = false;
 
     /// Sets the setting in `settings` from its text, or to unset if empty.
     /// @return An error for a value it does not accept (which leaves the

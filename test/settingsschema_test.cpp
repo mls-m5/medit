@@ -1,3 +1,4 @@
+#include "files/config.h"
 #include "files/projectsettings.h"
 #include "files/settingsschema.h"
 #include "mls-unit-test/unittest.h"
@@ -5,6 +6,7 @@
 #include <filesystem>
 #include <fstream>
 #include <json/json.h>
+#include <optional>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -50,6 +52,34 @@ struct TemporaryFile {
 
     Json json() const {
         return Json::Parse(read());
+    }
+};
+
+/// HOME set to a new directory, so that no real global settings are read.
+struct TemporaryHome {
+    std::optional<std::string> previous;
+    TemporaryFile directory{""};
+
+    TemporaryHome() {
+        if (auto home = std::getenv("HOME")) {
+            previous = home;
+        }
+        setenv("HOME", directory.directory.c_str(), 1);
+    }
+
+    ~TemporaryHome() {
+        if (previous) {
+            setenv("HOME", previous->c_str(), 1);
+        }
+        else {
+            unsetenv("HOME");
+        }
+    }
+
+    void writeGlobal(const std::string &content) {
+        auto path = globalSettingsPath();
+        std::filesystem::create_directories(path.parent_path());
+        std::ofstream{path} << content;
     }
 };
 
@@ -128,6 +158,7 @@ TEST_CASE("a missing file is created") {
 
 TEST_CASE("loading resets settings removed from the file") {
     using namespace settings_schema_test;
+    auto home = TemporaryHome{};
     auto file = TemporaryFile{
         R"({"build": "make", "run": "./a", "tab_width": 8,
             "debug": {"command": "a", "working_dir": "out"}})"};
@@ -145,6 +176,23 @@ TEST_CASE("loading resets settings removed from the file") {
     EXPECT_EQ(settings.runCommand, "");
     EXPECT_EQ(settings.tabWidth, 0u); // Out of range: the default.
     EXPECT_EQ(settings.debug.command, "");
+}
+
+TEST_CASE("global settings apply where the project does not set them") {
+    using namespace settings_schema_test;
+    auto home = TemporaryHome{};
+    home.writeGlobal(R"({"tab_width": 6, "vertical_movement": "character",
+                         "build": "not for every project"})");
+    auto file = TemporaryFile{R"({"tab_width": 3})"};
+    auto settings = ProjectSettings{};
+    ASSERT_EQ(settings.load(file.path), true);
+    EXPECT_EQ(settings.tabWidth, 3u);                  // The project's own.
+    EXPECT_EQ(settings.verticalMovement, "character"); // The global one.
+    EXPECT_EQ(settings.buildCommand, "");              // Not a global setting.
+
+    std::ofstream{file.path} << "{}";
+    ASSERT_EQ(settings.load(file.path), true);
+    EXPECT_EQ(settings.tabWidth, 6u);
 }
 
 TEST_SUIT_END

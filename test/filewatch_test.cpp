@@ -4,6 +4,7 @@
 #include "core/jobqueue.h"
 #include "core/meditlog.h"
 #include "core/timer.h"
+#include "files/config.h"
 #include "files/ifilesystem.h"
 #include "files/project.h"
 #include "mls-unit-test/unittest.h"
@@ -16,6 +17,7 @@
 #include "text/cursorops.h"
 #include "views/editor.h"
 #include "views/mainwindow.h"
+#include "views/settingswindow.h"
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
@@ -431,7 +433,7 @@ TEST_CASE("the settings window writes .medit.json, which the editors follow") {
     StandardCommands::get().namedCommands.at("settings").f(window._env);
     ASSERT_NE(window.popup(), nullptr);
     EXPECT_EQ(static_cast<std::string>(window.popup()->title()),
-              "Settings: .medit.json");
+              "Project settings: .medit.json");
 
     key({Key::Text, 'l'}); // tab_width: from the default, 4.
     EXPECT_EQ(json()["tab_width"].value, "5");
@@ -461,6 +463,60 @@ TEST_CASE("the settings window writes .medit.json, which the editors follow") {
 
     key({Key::Escape});
     EXPECT_EQ(window.popup(), nullptr);
+}
+
+TEST_CASE("global settings apply where the project does not set them") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    auto key = [&](KeyEvent event) {
+        window._env->key(event);
+        window.keyPress(window._env);
+    };
+    const auto global = globalSettingsPath();
+    ASSERT_EQ(global, f.home.path / ".config/medit/settings.json");
+    auto *editor = window.currentEditor();
+
+    StandardCommands::get().namedCommands.at("settings").f(window._env);
+    key({Key::Tab}); // The global settings.
+    EXPECT_EQ(static_cast<std::string>(window.popup()->title()),
+              "Global settings: ~/.config/medit/settings.json");
+    auto *form = dynamic_cast<SettingsForm *>(window.popup()->content());
+    ASSERT_NE(form, nullptr);
+    EXPECT_EQ(form->rows(), 3u); // Editor, tab_width, vertical_movement.
+
+    key({Key::Text, 'l'});
+    key({Key::Text, 'l'}); // tab_width 6, created with its directory.
+    ASSERT_EQ(std::filesystem::exists(global), true);
+    EXPECT_EQ(Json::LoadFile(global.string())["tab_width"].value, "6");
+    EXPECT_TRUE(
+        f.runUntil([&] { return editor->bufferView().tabWidth() == 6; }));
+
+    // The project's own value goes first.
+    key({Key::Tab}); // Back to the project.
+    EXPECT_EQ(static_cast<std::string>(window.popup()->title()),
+              "Project settings: .medit.json");
+    key({Key::Text, 'h'}); // From the global 6 to 5.
+    EXPECT_TRUE(
+        f.runUntil([&] { return editor->bufferView().tabWidth() == 5; }));
+    key({Key::Tab});
+    auto rows = std::string{};
+    screen.mock_draw_3.nice();
+    screen.mock_draw_3.onCall([&](size_t, size_t, FStringView text) {
+        rows += static_cast<std::string>(FString{text}) + "\n";
+    });
+    window.popup()->draw(screen);
+    EXPECT_NE(rows.find("global  (project: 5)"), std::string::npos);
+
+    // Without the project's value, the global one again.
+    key({Key::Tab});
+    key({Key::Text, 'd'});
+    EXPECT_TRUE(
+        f.runUntil([&] { return editor->bufferView().tabWidth() == 6; }));
+    key({Key::Escape});
 }
 
 TEST_CASE("open_character_test opens a file of wide characters and tabs") {
