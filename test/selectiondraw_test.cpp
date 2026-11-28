@@ -5,6 +5,7 @@
 #include "text/buffer.h"
 #include "text/cursorrange.h"
 #include "views/editor.h"
+#include <limits>
 #include <map>
 #include <memory>
 #include <string>
@@ -70,7 +71,7 @@ TEST_CASE("the selection is shown on every wrapped row of a line") {
     // 25 characters, wrapped at the 10 columns of text.
     auto b = buffer("abcdefghijklmnopqrstuvwxy\nnext\n", "/tmp/sel.txt");
     auto editor = Editor{nullptr, b};
-    editor.showLines(false);
+    editor.showLines(true);
     editor.width(14); // Four columns of line numbers, ten of text.
     editor.height(6);
 
@@ -88,7 +89,7 @@ TEST_CASE("the newline is selected after the last wrapped row only") {
     using namespace selection_draw_test;
     auto b = buffer("abcdefghijklmnopqrstuvwxy\nnext\n", "/tmp/sel.txt");
     auto editor = Editor{nullptr, b};
-    editor.showLines(false);
+    editor.showLines(true);
     editor.width(14); // Four columns of line numbers, ten of text.
     editor.height(6);
 
@@ -110,7 +111,7 @@ TEST_CASE("the selection follows horizontal scrolling and is clipped") {
     // Code does not wrap.
     auto b = buffer("abcdefghijklmnopqrstuvwxy\n", "/tmp/sel.cpp");
     auto editor = Editor{nullptr, b};
-    editor.showLines(false);
+    editor.showLines(true);
     editor.width(14); // Four columns of line numbers, ten of text.
     editor.height(3);
     editor.bufferView().scroll(10, 0);
@@ -137,7 +138,7 @@ TEST_CASE("double-width characters keep the selection on the right text") {
     using namespace selection_draw_test;
     auto b = buffer("aあいb\nc\n", "/tmp/sel.txt");
     auto editor = Editor{nullptr, b};
-    editor.showLines(false);
+    editor.showLines(true);
     editor.width(20);
     editor.height(3);
 
@@ -177,6 +178,30 @@ TEST_CASE("wrapped rows keep all their text when the line numbers widen") {
     ASSERT_EQ(rows.at(0).second, "abcdefghij");
     ASSERT_EQ(rows.at(1).second, "klmnopqrst");
     ASSERT_EQ(rows.at(2).second, "uvwxy");
+}
+
+TEST_SUIT_END
+
+TEST_SUIT_BEGIN(LineNumberGutter)
+
+TEST_CASE("an editor without line numbers has no gutter") {
+    using namespace selection_draw_test;
+    auto b = buffer("abc\n", "/tmp/sel.txt");
+    auto editor = Editor{nullptr, b};
+    editor.showLines(false);
+    editor.width(14);
+    editor.height(2);
+    auto screen = MockScreen{};
+    screen.mock_draw_3.nice();
+    auto firstX = std::numeric_limits<size_t>::max();
+    screen.mock_draw_3.onCall([&](size_t x, size_t y, FStringView text) {
+        if (y == 0 && FString{text}.size() && FString{text}.front().c == 'a') {
+            firstX = std::min(firstX, x);
+        }
+    });
+    editor.draw(screen);
+    EXPECT_EQ(firstX, 0u);
+    EXPECT_EQ(editor.bufferView().cursorToScreen({3, 0}).x(), 3u);
 }
 
 TEST_SUIT_END

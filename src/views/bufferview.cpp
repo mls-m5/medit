@@ -424,6 +424,9 @@ void BufferView::bufferChangedEvent() {
 }
 
 size_t BufferView::wantedNumberWidth() const {
+    if (!_showLines) {
+        return 0; // Search fields and text fields have no line numbers.
+    }
     return getLineNumWidth(_buffer->lines().size()) + 2;
 }
 
