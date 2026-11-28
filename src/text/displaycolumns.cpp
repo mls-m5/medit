@@ -64,7 +64,8 @@ bool contains(const Range (&ranges)[N], uint32_t value) {
 
 uint32_t codePoint(Utf8Char c) {
     const auto *data = reinterpret_cast<const unsigned char *>(c.data());
-    switch (c.size()) {
+    // The length from the first byte: faster than counting the bytes.
+    switch (utf8size(c.front())) {
     case 1:
         return data[0];
     case 2:
@@ -80,10 +81,19 @@ uint32_t codePoint(Utf8Char c) {
 }
 
 size_t charColumns(Utf8Char c) {
-    if (c.size() <= 1) {
+    if (!(c.front() & 0x80)) {
         return 1; // ASCII, the common case, without looking it up.
     }
     const auto value = codePoint(c);
+    // The common blocks without a lookup: Latin up to the combining marks,
+    // kana and CJK ideographs, and Hangul syllables.
+    if (value < 0x0300) {
+        return 1;
+    }
+    if ((value >= 0x3041 && value <= 0x9FFF) ||
+        (value >= 0xAC00 && value <= 0xD7A3)) {
+        return 2;
+    }
     if (contains(zeroWidth, value)) {
         return 0;
     }

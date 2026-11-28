@@ -1,14 +1,45 @@
 
 #include "screen/bufferedscreen.h"
 #include "screen/iscreen.h"
+#include "text/displaycolumns.h"
+#include <algorithm>
 #include <string>
+#include <utility>
+#include <vector>
 
+namespace {
+
+/// The second column of a wide character. 0xFF never starts a UTF-8
+/// character, so no drawn text is mistaken for it.
+constexpr char continuationByte = '\xff';
+
+bool isContinuation(const FChar &c) {
+    return c.c.front() == continuationByte;
+}
+
+} // namespace
+
+// The screen as one cell per column, like the terminal and the GUI: a wide
+// character takes its cell and a continuation cell after it, and combining
+// marks are kept beside the cell they belong to. Rows without either are
+// sent as they are; this is drawn for every view on every frame, so plain
+// text takes a fast path.
 struct BufferedScreen::Canvas {
-    std::vector<FString> lines;
+    struct Line {
+        FString cells;
+        /// Has (or had) wide characters or combining marks, and needs the
+        /// slow path when it is sent.
+        bool special = false;
+        /// Combining marks drawn after the cell at `first`.
+        std::vector<std::pair<size_t, FChar>> marks;
+    };
+
+    std::vector<Line> lines;
     size_t width = 0;
     size_t height = 0;
     size_t _cursorX = 0, _cursorY = 0;
     std::string title;
+    FString row; // Reused when a row is sent without its continuations.
 
     bool isRefreshing = false;
 
@@ -19,7 +50,8 @@ struct BufferedScreen::Canvas {
         lines.resize(height);
 
         for (auto &line : lines) {
-            line.resize(width, ' ');
+            line.cells.resize(width, ' ');
+            // Marks past the new width are dropped when the row is sent.
         }
 
         this->width = width;
@@ -32,22 +64,139 @@ struct BufferedScreen::Canvas {
         }
 
         auto &line = lines.at(y);
-        for (size_t i = 0; i < str.size() && i + x < line.size(); ++i) {
-            line.at(i + x) = str.at(i);
+        auto &cells = line.cells;
+        const auto end = cells.size();
+        if (x >= end) {
+            return;
+        }
+        const auto oldMarks = line.marks.size();
+
+        // Drawing over the second half of a wide character: the half before
+        // is left alone, so it becomes a space.
+        if (isContinuation(cells.at(x)) && x > 0) {
+            cells.at(x - 1) = FChar{' ', cells.at(x - 1).f};
+        }
+
+        auto *out = cells.data();
+        const auto *in = str.data();
+        const auto *inEnd = in + str.size();
+        auto column = x;
+        while (in != inEnd && column < end) {
+            // ASCII, the common case, as it is.
+            const auto room =
+                std::min(static_cast<size_t>(inEnd - in), end - column);
+            const auto *runEnd = in + room;
+            const auto *ascii = in;
+            while (ascii != runEnd && !(ascii->c.front() & 0x80)) {
+                ++ascii;
+            }
+            std::copy(in, ascii, out + column);
+            column += static_cast<size_t>(ascii - in);
+            in = ascii;
+            if (in == inEnd || column >= end) {
+                break;
+            }
+            const auto &c = *in++;
+            const auto columns = charColumns(c.c);
+            if (columns == 0) {
+                // A combining mark, after the cell drawn before it.
+                if (column > x) {
+                    line.marks.emplace_back(column - 1, c);
+                    line.special = true;
+                }
+                continue;
+            }
+            if (columns == 2) {
+                if (column + 1 >= end) {
+                    // Half of it would be outside the screen.
+                    out[column++] = FChar{' ', c.f};
+                    break;
+                }
+                out[column] = c;
+                out[column + 1] = FChar{continuationByte, c.f};
+                column += 2;
+                line.special = true;
+                continue;
+            }
+            out[column++] = c;
+        }
+
+        // Drawing over the first half of a wide character: the second half
+        // is left, as a space.
+        if (column < end && isContinuation(cells.at(column))) {
+            cells.at(column) = FChar{' ', cells.at(column).f};
+        }
+
+        // Marks on the cells drawn over are gone.
+        if (oldMarks) {
+            auto &marks = line.marks;
+            auto keep = std::remove_if(
+                marks.begin(),
+                marks.begin() + static_cast<std::ptrdiff_t>(oldMarks),
+                [&](const auto &mark) {
+                    return mark.first >= x && mark.first < column;
+                });
+            marks.erase(keep,
+                        marks.begin() + static_cast<std::ptrdiff_t>(oldMarks));
         }
     }
 
     void fill(FChar color) {
         for (auto &line : lines) {
-            for (auto &c : line) {
+            for (auto &c : line.cells) {
                 c = color;
             }
+            line.special = false;
+            line.marks.clear();
         }
+    }
+
+    void send(IScreen &screen, size_t y, Line &line) {
+        if (!line.special) {
+            screen.draw(0, y, line.cells);
+            return;
+        }
+        auto &marks = line.marks;
+        std::stable_sort(
+            marks.begin(), marks.end(), [](const auto &a, const auto &b) {
+                return a.first < b.first;
+            });
+        row.clear();
+        row.reserve(line.cells.size() + marks.size());
+        auto special = !marks.empty();
+        auto mark = marks.begin();
+        auto &cells = line.cells;
+        // Copied in runs between the continuations and the marks.
+        size_t runStart = 0;
+        auto copyRun = [&](size_t to) {
+            row.insert(row.end(),
+                       cells.begin() + static_cast<std::ptrdiff_t>(runStart),
+                       cells.begin() + static_cast<std::ptrdiff_t>(to));
+        };
+        for (size_t column = 0; column < cells.size(); ++column) {
+            if (isContinuation(cells.at(column))) {
+                copyRun(column);
+                runStart = column + 1;
+                special = true;
+                continue;
+            }
+            if (mark != marks.end() && mark->first == column) {
+                copyRun(column + 1);
+                runStart = column + 1;
+                for (; mark != marks.end() && mark->first == column; ++mark) {
+                    row.emplace_back(mark->second.c).f = mark->second.f;
+                }
+            }
+        }
+        copyRun(cells.size());
+        // Back to the fast path once the wide characters are drawn over.
+        line.special = special;
+        screen.draw(0, y, row);
     }
 
     void refresh(IScreen &screen) {
         for (size_t y = 0; y < lines.size(); ++y) {
-            screen.draw(0, y, lines.at(y));
+            send(screen, y, lines.at(y));
         }
 
         screen.cursor(_cursorX, _cursorY);

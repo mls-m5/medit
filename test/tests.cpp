@@ -2,6 +2,7 @@
 #include "archive_test.cpp"
 #include "basichighlighting_test.cpp"
 #include "buffer_test.cpp"
+#include "bufferedscreen_test.cpp"
 #include "bufferkeymap_test.cpp"
 #include "commandrunner_test.cpp"
 #include "consolecommands_test.cpp"
