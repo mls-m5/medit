@@ -9,6 +9,7 @@
 #include "modes/insertmode.h"
 #include "modes/normalmode.h"
 #include "modes/visualmode.h"
+#include "navigation/inavigation.h"
 #include "plugin/build.h"
 #include "plugin/idebugger.h"
 #include "plugin/run.h"
@@ -448,6 +449,19 @@ StandardCommands create() {
         env->project().source(FileSourceKind::Directory);
         env->statusMessage(
             FString{"Project files: all files in the directory"});
+    };
+    // Enter in normal mode: read-only views (a git log) open what is under the
+    // cursor, other buffers move down.
+    DEF(follow_or_down) {
+        auto &e = env->editor();
+        if (e.file() && e.file()->isReadOnly()) {
+            for (auto &navigation : env->core().plugins().get<INavigation>()) {
+                if (navigation->gotoSymbol(env)) {
+                    return;
+                }
+            }
+        }
+        e.cursor(::down(e.cursor()));
     };
     DEF(reload_file) {
         auto &e = env->editor();

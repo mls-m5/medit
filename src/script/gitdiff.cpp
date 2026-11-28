@@ -9,6 +9,7 @@
 #include "text/linemerge.h"
 #include "views/editor.h"
 #include <algorithm>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -77,6 +78,13 @@ FString formatGitDiff(std::string_view diff) {
             line.starts_with("old mode") || line.starts_with("new mode")) {
             format = Palette::comment;
         }
+        else if (line.starts_with("commit ")) {
+            format = Palette::statement; // From git show.
+        }
+        else if (line.starts_with("Author") || line.starts_with("Commit") ||
+                 line.starts_with("Date:") || line.starts_with("Merge:")) {
+            format = Palette::comment;
+        }
         else if (line.starts_with("@@")) {
             format = Palette::statement;
         }
@@ -138,10 +146,11 @@ void showGitDiff(std::shared_ptr<IEnvironment> env,
     showDiff(env, "git diff " + relative, result.output);
 }
 
-void showDiff(std::shared_ptr<IEnvironment> env,
-              const std::string &title,
-              std::string_view diff) {
-    // The same view again shows the new diff in the buffer already open.
+void showReadOnly(std::shared_ptr<IEnvironment> env,
+                  const std::string &title,
+                  FString text,
+                  const std::function<std::unique_ptr<IFile>()> &makeFile) {
+    // The same view again shows the new text in the buffer already open.
     auto buffer = env->core().files().findReadOnly(title);
     if (buffer) {
         buffer->clear();
@@ -149,16 +158,23 @@ void showDiff(std::shared_ptr<IEnvironment> env,
     }
     else {
         buffer = env->core().files().create();
-        buffer->assignFile(std::make_unique<UnsavableFile>(title));
+        buffer->assignFile(makeFile ? makeFile()
+                                    : std::make_unique<UnsavableFile>(title));
     }
-    insert(buffer->end(), formatGitDiff(diff));
-    // Keep the diff colors; the view is for reading, not saving.
+    insert(buffer->end(), text);
+    // Keep the colors; the view is for reading, not saving.
     buffer->isColorsOld(false);
     buffer->isChanged(false);
     if (&env->editor().buffer() != buffer.get()) {
         env->editor().buffer(buffer);
     }
     env->editor().cursor({*buffer, 0, 0});
+}
+
+void showDiff(std::shared_ptr<IEnvironment> env,
+              const std::string &title,
+              std::string_view diff) {
+    showReadOnly(env, title, formatGitDiff(diff));
 }
 
 void showDiffWithDisk(std::shared_ptr<IEnvironment> env) {

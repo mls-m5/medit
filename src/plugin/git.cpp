@@ -3,6 +3,7 @@
 #include "files/project.h"
 #include "gitcommitinteraction.h"
 #include "script/gitdiff.h"
+#include "script/gitlog.h"
 #include "script/ienvironment.h"
 #include "script/interaction.h"
 #include "script/standardcommands.h"
@@ -149,7 +150,14 @@ void registerGitCommands(StandardCommands &sc) {
     sc.addCommand(
         "git_diff_cached", wrapInteraction({"diff", "--cached"}), nullptr);
     sc.addCommand("git_push", gitPush, nullptr);
-    sc.addCommand("git_log", wrapInteraction({"log"}), nullptr);
+    sc.addCommand(
+        "git_log",
+        [](std::shared_ptr<IEnvironment> env) { showGitLog(env, false); },
+        nullptr);
+    sc.addCommand(
+        "git_log_file",
+        [](std::shared_ptr<IEnvironment> env) { showGitLog(env, true); },
+        nullptr);
     sc.addCommand("git_commit", beginGitCommit, nullptr);
     sc.addCommand("git_commit_amend", beginGitCommitAmmend, nullptr);
     sc.addCommand("git_blame", gitBlame, nullptr);

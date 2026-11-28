@@ -10,6 +10,7 @@
 #include "mock/screen/mockscreen.h"
 #include "plugin/build.h"
 #include "plugin/run.h"
+#include "script/gitlog.h"
 #include "script/standardcommands.h"
 #include "text/buffer.h"
 #include "text/cursorops.h"
@@ -439,6 +440,62 @@ TEST_CASE("with the changed source, opening a project file shows its diff") {
     project.source(FileSourceKind::Git);
     window.openProjectFile(f.project / "kept.txt");
     ASSERT_EQ(window.currentEditor()->buffer().text(), "kept\n");
+}
+
+TEST_CASE("the git log view shows a commit on enter") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    f.core.plugins().createPlugin<GitLogNavigation>();
+
+    auto runner = createCommandRunner();
+    auto git = [&](std::vector<std::string> arguments) {
+        arguments.insert(arguments.begin(), "git");
+        const auto result = runner->run({arguments, f.project});
+        if (result.exitCode) {
+            throw std::runtime_error("git failed: " + result.errors);
+        }
+        return result.output;
+    };
+    git({"init", "-q"});
+    git({"config", "user.name", "Test"});
+    git({"config", "user.email", "test@example.com"});
+    git({"config", "commit.gpgsign", "false"});
+    file_watch_test::write(f.project / "a.txt", "first\n");
+    git({"add", "--all"});
+    git({"commit", "-q", "-m", "First commit"});
+    file_watch_test::write(f.project / "a.txt", "second\n");
+    git({"commit", "-q", "-am", "Second commit"});
+    const auto first = git({"rev-parse", "--short", "HEAD~"});
+
+    showGitLog(window._env, false);
+    auto *editor = window.currentEditor();
+    auto &log = editor->buffer();
+    ASSERT_EQ(log.lines().size(), 2u);
+    EXPECT_TRUE(log.text().find("Second commit") < log.text().find("First"));
+    EXPECT_TRUE(log.file()->isReadOnly());
+
+    auto &enter = StandardCommands::get().namedCommands.at("follow_or_down");
+    editor->cursor({log, 0, 1});
+    enter.f(window._env);
+    auto &shown = editor->buffer();
+    EXPECT_TRUE(&shown != &log);
+    EXPECT_TRUE(shown.text().starts_with("commit "));
+    EXPECT_TRUE(shown.text().find("First commit") != std::string::npos);
+    EXPECT_TRUE(shown.text().find("+first") != std::string::npos);
+    EXPECT_TRUE(shown.text().find(first.substr(0, 7)) != std::string::npos);
+
+    // The log again reuses its buffer.
+    showGitLog(window._env, false);
+    EXPECT_TRUE(&editor->buffer() == &log);
+
+    // Enter in an ordinary buffer still moves down.
+    window.open(f.project / "a.txt");
+    enter.f(window._env);
+    ASSERT_EQ(editor->cursor().y(), 1u);
 }
 
 TEST_CASE("build and run work in the project root without changing ours") {

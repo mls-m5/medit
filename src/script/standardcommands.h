@@ -48,6 +48,7 @@
     STD_DEF(save)                                                              \
     STD_DEF(save_overwrite)                                                    \
     STD_DEF(reload_file)                                                       \
+    STD_DEF(follow_or_down)                                                    \
     STD_DEF(project_files_git)                                                 \
     STD_DEF(project_files_changed)                                             \
     STD_DEF(project_files_directory)                                           \

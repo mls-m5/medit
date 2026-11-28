@@ -9,6 +9,7 @@
 #include "plugin/lsp/lspplugin.h"
 #include "plugin/markdowntools.h"
 #include "plugin/wordstatistics.h"
+#include "script/gitlog.h"
 #include "script/standardcommands.h"
 #include "syntax/basichighligting.h"
 #include "syntax/markdownhighlighting.h"
@@ -28,6 +29,7 @@ void registerDefaultPlugins(CoreEnvironment &core) {
     container.createPlugin<JsonFormat>();
     container.createPlugin<HeaderNavigation>();
     container.createPlugin<MarkdownNavigation>();
+    container.createPlugin<GitLogNavigation>();
 
 #ifndef __EMSCRIPTEN__
     LspPlugin::registerPlugin(core, container);

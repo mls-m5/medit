@@ -5,6 +5,7 @@
 #include "script/ienvironment.h"
 #include "text/fstring.h"
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -27,6 +28,14 @@ FString formatGitDiff(std::string_view diff);
 /// saved.
 void showGitDiff(std::shared_ptr<IEnvironment> env,
                  const std::filesystem::path &file);
+
+/// Opens `text` in the current editor in a buffer named `title` that cannot
+/// be saved, reusing the one already open with that title. `makeFile` makes
+/// the file of a new buffer; by default an UnsavableFile.
+void showReadOnly(std::shared_ptr<IEnvironment> env,
+                  const std::string &title,
+                  FString text,
+                  const std::function<std::unique_ptr<IFile>()> &makeFile = {});
 
 /// Opens `diff` (unified diff text) in the current editor, colored, in a
 /// buffer named `title` that cannot be saved.

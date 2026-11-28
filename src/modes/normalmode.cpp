@@ -37,7 +37,7 @@ std::shared_ptr<IMode> createNormalMode() {
             {{Key::Delete}, sc.combine(sc.right, sc.erase)},
             {{"x"}, sc.erase_after},
             {{Key::Escape}, {sc.f("escape")}},
-            {{"\n"}, {sc.down}},
+            {{"\n"}, {sc.follow_or_down}},
             {{Key::Space}, {sc.right}},
             {{"i"}, sc.insert_mode},
             {{"v"}, sc.visual_mode},
