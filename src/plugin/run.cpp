@@ -11,10 +11,6 @@ void run(std::shared_ptr<IEnvironment> env, bool clearConsole) {
 
     auto root = project.settings().root;
 
-    if (!root.empty()) {
-        std::filesystem::current_path(root);
-    }
-
     if (project.settings().runCommand.empty()) {
         auto &consoleBuffer = env->console().buffer();
         env->statusMessage(FString{"no run command specified..."});

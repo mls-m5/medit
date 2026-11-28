@@ -7,6 +7,8 @@
 #include "files/project.h"
 #include "mls-unit-test/unittest.h"
 #include "mock/screen/mockscreen.h"
+#include "plugin/build.h"
+#include "plugin/run.h"
 #include "script/standardcommands.h"
 #include "text/buffer.h"
 #include "text/cursorops.h"
@@ -357,6 +359,37 @@ TEST_CASE("with the changed source, opening a project file shows its diff") {
     project.source(FileSourceKind::Git);
     window.openProjectFile(f.project / "kept.txt");
     ASSERT_EQ(window.currentEditor()->buffer().text(), "kept\n");
+}
+
+TEST_CASE("build and run work in the project root without changing ours") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    file_watch_test::write(
+        f.project / ".medit.json",
+        R"({"build": "pwd > built.txt", "run": "pwd > ran.txt"})");
+    f.core.project().refreshNow(); // Reads the settings again.
+    const auto before = std::filesystem::current_path();
+
+    ::build(window._env, {});
+    ::run(window._env, false); // The test suite has its own run().
+    auto read = [](const std::filesystem::path &path) {
+        auto file = std::ifstream{path};
+        auto line = std::string{};
+        std::getline(file, line);
+        return line;
+    };
+    EXPECT_TRUE(f.runUntil([&] {
+        return !read(f.project / "built.txt").empty() &&
+               !read(f.project / "ran.txt").empty();
+    }));
+    ASSERT_EQ(std::filesystem::path{read(f.project / "built.txt")}, f.project);
+    ASSERT_EQ(std::filesystem::path{read(f.project / "ran.txt")}, f.project);
+    ASSERT_EQ(std::filesystem::current_path(), before);
+    window._env->consoleCommands().stopAll();
 }
 
 TEST_SUIT_END

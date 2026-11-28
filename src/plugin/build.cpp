@@ -26,10 +26,6 @@ void build(std::shared_ptr<IEnvironment> env, std::function<void(bool)> then) {
 
     auto root = project.settings().root;
 
-    if (!root.empty()) {
-        std::filesystem::current_path(root);
-    }
-
     if (project.settings().buildCommand.empty()) {
         // TODO: Add guess with compile commands generation
         consoleBuffer.pushBack("no build command specified. Aborting");
