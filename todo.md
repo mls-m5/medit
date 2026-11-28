@@ -206,6 +206,12 @@ generate vim tests from real vim
       over the project's, from the file (.editorconfig, or guessed from its
       indentation) or a command; kept on the Buffer so that all its views
       agree. Possibly per file type too (Makefiles, Go)
+- [ ] Wrapped rows keep the line's indentation (like vim's breakindent),
+      so that wrapped code is easier to read. The extra spaces are only
+      drawn, not in the text: the wrap, cursor, clicks and selection drawing
+      must count them (BufferView). Cap the indentation (e.g. half the
+      width) so that deeply indented lines still have room; optional
+      setting, possibly with a marker (showbreak)
 - [x] Without a language server (no clangd), opening a .cpp file opens the
       console with "Failed to initialize lsp plugin" and the editor stops
       getting keys
