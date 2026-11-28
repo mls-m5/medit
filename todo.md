@@ -12,11 +12,18 @@ generate vim tests from real vim
 - [ ] Vim
   - [ ] Rewrite the vim engine (one model for counts, operators and motions
         instead of key maps per mode)
-  - [ ] Generate test cases from real vim: common commands and combinations
+  - [x] Generate test cases from real vim: common commands and combinations
         that can behave differently, written in the format of
-        test/res/vim_*.md; list where medit differs
-  - [ ] Fix the commands where medit differs from vim (found so far: p and P
-        in visual mode, Ctrl+X in visual mode stays in visual mode)
+        test/res/vim_*.md; list where medit differs (docs/vim-tests.md)
+  - [ ] Fix the commands where medit differs from vim: 677 of 1483 generated
+        cases, listed in test/res/vimgen/known_differences.txt. Missing: W B
+        E ge + - { } T, `.` repeat, counts on inserts (2iX). Different: `>`
+        indents at once (vim needs `>>`), dd/G/J do not go to the first
+        non-blank, the cursor after p/P and undo, `~` and case changes in
+        visual mode, visual mode cannot reach the end of the line ($, l),
+        d% / di( / da( edge cases, cc is bound twice and copies to the
+        clipboard. Also: p and P in visual mode, Ctrl+X in visual mode stays
+        in visual mode (not generated: they use the clipboard)
   - [ ] Implement a lot of stuff
   - [x] Multi-letter vim combinations
   - [x] Visual mode

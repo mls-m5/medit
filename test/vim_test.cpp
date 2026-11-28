@@ -20,11 +20,13 @@
 #include "text/cursorrangeops.h"
 #include "text/position.h"
 #include "views/editor.h"
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <memory>
 #include <regex>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string>
@@ -196,11 +198,20 @@ struct VimTest {
 };
 
 /// Split file up in sub-tests
-std::vector<VimTest> loadVimTests() {
+std::vector<VimTest> loadVimTests(
+    const std::filesystem::path &directory = "test/res") {
 
     auto ret = std::vector<VimTest>{};
 
-    for (auto &it : std::filesystem::directory_iterator{"test/res"}) {
+    auto paths = std::vector<std::filesystem::path>{};
+    for (auto &it : std::filesystem::directory_iterator{directory}) {
+        paths.push_back(it.path());
+    }
+    // In a fixed order, so that the output is the same every time.
+    std::sort(paths.begin(), paths.end());
+
+    for (auto &path : paths) {
+        auto it = std::filesystem::directory_entry{path};
         if (!it.path().filename().string().starts_with("vim") ||
             it.path().extension() != ".md") {
             continue;
@@ -405,3 +416,159 @@ struct TestSuitVim : public unittest::StaticTestSuit {
     }
 
 } TestSuitVim__instance;
+
+namespace {
+
+/// What medit does differently from the expected part, or empty. Text,
+/// cursor, mode and the visual anchor are compared; not the registers,
+/// since a generated case only knows what vim did to the text.
+std::string runGeneratedCase(const VimSubTest &test, Project &project) {
+    if (test.size() != 2) {
+        return "malformed case: " + std::to_string(test.size()) + " parts";
+    }
+    auto &start = test.front();
+    auto &expected = test.back();
+
+    Registers registers;
+    auto env = createMockEnvironment();
+    env->mock_registers_0.returnValueRef(registers);
+    env->mock_statusMessage_1.onCall([](auto) {});
+    env->mock_project_0.returnValueRef(project);
+    // The clipboard and other window commands are not part of these cases.
+    env->mock_mainWindow_0.nice();
+    env->mock_mainWindow_0.onCall([]() -> MainWindow & {
+        throw std::runtime_error{"uses the main window"};
+    });
+    auto buffer = std::make_shared<Buffer>(start);
+    auto editor = Editor{nullptr, buffer};
+    env->mock_editor_0.returnValueRef(editor);
+    editor.cursor(start.position);
+    editor.mode(createMode(start.mode.empty() ? 'N' : start.mode.front()));
+
+    try {
+        for (auto c : start.command) {
+            emulateKeyPress(*env, c);
+            editor.keyPress(env);
+        }
+    }
+    catch (std::exception &e) {
+        return std::string{"exception: "} + e.what();
+    }
+
+    auto ret = std::string{};
+    const auto text = std::string{content({buffer->begin(), buffer->end()})};
+    if (text != expected) {
+        ret +=
+            "text: '" + text + "' instead of '" + std::string{expected} + "'; ";
+    }
+    const auto cursor = editor.cursor().pos();
+    if (cursor != expected.position) {
+        ret += "cursor: " + std::to_string(cursor.x()) + "," +
+               std::to_string(cursor.y()) + " instead of " +
+               std::to_string(expected.position.x()) + "," +
+               std::to_string(expected.position.y()) + "; ";
+    }
+    const auto mode = translateVimMode(expected.mode.front());
+    if (editor.mode().name() != mode) {
+        ret += "mode: " + std::string{editor.mode().name()} + " instead of " +
+               mode + "; ";
+    }
+    if (expected.anchor) {
+        const auto anchor = editor.selectionAnchor();
+        if (!anchor || anchor->pos() != *expected.anchor) {
+            ret += "no or another visual anchor; ";
+        }
+    }
+    return ret;
+}
+
+std::set<std::string> loadKnownDifferences(const std::filesystem::path &path) {
+    auto ret = std::set<std::string>{};
+    auto file = std::ifstream{path};
+    for (std::string line; std::getline(file, line);) {
+        if (line.empty() || line.front() == '#') {
+            continue;
+        }
+        // The name, then a tab and what differed.
+        ret.insert(line.substr(0, line.find('\t')));
+    }
+    return ret;
+}
+
+} // namespace
+
+/// The cases generated with real vim by test/vim/generate_vim_tests.py.
+/// Differences listed in known_differences.txt are reported but do not fail;
+/// MEDIT_WRITE_VIM_DIFFERENCES=1 rewrites that list from the current result.
+struct TestSuitVimGenerated : public unittest::StaticTestSuit {
+    TestSuitVimGenerated() {
+        this->testSuitName = "VimGenerated";
+        unittest::testResult = &this->testResult;
+
+        newTest("generated cases behave as in vim") = [] {
+            const auto directory = std::filesystem::path{"test/res/vimgen"};
+            const auto knownPath = directory / "known_differences.txt";
+            const auto known = loadKnownDifferences(knownPath);
+            auto differences =
+                std::vector<std::pair<std::string, std::string>>{};
+            auto newDifferences = std::vector<std::string>{};
+            auto fixed = std::vector<std::string>{};
+            size_t count = 0;
+            TestProject project;
+            for (auto &test : loadVimTests(directory)) {
+                for (auto &subTest : test.tests) {
+                    if (subTest.empty()) {
+                        continue;
+                    }
+                    ++count;
+                    if (std::getenv("MEDIT_VIM_TRACE")) {
+                        std::cout << "case " << test.name << std::endl;
+                    }
+                    const auto difference =
+                        runGeneratedCase(subTest, project.project);
+                    const auto isKnown = known.contains(test.name);
+                    if (!difference.empty()) {
+                        differences.emplace_back(test.name, difference);
+                        if (!isKnown) {
+                            newDifferences.push_back(test.name + ": " +
+                                                     difference);
+                        }
+                    }
+                    else if (isKnown) {
+                        fixed.push_back(test.name);
+                    }
+                }
+            }
+
+            std::cout << count << " generated cases, " << differences.size()
+                      << " known or new differences from vim\n";
+            for (auto &name : fixed) {
+                std::cout << "now as in vim, remove from the known list: "
+                          << name << "\n";
+            }
+
+            if (std::getenv("MEDIT_WRITE_VIM_DIFFERENCES")) {
+                auto file = std::ofstream{knownPath};
+                file << "# Generated cases where medit differs from vim, "
+                        "with what differed.\n"
+                        "# Written by the VimGenerated test with "
+                        "MEDIT_WRITE_VIM_DIFFERENCES=1.\n";
+                for (auto &[name, difference] : differences) {
+                    auto escaped = std::string{};
+                    for (auto c : difference) {
+                        escaped +=
+                            c == '\n' ? std::string{"\\n"} : std::string(1, c);
+                    }
+                    file << name << "\t" << escaped << "\n";
+                }
+                return;
+            }
+
+            for (auto &difference : newDifferences) {
+                std::cout << "new difference: " << difference << "\n";
+            }
+            EXPECT_TRUE(count > 0);
+            EXPECT_TRUE(newDifferences.empty());
+        };
+    }
+} TestSuitVimGenerated__instance;
