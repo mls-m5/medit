@@ -194,8 +194,10 @@ generate vim tests from real vim
       (BufferView::drawSpecial mixed up screen rows and buffer lines)
 - [x] Wrapped rows lost characters at the right edge in files with 100 or
       more lines (the wrap used an old width of the line numbers)
-- [ ] Wrapping counts characters, not terminal columns: lines with
-      double-width characters (e.g. Japanese) are cut off
+- [x] Wrapping counts characters, not terminal columns: lines with
+      double-width characters (e.g. Japanese) are cut off (the editor now
+      counts columns for wrapping, the cursor, clicks, scrolling and tabs)
+- [ ] Check wide characters in the GUI: they should take two cells
 - [x] Without a language server (no clangd), opening a .cpp file opens the
       console with "Failed to initialize lsp plugin" and the editor stops
       getting keys
