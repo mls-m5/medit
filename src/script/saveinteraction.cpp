@@ -78,6 +78,10 @@ void showDiskConflict(std::shared_ptr<IEnvironment> env, Buffer &buffer) {
 
 void saveInteraction(std::shared_ptr<IEnvironment> env) {
     auto &e = env->editor();
+    if (e.file() && e.file()->isReadOnly()) {
+        env->statusMessage(FString{"This buffer is read-only"});
+        return;
+    }
     if (e.file()) {
         if (!e.save()) {
             if (checkDisk(e.buffer()) != DiskState::InSync) {

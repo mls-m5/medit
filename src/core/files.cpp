@@ -6,6 +6,7 @@
 #include "files/diskcheck.h"
 #include "files/file.h"
 #include "files/filewatcher.h"
+#include "files/unsavablefile.h"
 #include "text/buffer.h"
 #include <algorithm>
 #include <filesystem>
@@ -143,6 +144,17 @@ std::shared_ptr<Buffer> Files::open(std::filesystem::path path) {
     emitBufferSubscriptionEvent(
         {_buffers.back(), _buffers.back()->file()->path(), BufferEvent::Open});
     return _buffers.back();
+}
+
+std::shared_ptr<Buffer> Files::findReadOnly(const std::string &title) {
+    _tv();
+    for (auto &buffer : _buffers) {
+        if (auto *file = dynamic_cast<UnsavableFile *>(buffer->file());
+            file && file->title() == title) {
+            return buffer;
+        }
+    }
+    return nullptr;
 }
 
 std::shared_ptr<Buffer> Files::find(std::filesystem::path path) {

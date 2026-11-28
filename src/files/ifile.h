@@ -22,6 +22,11 @@ public:
     virtual std::string representation() const = 0;
     virtual std::filesystem::path path() const = 0;
 
+    /// Views that are not files (the console, diffs) cannot be saved.
+    virtual bool isReadOnly() const {
+        return false;
+    }
+
     /// Reads the file now and compares it with the last load or save. Files
     /// that are not on disk are always in sync.
     virtual DiskState diskState() const {

@@ -140,6 +140,10 @@ private:
 
     void updateExtensions();
 
+    /// The settings file, listed whatever the source returns (not for the
+    /// changed source).
+    std::filesystem::path alwaysListed() const;
+
     /// Watches the root, the directories with project files and the Git
     /// index and HEAD, for the current snapshot.
     void watchFiles();

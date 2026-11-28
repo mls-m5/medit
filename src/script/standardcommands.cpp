@@ -406,8 +406,11 @@ StandardCommands create() {
     };
 
     DEF(format) {
-        env->mainWindow().format();
         auto &e = env->editor();
+        if (e.file() && e.file()->isReadOnly()) {
+            return; // Nothing to format or save; save says why.
+        }
+        env->mainWindow().format();
         if (!e.save() && checkDisk(e.buffer()) != DiskState::InSync) {
             showDiskConflict(env, e.buffer());
         }
@@ -419,7 +422,7 @@ StandardCommands create() {
     DEF(save_overwrite) {
         auto &e = env->editor();
         e.mode(createNormalMode());
-        if (!e.file()) {
+        if (!e.file() || e.file()->isReadOnly()) {
             saveInteraction(env);
             return;
         }

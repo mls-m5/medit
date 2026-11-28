@@ -7,6 +7,7 @@
 #include "files/project.h"
 #include "mls-unit-test/unittest.h"
 #include "mock/screen/mockscreen.h"
+#include "script/standardcommands.h"
 #include "text/buffer.h"
 #include "text/cursorops.h"
 #include "views/editor.h"
@@ -320,9 +321,10 @@ TEST_CASE("with the changed source, opening a project file shows its diff") {
     auto &project = f.core.project();
     project.source(FileSourceKind::Changed);
     project.refreshNow();
+    // Only files with changes; the committed, unchanged settings file is
+    // not listed.
     EXPECT_TRUE((project.files() ==
-                 std::vector<std::filesystem::path>{f.project / ".medit.json",
-                                                    f.project / "gone.txt"}));
+                 std::vector<std::filesystem::path>{f.project / "gone.txt"}));
 
     // The tree names the source, also when it is opened after the switch.
     window.focusSidebar();
@@ -331,8 +333,25 @@ TEST_CASE("with the changed source, opening a project file shows its diff") {
     window.openProjectFile(f.project / "gone.txt");
     auto &shown = window.currentEditor()->buffer();
     EXPECT_TRUE(shown.text().find("-old line") != std::string::npos);
-    // The diff view cannot be saved.
+    // The diff view cannot be saved, and saving says so.
     EXPECT_FALSE(shown.save());
+    EXPECT_TRUE(shown.file()->isReadOnly());
+    StandardCommands::get().namedCommands.at("save").f(window._env);
+    EXPECT_TRUE(std::string{window._statusMessage}.find("read-only") !=
+                std::string::npos);
+
+    // Opening it again shows the same buffer, not another copy.
+    window.openProjectFile(f.project / "gone.txt");
+    EXPECT_TRUE(&window.currentEditor()->buffer() == &shown);
+
+    // A file without changes (not listed, but e.g. opened from elsewhere)
+    // opens as a file.
+    window.openProjectFile(f.project / "kept.txt");
+    ASSERT_EQ(window.currentEditor()->buffer().text(), "kept\n");
+
+    // When its change is gone, a file drops out of the list.
+    file_watch_test::write(f.project / "gone.txt", "old line\n");
+    EXPECT_TRUE(f.runUntil([&] { return project.files().empty(); }));
 
     // With the other sources the file itself opens.
     project.source(FileSourceKind::Git);

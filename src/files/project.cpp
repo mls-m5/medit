@@ -130,7 +130,7 @@ void Project::refreshNow() {
     _tv();
     loadProjectFile();
     auto files = _source->list(_settings.root, _fileLimit);
-    finishProjectFiles(files, _settings.settingsPath);
+    finishProjectFiles(files, alwaysListed());
     apply(std::move(files));
 }
 
@@ -145,7 +145,7 @@ void Project::refresh() {
     _jobQueue->addTask([source = _source,
                         generation = _sourceGeneration,
                         root = _settings.root,
-                        settingsPath = _settings.settingsPath,
+                        settingsPath = alwaysListed(),
                         limit = _fileLimit,
                         gui = _guiQueue,
                         alive = std::weak_ptr{_alive},
@@ -167,6 +167,15 @@ void Project::refresh() {
                 }
             });
     });
+}
+
+std::filesystem::path Project::alwaysListed() const {
+    // The changed source lists only files with changes, so that a file
+    // drops out of it when its changes are gone.
+    if (_sourceKind == FileSourceKind::Changed) {
+        return {};
+    }
+    return _settings.settingsPath;
 }
 
 void Project::source(FileSourceKind kind) {

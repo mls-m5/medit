@@ -141,13 +141,23 @@ void showGitDiff(std::shared_ptr<IEnvironment> env,
 void showDiff(std::shared_ptr<IEnvironment> env,
               const std::string &title,
               std::string_view diff) {
-    auto buffer = env->core().files().create();
-    buffer->assignFile(std::make_unique<UnsavableFile>(title));
+    // The same view again shows the new diff in the buffer already open.
+    auto buffer = env->core().files().findReadOnly(title);
+    if (buffer) {
+        buffer->clear();
+        buffer->history().clear();
+    }
+    else {
+        buffer = env->core().files().create();
+        buffer->assignFile(std::make_unique<UnsavableFile>(title));
+    }
     insert(buffer->end(), formatGitDiff(diff));
     // Keep the diff colors; the view is for reading, not saving.
     buffer->isColorsOld(false);
     buffer->isChanged(false);
-    env->editor().buffer(buffer);
+    if (&env->editor().buffer() != buffer.get()) {
+        env->editor().buffer(buffer);
+    }
     env->editor().cursor({*buffer, 0, 0});
 }
 

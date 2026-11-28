@@ -58,6 +58,9 @@ public:
     // Return a buffer only if it is loaded
     std::shared_ptr<Buffer> find(std::filesystem::path path);
 
+    /// A read-only view (an UnsavableFile) made with this title, or null.
+    std::shared_ptr<Buffer> findReadOnly(const std::string &title);
+
     bool rename(std::filesystem::path from, std::filesystem::path to);
 
     /// Forgets the buffer and emits BufferEvent::Close for it, so that views

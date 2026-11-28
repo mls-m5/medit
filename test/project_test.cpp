@@ -169,8 +169,9 @@ TEST_CASE(
     ASSERT_EQ(f.project.files().size(), 2u);
     f.runQueues();
     EXPECT_TRUE(f.project.sourceKind() == FileSourceKind::Changed);
-    EXPECT_TRUE((f.project.files() ==
-                 std::vector<std::filesystem::path>{root / ".medit.json"}));
+    // No repository with the failing runner, and only changed files are
+    // listed: not even the settings file.
+    EXPECT_TRUE(f.project.files().empty());
 
     f.project.source(FileSourceKind::Directory);
     f.runQueues();

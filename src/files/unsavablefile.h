@@ -7,11 +7,21 @@
 class UnsavableFile : public IFile {
     int index = getIndex(); // Used to separate files with same name
     std::filesystem::path _path;
+    std::string _title;
 
 public:
     /// The path is only to sort and display it, not an actual path
     UnsavableFile(std::filesystem::path path)
-        : _path{"tmp:/" + (path.string() + "(" + std::to_string(index) + ")")} {
+        : _path{"tmp:/" + (path.string() + "(" + std::to_string(index) + ")")}
+        , _title{path.string()} {}
+
+    bool isReadOnly() const override {
+        return true;
+    }
+
+    /// The name it was created with, without the unique number.
+    const std::string &title() const {
+        return _title;
     }
 
     void load(Buffer &) override {}

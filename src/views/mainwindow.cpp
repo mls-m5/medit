@@ -384,7 +384,9 @@ void MainWindow::updateSidebarFiles() {
 void MainWindow::openProjectFile(const std::filesystem::path &path) {
     // Listing the changed files is for reviewing changes: show the diff,
     // which also works for a deleted file.
-    if (_env->core().project().sourceKind() == FileSourceKind::Changed) {
+    auto &project = _env->core().project();
+    if (project.sourceKind() == FileSourceKind::Changed &&
+        project.projectFiles().status.contains(path)) {
         showGitDiff(_env, path);
         updateTitle();
         return;
