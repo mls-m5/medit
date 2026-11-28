@@ -251,6 +251,17 @@ bool SideBar::mouseDown(int mouseX, int mouseY) {
     return true;
 }
 
+void SideBar::dividerClicked(int mouseY) {
+    const auto rows = entryRows();
+    const auto total = _entries.size();
+    if (!rows || total <= rows || mouseY < static_cast<int>(y()) + 1)
+        return;
+    const auto row = std::min(static_cast<size_t>(mouseY) - y() - 1, rows - 1);
+    const auto entry = row * total / rows;
+    const auto top = entry > rows / 2 ? entry - rows / 2 : 0;
+    scroll(xScroll(), std::min(top, total - rows));
+}
+
 void SideBar::draw(IScreen &screen) {
     if (!visible() || !width() || !height())
         return;
@@ -295,9 +306,27 @@ void SideBar::draw(IScreen &screen) {
             std::copy(clipped.begin(), clipped.end(), line.begin());
             screen.draw(x(), y() + row, line);
         }
-        screen.draw(
-            x() + contentWidth, y() + row, FString{"│", Palette::lineNumbers});
+        // The divider is also the scroll indicator when the tree is longer
+        // than the panel: the thumb is the visible part.
+        auto dividerFormat = static_cast<FormatType>(Palette::lineNumbers);
+        if (row > 0 && isThumb(row - 1))
+            dividerFormat = Palette::scrollbarThumb;
+        screen.draw(x() + contentWidth, y() + row, FString{"│", dividerFormat});
     }
+}
+
+bool SideBar::isThumb(size_t row) const {
+    const auto rows = entryRows();
+    const auto total = _entries.size();
+    if (!rows || total <= rows)
+        return false;
+    const auto thumbSize =
+        std::max<size_t>(1, (rows * rows + total / 2) / total);
+    const auto maxTop = total - rows;
+    const auto thumbTop =
+        (std::min(yScroll(), maxTop) * (rows - thumbSize) + maxTop / 2) /
+        maxTop;
+    return row >= thumbTop && row < thumbTop + thumbSize;
 }
 
 void SideBar::updateCursor(IScreen &screen) const {

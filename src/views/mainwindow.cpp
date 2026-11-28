@@ -87,6 +87,7 @@ MainWindow::MainWindow(CoreEnvironment &core,
 
     for (auto &editor : _editors) {
         editor->showLines(true);
+        editor->showScrollbar(true);
     }
     _console->showLines(false);
     _console->buffer().assignFile(std::make_unique<UnsavableFile>("Console"));
@@ -486,6 +487,10 @@ bool MainWindow::mouseDown(int x, int y) {
             _inputFocus = &_sidebar;
             _sidebar.mouseDown(x, y);
         }
+        else {
+            _sidebar.dividerClicked(y);
+            triggerRedraw();
+        }
         return true; // The divider must not fall through to an editor.
     }
     for (size_t i = 0; i < _editors.size(); ++i) {
@@ -612,6 +617,7 @@ void MainWindow::splitEditor() {
     _editors.push_back(
         std::make_unique<Editor>(this, buffer.shared_from_this()));
     _editors.back()->showLines(true);
+    _editors.back()->showScrollbar(true);
 }
 
 void MainWindow::closeEditor() {

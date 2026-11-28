@@ -71,6 +71,22 @@
          "foreground":"aluminium1",
          "background":"aluminium3"
       },
+      "scrollbar":{
+         "foreground":"aluminium5",
+         "background":"aluminium6"
+      },
+      "scrollbar-thumb":{
+         "foreground":"aluminium2",
+         "background":"aluminium5"
+      },
+      "scrollbar-error":{
+         "foreground":"scarletred1",
+         "background":"aluminium6"
+      },
+      "scrollbar-thumb-error":{
+         "foreground":"scarletred1",
+         "background":"aluminium5"
+      },
       "search-match":{
          "foreground":"aluminium1",
          "background":"chameleon3"

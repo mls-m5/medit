@@ -220,6 +220,10 @@ IMode &Editor::mode() {
     return *_mode;
 }
 
+void Editor::showScrollbar(bool value) {
+    _bufferView.showScrollbar(value);
+}
+
 void Editor::showLines(bool value) {
     _bufferView.showLines(value);
 }
@@ -243,6 +247,12 @@ bool Editor::keyPress(std::shared_ptr<IEnvironment> env) {
 bool Editor::mouseDown(int x, int y) {
     if (!isInside(x, y)) {
         return false;
+    }
+
+    // A click on the scroll indicator scrolls there; the cursor stays.
+    if (_bufferView.isScrollbar(static_cast<size_t>(x))) {
+        _bufferView.scrollToScrollbarRow(static_cast<size_t>(y));
+        return true;
     }
 
     //    int relX = x - this->x() - _bufferView.numberWidth();

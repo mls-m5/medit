@@ -52,6 +52,9 @@ public:
     // Window coordinates inside the panel, excluding its divider column.
     bool contains(int x, int y) const;
     bool mouseDown(int x, int y) override;
+    /// A click on the divider, which is also the scroll indicator: scrolls to
+    /// that part of the tree.
+    void dividerClicked(int y);
     void draw(IScreen &screen) override;
     void updateCursor(IScreen &screen) const override;
     void onResize(size_t, size_t) override;
@@ -75,4 +78,10 @@ private:
     void rebuildVisible(Path selection);
     void select(size_t index);
     void activate();
+    /// Whether entry row `row` (0 below the title) is part of the thumb.
+    bool isThumb(size_t row) const;
+    /// Rows for entries (below the title).
+    size_t entryRows() const {
+        return height() > 1 ? height() - 1 : 0;
+    }
 };

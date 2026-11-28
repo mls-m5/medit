@@ -77,6 +77,9 @@ public:
 
     void showLines(bool value);
 
+    /// See BufferView::showScrollbar.
+    void showScrollbar(bool value);
+
     bool keyPress(std::shared_ptr<IEnvironment>) override;
 
     bool mouseDown(int x, int y) override;

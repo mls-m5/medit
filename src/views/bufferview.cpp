@@ -6,6 +6,7 @@
 #include "text/buffer.h"
 #include "text/cursor.h"
 #include "text/cursorrange.h"
+#include "text/diagnostics.h"
 #include "text/fchar.h"
 #include "text/fstring.h"
 #include "views/iwindow.h"
@@ -13,8 +14,29 @@
 #include <cstddef>
 #include <limits>
 #include <stdexcept>
+#include <string>
+#include <vector>
 
 namespace {
+
+/// A braille character with `count` dots (1 to 8, filled column by column),
+/// for the number of errors in a part of the scroll indicator.
+std::string brailleCount(size_t count) {
+    // Dots 1, 2, 3, 7 (left column), then 4, 5, 6, 8.
+    static constexpr unsigned bits[] = {
+        0x01, 0x02, 0x04, 0x40, 0x08, 0x10, 0x20, 0x80};
+    auto pattern = 0u;
+    for (size_t i = 0; i < std::min<size_t>(count, 8); ++i) {
+        pattern |= bits[i];
+    }
+    const auto codePoint = 0x2800u + pattern;
+    // Three bytes of UTF-8 (U+2800 to U+28FF).
+    auto ret = std::string{};
+    ret += static_cast<char>(0xE0 | (codePoint >> 12));
+    ret += static_cast<char>(0x80 | ((codePoint >> 6) & 0x3F));
+    ret += static_cast<char>(0x80 | (codePoint & 0x3F));
+    return ret;
+}
 
 size_t getLineNumWidth(size_t numLines) {
     size_t width = 0;
@@ -73,7 +95,10 @@ void BufferView::draw(IScreen &screen) {
                             overWidthFill);
             }
 
-            screen.draw(x() + _numberWidth, y() + ty, line.substr(xScroll()));
+            screen.draw(
+                x() + _numberWidth,
+                y() + ty,
+                line.substr(std::min(xScroll(), line.size()), textWidth()));
 
             if (hasLineDiagnostics) {
                 /// TODO: Fix this, just testing
@@ -102,6 +127,97 @@ void BufferView::draw(IScreen &screen) {
         }
         else {
             screen.draw(x(), y() + ty, bottomFill);
+        }
+    }
+
+    if (_showScrollbar) {
+        drawScrollbar(screen);
+    }
+}
+
+size_t BufferView::textWidth() const {
+    const auto reserved = _numberWidth + (_showScrollbar ? 1 : 0);
+    return width() > reserved ? width() - reserved : 0;
+}
+
+void BufferView::showScrollbar(bool value) {
+    if (_showScrollbar != value) {
+        _showScrollbar = value;
+        rewrapLines();
+    }
+}
+
+bool BufferView::isScrollbar(size_t screenX) const {
+    return _showScrollbar && width() && screenX == x() + width() - 1;
+}
+
+void BufferView::scrollToScrollbarRow(size_t screenY) {
+    const auto rows = height();
+    const auto total = _virtualLines.size();
+    if (!rows || total <= rows || screenY < y()) {
+        return;
+    }
+    const auto row = std::min(screenY - y(), rows - 1);
+    // The middle of the window at the part of the text the row stands for.
+    const auto line = row * total / rows;
+    const auto top = line > rows / 2 ? line - rows / 2 : 0;
+    scroll(xScroll(), std::min(top, total - rows));
+    if (auto w = window()) {
+        w->triggerRedraw();
+    }
+}
+
+void BufferView::drawScrollbar(IScreen &screen) const {
+    const auto rows = height();
+    if (!rows || !width()) {
+        return;
+    }
+    const auto column = x() + width() - 1;
+    const auto total = _virtualLines.size();
+    if (total <= rows) {
+        // All lines fit: the reserved column stays plain.
+        for (size_t row = 0; row < rows; ++row) {
+            screen.draw(column, y() + row, FString{" ", Palette::standard});
+        }
+        return;
+    }
+
+    // The thumb: as large a part of the track as the window is of the text.
+    const auto thumbSize =
+        std::max<size_t>(1, (rows * rows + total / 2) / total);
+    const auto maxTop = total - rows;
+    const auto thumbTop =
+        (std::min(yScroll(), maxTop) * (rows - thumbSize) + maxTop / 2) /
+        maxTop;
+
+    // Errors per row of the track.
+    auto errors = std::vector<size_t>(rows, 0);
+    for (auto &diagnostic : _buffer->diagnostics().list()) {
+        if (diagnostic.type != DiagnosticType::Error) {
+            continue;
+        }
+        const auto line = static_cast<size_t>(diagnostic.range.begin.y());
+        if (line >= _virtualLineLookup.size()) {
+            continue;
+        }
+        ++errors[_virtualLineLookup[line] * rows / total];
+    }
+
+    for (size_t row = 0; row < rows; ++row) {
+        const auto onThumb = row >= thumbTop && row < thumbTop + thumbSize;
+        if (errors[row]) {
+            screen.draw(column,
+                        y() + row,
+                        FString{brailleCount(errors[row]),
+                                onThumb ? Palette::scrollbarThumbError
+                                        : Palette::scrollbarError});
+        }
+        else {
+            screen.draw(column,
+                        y() + row,
+                        FString{" ",
+                                onThumb ? Palette::scrollbarThumb
+                                        : Palette::scrollbar});
         }
     }
 }
@@ -290,7 +406,7 @@ void BufferView::bufferChangedEvent() {
 
 void BufferView::rewrapLines() {
     PROFILE_FUNCTION();
-    auto maxLineWidth = width() - _numberWidth;
+    auto maxLineWidth = std::max<size_t>(textWidth(), 1);
     maxLineWidth = std::min(_maxWrapLength, maxLineWidth);
     if (!shouldWrap()) {
         maxLineWidth = std::numeric_limits<size_t>::max();

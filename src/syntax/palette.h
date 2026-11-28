@@ -101,6 +101,14 @@ public:
         note,
 
         outside,
+
+        scrollbar,           // The track
+        scrollbarThumb,      // The visible part
+        scrollbarError,      // Error marks on the track
+        scrollbarThumbError, // Error marks on the thumb
+
+        /// Styles from here on are free for other uses.
+        firstFree = 32,
     };
 
     void visit(Archive &arch);

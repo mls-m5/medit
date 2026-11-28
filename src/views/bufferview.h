@@ -31,6 +31,19 @@ public:
 
     void showLines(bool value);
 
+    /// A one-column scroll indicator at the right edge, with marks for lines
+    /// with errors. The column is reserved while it is shown, also when all
+    /// lines fit, so that lines do not rewrap when the text grows.
+    void showScrollbar(bool value);
+
+    /// Whether `screenX` (in window coordinates) is the scroll indicator's
+    /// column.
+    bool isScrollbar(size_t screenX) const;
+
+    /// Scrolls so that the part of the text at `screenY` (window
+    /// coordinates) on the indicator is shown.
+    void scrollToScrollbarRow(size_t screenY);
+
     Position screenPositionFromCursor(Position cursor) const;
 
     Cursor cursorFromScreenPosition(Position screenPosition) const;
@@ -53,6 +66,11 @@ private:
 
     void rewrapLines();
 
+    void drawScrollbar(IScreen &) const;
+
+    /// Columns for text: the width without line numbers and the indicator.
+    size_t textWidth() const;
+
     void onResize(size_t oldWidth, size_t oldHeight) override;
 
     std::shared_ptr<Buffer> _buffer;
@@ -67,6 +85,7 @@ private:
     std::vector<size_t> _virtualLineLookup;
 
     bool _showLines = false;
+    bool _showScrollbar = false;
     size_t _numberWidth = 3;
     //    bool _shouldWrap = false;
     size_t _maxWrapLength = 80;

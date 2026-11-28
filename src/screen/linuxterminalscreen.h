@@ -37,6 +37,6 @@ public:
 private:
     struct Style;
     std::vector<Style> _styles;
-    size_t _lastStyle = 16;
+    size_t _lastStyle = Palette::firstFree - 1; // Below: the palette's
     Palette _palette;
 };

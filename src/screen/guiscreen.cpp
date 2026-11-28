@@ -493,12 +493,12 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
     }
 
     size_t addStyle(const Color &fg, const Color &bg, size_t index) override {
-        if (index != std::numeric_limits<size_t>::max() &&
-            index < _styles.size()) {
-        }
-        else {
+        if (index == std::numeric_limits<size_t>::max()) {
             index = _styles.size();
-            _styles.emplace_back();
+        }
+        if (index >= _styles.size()) {
+            // At the index asked for, also when styles come out of order.
+            _styles.resize(index + 1);
         }
 
         auto &style = _styles.at(index);

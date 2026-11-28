@@ -131,6 +131,10 @@ bool Palette::update(IScreen &screen) {
         fixFormat("def:error", BasicPalette::error);
         fixFormat("def:warning", BasicPalette::warning);
         fixFormat("def:note", BasicPalette::note);
+        fixFormat("scrollbar", BasicPalette::scrollbar);
+        fixFormat("scrollbar-thumb", BasicPalette::scrollbarThumb);
+        fixFormat("scrollbar-error", BasicPalette::scrollbarError);
+        fixFormat("scrollbar-thumb-error", BasicPalette::scrollbarThumbError);
 
         auto standardStyle = _styles[standardFormatName];
         screen.addStyle(standardStyle.color, standardStyle.background, 0);
