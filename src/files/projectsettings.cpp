@@ -101,6 +101,28 @@ bool ProjectSettings::load(std::filesystem::path projectFile) {
     return true;
 }
 
+std::filesystem::path ProjectSettings::debugWorkingDirectory(
+    std::string &error) const {
+    if (debug.workingDir.empty()) {
+        return {};
+    }
+    auto path = debug.workingDir;
+    if (path.is_relative() && !root.empty()) {
+        path = root / path;
+    }
+    path = std::filesystem::absolute(path).lexically_normal();
+    auto code = std::error_code{};
+    if (!std::filesystem::is_directory(path, code)) {
+        std::filesystem::create_directories(path, code);
+        if (code || !std::filesystem::is_directory(path)) {
+            error = "could not create debug.working_dir " + path.string() +
+                    (code ? ": " + code.message() : "");
+            return {};
+        }
+    }
+    return path;
+}
+
 void ProjectSettings::save() {
     // TODO: Implement all of the settings
 

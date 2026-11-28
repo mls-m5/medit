@@ -36,6 +36,11 @@ struct ProjectSettings {
     bool operator==(const ProjectSettings &) const = default;
 
     bool load(std::filesystem::path path);
+
+    /// debug.working_dir from the project's root, created if it does not
+    /// exist (e.g. build/default in a new checkout). Empty if it is not set,
+    /// or could not be created; then `error` says why.
+    std::filesystem::path debugWorkingDirectory(std::string &error) const;
     void save();
 
     static std::filesystem::path findProject(std::filesystem::path fileInPath,

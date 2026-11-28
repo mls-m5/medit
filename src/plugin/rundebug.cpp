@@ -121,7 +121,16 @@ void debug(std::shared_ptr<IEnvironment> env) {
     }
 
     debugger->command(env->project().settings().debug.command);
-    debugger->workingDirectory(env->project().settings().debug.workingDir);
+    {
+        auto error = std::string{};
+        const auto directory =
+            env->project().settings().debugWorkingDirectory(error);
+        if (!error.empty()) {
+            print(error);
+            return;
+        }
+        debugger->workingDirectory(directory);
+    }
     debugger->applicationOutputCallback(print);
     debugger->debuggerOutputCallback(printDebug);
     debugger->gdbStatusCallback(statusMessage);

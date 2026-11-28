@@ -208,10 +208,14 @@ generate vim tests from real vim
       command; the settings are described in settingsSchema)
 - [x] The settings window's Global tab (Tab switches)
 - [x] Escape takes a second in the terminal (ncurses' ESCDELAY)
-- [ ] Create a working directory that does not exist when building or
-      running in it (e.g. build/default for a new checkout)
-- [ ] End in tmux (xterm-256color) comes as Escape and "[4~" in the terminal
-      version: the 4 is taken as a count
+- [x] debug.working_dir is created if it does not exist, and is relative
+      to the project root (it was relative to where medit started)
+- [ ] A working directory for build and run too (now they run in the root
+      and change directory in the command, like "mkdir -p build/default ;
+      cd build/default ; ..."), created when missing
+- [ ] End in tmux comes as Escape and "[4~" in the terminal version: the 4
+      is taken as a count. Seen with TERM=xterm-256color inside tmux, which
+      may not match tmux's own terminal type; check in a real terminal
 - [ ] Per-buffer indentation: a buffer's own tab width (and indentation)
       over the project's, from the file (.editorconfig, or guessed from its
       indentation) or a command; kept on the Buffer so that all its views

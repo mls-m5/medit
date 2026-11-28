@@ -195,4 +195,28 @@ TEST_CASE("global settings apply where the project does not set them") {
     EXPECT_EQ(settings.tabWidth, 6u);
 }
 
+TEST_CASE("the debug working directory is from the root, and created") {
+    using namespace settings_schema_test;
+    auto file = TemporaryFile{""};
+    auto settings = ProjectSettings{};
+    settings.root = file.directory;
+    auto error = std::string{};
+    EXPECT_TRUE(settings.debugWorkingDirectory(error).empty());
+    EXPECT_EQ(error, "");
+
+    settings.debug.workingDir = "build/default";
+    const auto path = settings.debugWorkingDirectory(error);
+    EXPECT_EQ(error, "");
+    EXPECT_EQ(path, file.directory / "build" / "default");
+    EXPECT_TRUE(std::filesystem::is_directory(path));
+    // Again, when it exists.
+    EXPECT_EQ(settings.debugWorkingDirectory(error), path);
+
+    // A file in the way.
+    std::ofstream{file.directory / "taken"} << "x";
+    settings.debug.workingDir = "taken";
+    EXPECT_TRUE(settings.debugWorkingDirectory(error).empty());
+    EXPECT_NE(error, "");
+}
+
 TEST_SUIT_END
