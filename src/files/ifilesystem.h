@@ -44,6 +44,8 @@ public:
     virtual bool write(const Path &, std::string_view content) = 0;
     /// @returns false on failure; never replaces an existing `to`.
     virtual bool rename(const Path &from, const Path &to) = 0;
+    /// Deletes a regular file (not a directory). @returns false on failure.
+    virtual bool removeFile(const Path &) = 0;
     virtual FileInfo stat(const Path &) = 0;
     /// The regular files below `root`, recursively, in no particular order.
     /// Unreadable directories are skipped.

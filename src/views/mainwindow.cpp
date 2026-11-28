@@ -25,6 +25,7 @@
 #include "text/fstringview.h"
 #include "views/commandpalette.h"
 #include "views/completeview.h"
+#include "views/controls/controls.h"
 #include "views/editor.h"
 #include "views/locator.h"
 #include "views/settingswindow.h"
@@ -47,6 +48,7 @@ std::string sidebarTitle(FileSourceKind kind) {
 }
 
 StaticCommandRegister MainWindowReg{{
+    {"remove_file", [](auto &&env) { env->mainWindow().askToRemoveFile(); }},
     {"settings", [](auto &&env) { showSettings(env); }},
     {"command_palette",
      [](auto &&env) { env->mainWindow().showCommandPalette(); }},
@@ -190,7 +192,10 @@ MainWindow::MainWindow(CoreEnvironment &core,
         // focus (such as focus_sidebar) has the final say.
         resetFocus();
         if (!path.empty()) {
+            // For commands on the selected file (see selectedFile).
+            _commandFromSidebar = _paletteFromSidebar;
             StandardCommands::get().namedCommands.at(path).f(_env);
+            _commandFromSidebar = false;
         }
         else if (_paletteFromSidebar) {
             focusSidebar();
@@ -321,6 +326,63 @@ void MainWindow::placePopup() {
     _popup->y(y);
     _popup->width(w);
     _popup->height(h);
+}
+
+std::filesystem::path MainWindow::selectedFile() const {
+    if (_inputFocus == &_sidebar || _commandFromSidebar) {
+        const auto &entries = _sidebar.entries();
+        if (_sidebar.current() < entries.size()) {
+            const auto &entry = entries.at(_sidebar.current());
+            return entry.directory ? std::filesystem::path{} : entry.path;
+        }
+        return {};
+    }
+    auto *editor = _editors.at(_currentEditor).get();
+    auto *file = editor->file();
+    if (!file || file->isReadOnly()) {
+        return {};
+    }
+    return file->path();
+}
+
+void MainWindow::askToRemoveFile() {
+    const auto path = selectedFile();
+    if (path.empty()) {
+        statusMessage(FString{"remove_file: no file selected"});
+        return;
+    }
+    auto shown = path;
+    const auto &root = _env->project().settings().root;
+    if (!root.empty()) {
+        if (auto relative = path.lexically_relative(root);
+            !relative.empty() && *relative.begin() != "..") {
+            shown = relative;
+        }
+    }
+    auto message = "Remove " + shown.string() + "?";
+    if (auto buffer = _env->core().files().find(path);
+        buffer && buffer->isChanged()) {
+        message += "\nIts buffer has unsaved changes, which are lost too.";
+    }
+    auto question = std::make_shared<Confirmation>(FString{message}, "remove");
+    auto popup = std::make_shared<Popup>(this, FString{"Remove file"});
+    popup->content(question);
+    popup->maxSize(70, question->rows() + 2);
+    auto weak = std::weak_ptr{popup};
+    question->onAnswer([this, weak, path, shown](bool yes) {
+        if (auto popup = weak.lock()) {
+            popup->close();
+        }
+        if (!yes) {
+            return;
+        }
+        auto error = _env->core().files().remove(path);
+        statusMessage(FString{error.empty() ? "removed " + shown.string()
+                                            : "remove_file: " + error});
+        updateTitle();
+        _env->core().project().refresh();
+    });
+    showPopup(popup);
 }
 
 void MainWindow::showPopup(std::shared_ptr<Popup> popup) {
@@ -475,6 +537,8 @@ bool MainWindow::keyPress(std::shared_ptr<IEnvironment> env) {
         else if (env->key() ==
                  KeyEvent{Key::KeyCombination, 'P', Modifiers::Ctrl})
             showCommandPalette();
+        else if (env->key() == KeyEvent{Key::Delete})
+            askToRemoveFile();
         else
             _sidebar.keyPress(env);
         return true; // Never pass tool input to an editor.

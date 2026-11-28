@@ -45,6 +45,15 @@ public:
         return !error;
     }
 
+    bool removeFile(const Path &path) override {
+        auto error = std::error_code{};
+        const auto status = std::filesystem::symlink_status(path, error);
+        if (error || std::filesystem::is_directory(status)) {
+            return false;
+        }
+        return std::filesystem::remove(path, error) && !error;
+    }
+
     FileInfo stat(const Path &path) override {
         auto error = std::error_code{};
         const auto link = std::filesystem::symlink_status(path, error);

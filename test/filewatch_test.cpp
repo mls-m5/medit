@@ -274,6 +274,94 @@ TEST_CASE("a renamed file keeps its buffer, and the new path is watched") {
     EXPECT_TRUE(f.runUntil([&] { return buffer->text() == "theirs\n"; }));
 }
 
+TEST_CASE("removing a file deletes it and closes its buffer") {
+    file_watch_test::Fixture f;
+    auto &files = f.core.files();
+    const auto path = f.project / "gone.txt";
+    file_watch_test::write(path, "1\n");
+    auto buffer = files.open(path);
+    insert(Cursor{*buffer, 0, 0}, FString{"unsaved "});
+    auto closed = false;
+    files.subscribeToBufferEvents(
+        [&](const auto &event) {
+            if (event.type == BufferEvent::Close && event.buffer == buffer) {
+                closed = true;
+            }
+        },
+        nullptr,
+        &closed);
+
+    ASSERT_EQ(files.remove(path), "");
+    EXPECT_FALSE(std::filesystem::exists(path));
+    EXPECT_FALSE(files.find(path));
+    EXPECT_TRUE(closed);
+    files.unsubscribeToBufferEvents(&closed);
+
+    EXPECT_NE(files.remove(path), "");              // Not there any more.
+    EXPECT_NE(files.remove(f.project / "sub"), ""); // A directory.
+    EXPECT_TRUE(std::filesystem::is_directory(f.project / "sub"));
+}
+
+TEST_CASE("remove_file asks first, for the editor's or the tree's file") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    auto key = [&](KeyEvent event) {
+        window._env->key(event);
+        window.keyPress(window._env);
+    };
+    const auto a = f.project / "a.txt";
+    const auto b = f.project / "b.txt";
+    file_watch_test::write(a, "a\n");
+    file_watch_test::write(b, "b\n");
+    f.core.project().refreshNow();
+    window.updateSidebarFiles();
+    ASSERT_EQ(window.open(a), true);
+    auto *editor = window.currentEditor();
+
+    // The current editor's file; n keeps it.
+    StandardCommands::get().namedCommands.at("remove_file").f(window._env);
+    ASSERT_NE(window.popup(), nullptr);
+    key({Key::Text, 'n'});
+    EXPECT_EQ(window.popup(), nullptr);
+    EXPECT_TRUE(std::filesystem::exists(a));
+    StandardCommands::get().namedCommands.at("remove_file").f(window._env);
+    key({Key::Escape}); // Also no.
+    EXPECT_TRUE(std::filesystem::exists(a));
+
+    StandardCommands::get().namedCommands.at("remove_file").f(window._env);
+    key({Key::Text, 'y'});
+    EXPECT_EQ(window.popup(), nullptr);
+    EXPECT_FALSE(std::filesystem::exists(a));
+    EXPECT_FALSE(editor->file() && editor->file()->path() == a);
+    EXPECT_TRUE(std::filesystem::exists(b));
+
+    // Delete in the tree: the selected file there.
+    EXPECT_TRUE(f.runUntil([&] {
+        window.updateSidebarFiles();
+        const auto &entries = window._sidebar.entries();
+        return std::none_of(entries.begin(), entries.end(), [&](auto &e) {
+            return e.path == a;
+        });
+    }));
+    key({Key::F6});
+    const auto treeFocused = window._inputFocus == &window._sidebar;
+    ASSERT_EQ(treeFocused, true);
+    const auto &entries = window._sidebar.entries();
+    while (window._sidebar.current() < entries.size() &&
+           entries.at(window._sidebar.current()).path != b) {
+        key({Key::Down});
+    }
+    ASSERT_EQ(entries.at(window._sidebar.current()).path, b);
+    key({Key::Delete});
+    ASSERT_NE(window.popup(), nullptr);
+    key({Key::Text, 'y'});
+    EXPECT_FALSE(std::filesystem::exists(b));
+}
+
 TEST_CASE("renaming refuses to replace files and names the problem") {
     file_watch_test::Fixture f;
     auto &files = f.core.files();

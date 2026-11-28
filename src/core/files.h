@@ -68,6 +68,11 @@ public:
     /// @returns an error message, empty on success
     std::string rename(std::filesystem::path from, std::filesystem::path to);
 
+    /// Deletes the file `path` on disk and closes its buffer, if any, also
+    /// with unsaved changes (ask first). Not for directories.
+    /// @returns an error message, empty on success
+    std::string remove(std::filesystem::path path);
+
     /// Forgets the buffer and emits BufferEvent::Close for it, so that views
     /// stop showing it. Used for a file deleted on disk without unsaved
     /// changes.

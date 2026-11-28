@@ -11,6 +11,7 @@ public:
     std::optional<std::string> read(const Path &path) override;
     bool write(const Path &path, std::string_view content) override;
     bool rename(const Path &from, const Path &to) override;
+    bool removeFile(const Path &path) override;
     FileInfo stat(const Path &path) override;
     std::vector<Path> list(const Path &root, const ListFilter &filter) override;
 

@@ -113,6 +113,40 @@ private:
     std::unique_ptr<Editor> _editor;
 };
 
+/// A question to answer with y or n, for example before deleting something:
+/// the message's lines, and the keys below them. Escape is left to the popup
+/// it is in, which can take it as no.
+class Confirmation : public View, public IControl {
+public:
+    /// `yes` names what y does, e.g. "remove".
+    Confirmation(FString message, std::string yes);
+
+    /// Called once, with true for y and false for n.
+    void onAnswer(std::function<void(bool)> f) {
+        _answer = std::move(f);
+    }
+
+    void draw(IScreen &) override;
+    void onResize(size_t, size_t) override {}
+    bool keyPress(std::shared_ptr<IEnvironment>) override;
+    void updateCursor(IScreen &) const override;
+    bool mouseDown(int, int) override {
+        return true;
+    }
+
+    /// The rows it needs.
+    size_t rows() const {
+        return _lines.size() + 2;
+    }
+
+private:
+    void answer(bool yes);
+
+    std::vector<FString> _lines;
+    std::string _yes;
+    std::function<void(bool)> _answer;
+};
+
 /// A whole number from `min` to `max`. Left and h decrease it, Right and l
 /// increase it, and Enter edits it as text.
 class NumberField : public TextField {

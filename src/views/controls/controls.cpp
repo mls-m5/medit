@@ -213,6 +213,59 @@ void TextField::updateCursor(IScreen &screen) const {
     Control::updateCursor(screen);
 }
 
+// Confirmation ----------------------------------------------------------
+
+Confirmation::Confirmation(FString message, std::string yes)
+    : View{nullptr}
+    , _yes{std::move(yes)} {
+    auto start = message.begin();
+    for (auto it = message.begin(); it != message.end(); ++it) {
+        if (it->c == '\n') {
+            _lines.emplace_back(start, it);
+            start = it + 1;
+        }
+    }
+    _lines.emplace_back(start, message.end());
+}
+
+void Confirmation::draw(IScreen &screen) {
+    for (size_t i = 0; i < _lines.size() && i < height(); ++i) {
+        screen.draw(
+            x() + 1,
+            y() + i,
+            visibleColumns(_lines.at(i), 0, width() > 1 ? width() - 1 : 0));
+    }
+    if (_lines.size() + 1 < height()) {
+        auto keys = FString{"y " + _yes + "   n cancel", Palette::comment};
+        screen.draw(x() + 1,
+                    y() + _lines.size() + 1,
+                    visibleColumns(keys, 0, width() > 1 ? width() - 1 : 0));
+    }
+}
+
+void Confirmation::answer(bool yes) {
+    if (auto f = std::exchange(_answer, nullptr)) {
+        f(yes);
+    }
+}
+
+bool Confirmation::keyPress(std::shared_ptr<IEnvironment> env) {
+    const auto key = env->key();
+    if (isText(key, 'y')) {
+        answer(true);
+        return true;
+    }
+    if (isText(key, 'n')) {
+        answer(false);
+        return true;
+    }
+    return key != KeyEvent{Key::Escape}; // Other keys do nothing.
+}
+
+void Confirmation::updateCursor(IScreen &screen) const {
+    screen.cursor(x() + 1, y() + _lines.size() + 1);
+}
+
 // NumberField -----------------------------------------------------------
 
 NumberField::NumberField(size_t value, size_t min, size_t max)

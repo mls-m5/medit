@@ -108,6 +108,33 @@ void Files::finishCheck(const std::filesystem::path &path,
     }
 }
 
+std::string Files::remove(std::filesystem::path path) {
+    _tv();
+    if (path.empty()) {
+        return "no file given";
+    }
+    path = path.lexically_normal();
+    auto &fileSystem = _core.fileSystem();
+    const auto info = fileSystem.stat(path);
+    auto buffer = find(path);
+    if (info.isDirectory) {
+        return path.string() + " is a directory";
+    }
+    if (!info.exists && !buffer) {
+        return path.string() + " does not exist";
+    }
+    if (buffer && buffer->file() && buffer->file()->isReadOnly()) {
+        return path.string() + " is not a file on disk";
+    }
+    if (info.exists && !fileSystem.removeFile(path)) {
+        return "could not remove " + path.string();
+    }
+    if (buffer) {
+        close(buffer);
+    }
+    return {};
+}
+
 void Files::close(std::shared_ptr<Buffer> buffer) {
     _tv();
     auto it = std::find(_buffers.begin(), _buffers.end(), buffer);

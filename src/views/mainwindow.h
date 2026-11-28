@@ -33,6 +33,8 @@ struct MainWindow : public Window {
     bool _sidebarRequested = false;
     std::shared_ptr<void> _projectFiles; // Subscription to the file list
     bool _paletteFromSidebar = false;
+    /// A command from the palette opened in the tree is running.
+    bool _commandFromSidebar = false;
     size_t _split = 10; // The console's preferred rows, with its separator
     size_t _sidebarWidth = MainWindowLayout::defaultSidebarWidth;
     size_t _tabWidth = defaultTabWidth;
@@ -102,6 +104,15 @@ struct MainWindow : public Window {
     Popup *popup() const {
         return _popup.get();
     }
+
+    /// The file a command on "the selected file" is for: the one selected in
+    /// the tree if it has the focus (or the palette was opened there), else
+    /// the current editor's. Empty for a directory or a buffer without a
+    /// file on disk.
+    std::filesystem::path selectedFile() const;
+
+    /// Asks whether to delete selectedFile(), and does (remove_file).
+    void askToRemoveFile();
 
     Editor *currentEditor() override;
 

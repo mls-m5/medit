@@ -49,6 +49,11 @@ bool MemoryFileSystem::rename(const Path &from, const Path &to) {
     return true;
 }
 
+bool MemoryFileSystem::removeFile(const Path &path) {
+    auto lock = std::lock_guard{_mutex};
+    return _files.erase(normal(path)) > 0;
+}
+
 FileInfo MemoryFileSystem::stat(const Path &path) {
     auto lock = std::lock_guard{_mutex};
     const auto p = normal(path);
