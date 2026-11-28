@@ -92,10 +92,14 @@ MainWindow::MainWindow(CoreEnvironment &core,
     }
     _inputFocus = _editors.front().get();
 
-    // Handled in keyPress (they work from the tree too); registered so that
-    // the command palette shows them.
+    // Handled in keyPress (they work from the tree and the console too);
+    // registered so that the command palette shows them.
     StandardCommands::get().shortcut("toggle_sidebar", KeyEvent{Key::F3});
     StandardCommands::get().shortcut("focus_sidebar", KeyEvent{Key::F6});
+    StandardCommands::get().shortcut(
+        "show_console", KeyEvent{Key::KeyCombination, 'T', Modifiers::Ctrl});
+    StandardCommands::get().shortcut(
+        "resize_panels", KeyEvent{Key::KeyCombination, 'G', Modifiers::Ctrl});
 
     for (auto &editor : _editors) {
         editor->showLines(true);
@@ -362,6 +366,15 @@ bool MainWindow::keyPress(std::shared_ptr<IEnvironment> env) {
             statusMessage(FString{""});
         }
         return true; // Other keys do nothing until it ends.
+    }
+    // Window-wide keys, whatever has the focus (the tree, the console, ...).
+    if (env->key() == KeyEvent{Key::KeyCombination, 'T', Modifiers::Ctrl}) {
+        showConsole();
+        return true;
+    }
+    if (env->key() == KeyEvent{Key::KeyCombination, 'G', Modifiers::Ctrl}) {
+        startResizingPanels();
+        return true;
     }
     const auto sidebarOrEditorFocused =
         _inputFocus == &_sidebar ||

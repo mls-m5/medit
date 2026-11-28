@@ -30,12 +30,7 @@ std::shared_ptr<IMode> createParentMode() {
         named(KeyEvent{Key::End}, {sc.end}, "end"),
         named(KeyEvent{Key::PageUp}, {sc.page_up}, "page_up"),
         named(KeyEvent{Key::PageDown}, {sc.page_down}, "page_down"),
-        named(KeyEvent{Key::KeyCombination, 'G', Modifiers::Ctrl},
-              sc.f("resize_panels"),
-              "resize_panels"),
-        named(KeyEvent{Key::KeyCombination, 'T', Modifiers::Ctrl},
-              sc.f("show_console"),
-              "show_console"),
+        // Ctrl+T and Ctrl+G are handled by the main window, from any focus.
         named(KeyEvent{Key::KeyCombination, 'E', Modifiers::Ctrl},
               sc.f("switch_editor"),
               "switch_editor"),

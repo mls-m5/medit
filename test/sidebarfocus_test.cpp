@@ -279,11 +279,23 @@ TEST_CASE("the arrow keys resize the panels until Enter or Escape") {
               "Ctrl+G");
 }
 
-TEST_CASE("the named commands still work from their keys") {
+TEST_CASE("Ctrl+T and Ctrl+G work whatever has the focus") {
     sidebar_focus_test::WindowFixture f;
     EXPECT_FALSE(f.window._env->showConsole());
+    f.key({Key::F6}); // The tree has the focus.
+    EXPECT_TRUE(f.sidebarFocused());
     f.key({Key::KeyCombination, 'T', Modifiers::Ctrl});
     EXPECT_TRUE(f.window._env->showConsole());
+    EXPECT_TRUE(f.window._inputFocus == f.window._console.get());
+
+    // From the console too.
+    f.key({Key::KeyCombination, 'G', Modifiers::Ctrl});
+    EXPECT_TRUE(f.window._resizingPanels);
+    f.key({Key::Escape});
+
+    auto &sc = StandardCommands::get();
+    ASSERT_EQ(sc.shortcutDescription("show_console"), "Ctrl+T");
+    ASSERT_EQ(sc.shortcutDescription("resize_panels"), "Ctrl+G");
 }
 
 TEST_SUIT_END

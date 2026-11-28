@@ -44,7 +44,6 @@ TEST_CASE("the parent mode registers its shortcuts and keeps its bindings") {
     ASSERT_EQ(sc.shortcutDescription("save"), "Ctrl+S");
     // Once anonymous functions, now named commands.
     ASSERT_EQ(sc.shortcutDescription("goto_definition"), "F2");
-    ASSERT_EQ(sc.shortcutDescription("show_console"), "Ctrl+T");
     ASSERT_EQ(sc.shortcutDescription("switch_editor"), "Ctrl+E");
     ASSERT_EQ(sc.shortcutDescription("auto_complete"), "Ctrl+Space");
     EXPECT_TRUE(sc.namedCommands.contains("show_console"));
