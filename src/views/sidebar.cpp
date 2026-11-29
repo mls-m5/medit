@@ -296,7 +296,9 @@ void SideBar::draw(IScreen &screen) {
                 label += std::string(
                     std::min(entry.depth, contentWidth / 2) * 2, ' ');
                 if (entry.directory)
-                    label += _expanded.contains(entry.path) ? "▾ " : "▸ ";
+                    label += _expanded.contains(entry.path)
+                                 ? (_asciiSigns ? "v " : "▾ ")
+                                 : (_asciiSigns ? "> " : "▸ ");
                 else
                     label += "  ";
                 const auto name = entry.path.filename().string();

@@ -2014,6 +2014,7 @@ void MainWindow::applyEditorSettings() {
         _gitBlame = settings.gitBlame == "on";
     }
     ctrlShortcutsFirst = settings.ctrlKeys != "vim";
+    _sidebar.asciiSigns(settings.signs == "ascii");
     for (auto &editor : _editors) {
         applyEditorSettings(*editor);
     }

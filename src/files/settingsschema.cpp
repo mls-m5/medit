@@ -270,9 +270,10 @@ std::vector<SettingInfo> createSchema() {
     signs.type = SettingInfo::Type::Choice;
     signs.defaultValue = "unicode";
     signs.choices = {"unicode", "ascii"};
-    signs.description = "The signs left of the line numbers: symbols (● ✖ "
-                        "▲ ▶), or letters (B E W >) where a terminal draws "
-                        "the symbols two columns wide.";
+    signs.description = "The signs left of the line numbers and the tree's "
+                        "folders: symbols (● ✖ ▲ ▶ ▸), or letters (B E W > "
+                        "v) where a terminal or font lacks the symbols or "
+                        "draws them two columns wide.";
     signs.global = true;
     signs.set = [](ProjectSettings &settings, const std::string &value) {
         settings.signs = value;

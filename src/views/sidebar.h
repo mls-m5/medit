@@ -35,6 +35,11 @@ public:
     const std::string &title() const {
         return _title;
     }
+    /// Folders marked v and > instead of ▾ and ▸ ("signs": "ascii"), for
+    /// fonts and terminals without those.
+    void asciiSigns(bool value) {
+        _asciiSigns = value;
+    }
     void onOpen(std::function<void(const Path &)> callback) {
         _onOpen = std::move(callback);
     }
@@ -75,6 +80,7 @@ private:
     std::set<Path> _expanded;
     std::vector<Entry> _entries;
     size_t _current = 0;
+    bool _asciiSigns = false;
     std::function<void(const Path &)> _onOpen;
 
     void appendVisible(const Node &node, size_t depth);
