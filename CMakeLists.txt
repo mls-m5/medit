@@ -53,6 +53,20 @@ target_compile_features(
     cxx_std_20
     )
 
+# PCRE2 for regular expressions in search; without it std::regex is used
+# (slower, e.g. in the Emscripten build).
+find_package(PkgConfig QUIET)
+if (PkgConfig_FOUND AND NOT EMSCRIPTEN)
+    pkg_check_modules(PCRE2 QUIET IMPORTED_TARGET libpcre2-8)
+endif()
+if (PCRE2_FOUND)
+    message(STATUS "Search uses PCRE2 ${PCRE2_VERSION}")
+    target_link_libraries(medit_common INTERFACE PkgConfig::PCRE2)
+    target_compile_definitions(medit_common INTERFACE MEDIT_HAS_PCRE2)
+else()
+    message(STATUS "PCRE2 not found: search uses std::regex")
+endif()
+
 add_subdirectory(test)
 
 # === medit ===================================================

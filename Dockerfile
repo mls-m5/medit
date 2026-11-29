@@ -24,10 +24,11 @@ RUN apt-get install -y \
         libsdl2-mixer-dev \
         libsdl2-ttf-dev
 
-# Install Boost.System and ncurses
+# Install Boost.System, ncurses and PCRE2
 RUN apt-get install -y \
         libboost-system-dev \
-        libncurses-dev
+        libncurses-dev \
+        libpcre2-dev
 
 # Clean up package lists
 RUN apt-get clean && \
