@@ -6,6 +6,7 @@
 #include "syntax/palette.h"
 #include "text/buffer.h"
 #include "text/cursorops.h"
+#include "text/cursorrangeops.h"
 #include "text/displaycolumns.h"
 #include "views/editor.h"
 #include <algorithm>
@@ -28,6 +29,8 @@ FindBar::FindBar(std::string query, SearchOptions options)
     _field->showLines(false);
     if (!query.empty()) {
         _field->buffer().text(query);
+        // Selected, as after viw: typing replaces it.
+        _field->selectionAnchor(_field->buffer().begin());
         _field->cursor(_field->buffer().end());
     }
 }
@@ -133,6 +136,7 @@ bool FindBar::keyPress(std::shared_ptr<IEnvironment> env) {
         const auto text = _historyIndex < _history.size()
                               ? _history.at(_historyIndex)
                               : _typed;
+        _field->clearSelection();
         _field->buffer().text(text);
         _field->cursor(_field->buffer().end());
         if (_change) {
@@ -183,6 +187,26 @@ bool FindBar::keyPress(std::shared_ptr<IEnvironment> env) {
         return true;
     }
     const auto before = query();
+    if (!_field->selection().empty()) {
+        // The query given at the start is selected: typed text replaces it,
+        // Backspace and Delete remove it, other keys keep it.
+        const auto isText =
+            key.key == Key::Text ||
+            (key.key == Key::KeyCombination &&
+             key.modifiers == Modifiers::Ctrl && key.symbol == 'V');
+        const auto isErase =
+            key.key == Key::Backspace || key.key == Key::Delete;
+        if (isText || isErase) {
+            _field->cursor(erase(_field->selection()));
+        }
+        _field->clearSelection();
+        if (isErase) {
+            if (_change) {
+                _change();
+            }
+            return true;
+        }
+    }
     _field->keyPress(env);
     // A one-line field: a pasted or typed newline is not part of the query.
     if (auto text = query(); text.find('\n') != std::string::npos) {

@@ -1624,10 +1624,50 @@ TEST_CASE("Ctrl+F finds as you type, Enter and Up step, F8 goes on after") {
     // An invalid regex says so in the bar.
     key({Key::KeyCombination, 'F', Modifiers::Ctrl});
     key({Key::KeyCombination, 'R', Modifiers::Alt});
+    key({Key::Right}); // After the selected query
     type("(");
     auto *bar = dynamic_cast<FindBar *>(window.popup()->content());
     ASSERT_NE(bar, nullptr);
     EXPECT_EQ(bar->query(), "draw(");
+    key({Key::Escape});
+}
+
+TEST_CASE("find in project starts with the word the cursor is on, selected") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    auto key = [&](KeyEvent event) {
+        window._env->key(event);
+        window.keyPress(window._env);
+    };
+    file_watch_test::write(f.project / "a.txt", "call draw_line(x);\n");
+    window.open(f.project / "a.txt");
+    auto *editor = window.currentEditor();
+    editor->cursor(Cursor{editor->buffer(), 7, 0}); // On "aw" of draw_line
+    auto bar = [&] {
+        return dynamic_cast<FindBar *>(window.popup()->content());
+    };
+
+    key({Key::KeyCombination, 'F', Modifiers::Alt});
+    ASSERT_NE(window.popup(), nullptr);
+    ASSERT_NE(bar(), nullptr);
+    EXPECT_EQ(bar()->query(), "draw_line");
+    key({Key::Text, 'y'}); // Selected: replaced by what is typed
+    EXPECT_EQ(bar()->query(), "y");
+    key({Key::Escape});
+
+    key({Key::KeyCombination, 'F', Modifiers::Alt});
+    key({Key::Backspace}); // Removes it all
+    EXPECT_EQ(bar()->query(), "");
+    key({Key::Escape});
+
+    // Not on a word: the last search.
+    editor->cursor(Cursor{editor->buffer(), 4, 0}); // The space
+    key({Key::KeyCombination, 'F', Modifiers::Alt});
+    EXPECT_EQ(bar()->query(), window._lastQuery);
     key({Key::Escape});
 }
 
@@ -1967,6 +2007,7 @@ TEST_CASE("Alt+Up and Alt+Down in the find bar go through earlier queries") {
     auto *bar = dynamic_cast<FindBar *>(window.popup()->content());
     ASSERT_NE(bar, nullptr);
     EXPECT_EQ(bar->query(), "three"); // The last one
+    key({Key::Right});                // After it, not replacing it
     key({Key::Text, 'x'});            // Typed: "threex"
     key({Key::Up, {}, Modifiers::Alt});
     EXPECT_EQ(bar->query(), "three");

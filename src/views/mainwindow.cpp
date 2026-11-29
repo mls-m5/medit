@@ -1216,12 +1216,17 @@ void MainWindow::next(int step) {
 }
 
 void MainWindow::showFindInProject() {
+    // The selection, else the word the cursor is on (as viw selects it),
+    // else the last search.
     auto query = _lastQuery;
-    if (auto *editor = currentEditor()) {
+    if (auto *editor = currentEditor(); editor && _inputFocus == editor) {
         if (auto selection = editor->selection();
             !selection.empty() &&
             selection.begin().y() == selection.end().y()) {
             query = toString(selection);
+        }
+        else if (auto word = wordUnderCursor(*editor); !word.empty()) {
+            query = std::move(word);
         }
     }
     auto bar = std::make_shared<FindBar>(query, _lastOptions);
