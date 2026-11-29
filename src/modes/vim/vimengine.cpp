@@ -1491,4 +1491,205 @@ bool run(std::shared_ptr<IEnvironment> env, const Parsed &command) {
     return false;
 }
 
+bool runVisual(std::shared_ptr<IEnvironment> env,
+               const Parsed &command,
+               bool linewise) {
+    auto &editor = env->editor();
+    auto &buffer = editor.buffer();
+    auto &state = editor.vimState();
+    const auto text = Text{buffer};
+    const auto cursor = editor.cursor().pos();
+    updateWantedColumn(state, cursor);
+    const auto count = countOr(command, 1);
+    const auto anchor =
+        editor.selectionAnchor() ? editor.selectionAnchor()->pos() : cursor;
+
+    // A motion moves the cursor; the anchor stays.
+    if (command.op.empty() && command.command.empty() && !command.isObject) {
+        auto target = motionTarget(editor, state, command, cursor, false);
+        if (!target) {
+            return false;
+        }
+        const auto vertical = command.motion == "j" || command.motion == "k";
+        auto p = clampNormal(text, *target);
+        // $ goes onto the newline in visual mode (it is selected).
+        if (command.motion == "$") {
+            p = Position{text.len(target->y()), target->y()};
+        }
+        editor.cursor(at(buffer, p));
+        if (!vertical) {
+            state.wantedColumn = p.x();
+            state.wantsEnd = command.motion == "$";
+        }
+        state.wantedAt = p;
+        return true;
+    }
+    if (command.isObject) {
+        auto object = textObject(text, cursor, command);
+        if (!object) {
+            return false;
+        }
+        if (object->linewise) {
+            editor.selectionAnchor(at(buffer, {0, object->begin.y()}));
+            editor.cursor(at(buffer, {0, object->end.y()}));
+            return true;
+        }
+        if (object->end == object->begin) {
+            return false;
+        }
+        editor.selectionAnchor(at(buffer, object->begin));
+        auto last = text.prev(object->end).value_or(object->end);
+        editor.cursor(at(buffer, last));
+        return true;
+    }
+
+    // The selection as a range.
+    auto begin = anchor;
+    auto end = cursor;
+    if (end.y() < begin.y() || (end.y() == begin.y() && end.x() < begin.x())) {
+        std::swap(begin, end);
+    }
+    const auto &c = command.command;
+    // These act on whole lines also in v.
+    const auto lines = linewise || c == "X" || c == "D" || c == "Y" ||
+                       c == "C" || c == "S" || c == "R";
+    auto range = Range{};
+    if (lines) {
+        range = Range{{0, begin.y()}, {0, end.y()}, true};
+    }
+    else {
+        auto last = Position{end.x() + 1, end.y()};
+        if (end.x() >= text.len(end.y())) {
+            // The newline is selected ($): the next line joins.
+            last = end.y() + 1 < text.lines()
+                       ? Position{0, end.y() + 1}
+                       : Position{text.len(end.y()), end.y()};
+        }
+        range = Range{begin, last, false};
+    }
+
+    auto toNormal = [&](Position p, bool firstNonBlank) {
+        editor.clearSelection();
+        editor.mode(createVimNormalMode());
+        const auto now = Text{buffer};
+        auto y = std::min(p.y(), now.lines() - 1);
+        auto x = firstNonBlank ? now.firstNonBlank(y) : p.x();
+        setCursor(editor, state, {x, y}, false);
+    };
+
+    if (c == "<esc>" || (c == "v" && !linewise) || (c == "V" && linewise)) {
+        editor.clearSelection();
+        editor.mode(createVimNormalMode());
+        setCursor(editor, state, cursor, false);
+        return true;
+    }
+    if (c == "v" || c == "V") {
+        editor.mode(createVimVisualMode(c == "V"));
+        editor.selectionAnchor(at(buffer, anchor));
+        editor.cursor(at(buffer, cursor));
+        return true;
+    }
+    if (c == "o" || c == "O") {
+        editor.selectionAnchor(at(buffer, cursor));
+        editor.cursor(at(buffer, anchor));
+        return true;
+    }
+    const auto content = rangeText(buffer, text, range);
+    if (c == "y" || c == "Y") {
+        storeRegister(*env, command.reg, content, range.linewise, true);
+        toNormal(lines ? Position{begin.x(), begin.y()} : begin, false);
+        return true;
+    }
+    if (c == "d" || c == "x" || c == "X" || c == "D") {
+        storeRegister(*env, command.reg, content, range.linewise, false);
+        eraseRange(buffer, text, range);
+        toNormal(range.begin, range.linewise);
+        return true;
+    }
+    if (c == "c" || c == "s" || c == "C" || c == "S" || c == "R") {
+        storeRegister(*env, command.reg, content, range.linewise, false);
+        editor.clearSelection();
+        if (range.linewise) {
+            const auto indent = indentationOf(text, range.begin.y());
+            replace(CursorRange{at(buffer, {0, range.begin.y()}),
+                                at(buffer,
+                                   {text.len(range.end.y()), range.end.y()})},
+                    FString{indent});
+            startInsert(
+                editor, state, command, {indent.size(), range.begin.y()});
+            return true;
+        }
+        eraseRange(buffer, text, range);
+        startInsert(editor, state, command, range.begin);
+        return true;
+    }
+    if (c == ">" || c == "<") {
+        shiftLines(buffer, begin.y(), end.y(), c == ">", count);
+        toNormal({0, begin.y()}, true);
+        return true;
+    }
+    if (c == "~" || c == "u" || c == "U" || c == "g~" || c == "gu" ||
+        c == "gU") {
+        const auto op = c == "u" || c == "gu"   ? "gu"
+                        : c == "U" || c == "gU" ? "gU"
+                                                : "g~";
+        changeCase(buffer, range, op, text);
+        toNormal(range.linewise ? Position{begin.x(), begin.y()} : begin,
+                 false);
+        return true;
+    }
+    if (c == "J" || c == "gJ") {
+        editor.clearSelection();
+        editor.mode(createVimNormalMode());
+        setCursor(editor, state, {0, begin.y()}, false);
+        auto join = command;
+        join.command = c;
+        join.count =
+            static_cast<int>(std::max<size_t>(end.y() - begin.y() + 1, 2));
+        return run(env, join);
+    }
+    if (c == "r") {
+        auto [from, to] = charRange(text, range);
+        auto replaced = FString{};
+        for (auto p = std::optional<Position>{from}; p && *p != to;
+             p = text.next(*p)) {
+            replaced += text.at(*p) == '\n'
+                            ? FString{"\n"}
+                            : FString{std::string{Utf8Char{command.argument}}};
+        }
+        replace(CursorRange{at(buffer, from), at(buffer, to)}, replaced);
+        toNormal(range.linewise ? Position{0, begin.y()} : begin, false);
+        return true;
+    }
+    if (c == "p" || c == "P") {
+        const auto reg = loadRegister(*env, command.reg);
+        storeRegister(*env, 0, content, range.linewise, false);
+        eraseRange(buffer, text, range);
+        auto value = reg.value;
+        if (reg.isLine && !range.linewise) {
+            value = "\n" + value;
+        }
+        else if (!reg.isLine && range.linewise) {
+            value += "\n";
+        }
+        const auto endOf =
+            insert(at(buffer, range.begin), FString{value}).pos();
+        toNormal({endOf.x() > 0 ? endOf.x() - 1 : 0, endOf.y()}, false);
+        return true;
+    }
+    if (c == "I" || c == "A") {
+        editor.clearSelection();
+        auto p = c == "I" ? begin
+                          : Position{std::min(end.x() + 1, text.len(end.y())),
+                                     end.y()};
+        if (lines) {
+            p = c == "I" ? Position{text.firstNonBlank(begin.y()), begin.y()}
+                         : Position{text.len(end.y()), end.y()};
+        }
+        startInsert(editor, state, command, p);
+        return true;
+    }
+    return false;
+}
+
 } // namespace vim

@@ -121,6 +121,68 @@ private:
     std::shared_ptr<IMode> _inner = createInsertMode();
 };
 
+/// Visual mode (v, V): the selection from the anchor to the cursor.
+class VisualMode : public IMode {
+public:
+    explicit VisualMode(bool linewise)
+        : _linewise{linewise} {}
+
+    bool keyPress(std::shared_ptr<IEnvironment> env) override {
+        const auto key = env->key();
+        auto &editor = env->editor();
+        auto &state = editor.vimState();
+        const auto isCtrl = (static_cast<int>(key.modifiers) &
+                             static_cast<int>(Modifiers::Ctrl)) != 0;
+        const auto vimFirst = isCtrl && !ctrlShortcutsFirst;
+        if (!vimFirst && _parent->keyPress(env)) {
+            return true;
+        }
+        const auto status = state.parser.key(key);
+        if (status == Parser::Status::Done) {
+            runVisual(env, state.parser.result(), _linewise);
+            return true;
+        }
+        if (status == Parser::Status::Invalid && vimFirst) {
+            return _parent->keyPress(env);
+        }
+        return status != Parser::Status::Invalid || key.key == Key::Text;
+    }
+
+    std::string_view name() const override {
+        // V is called a block in medit (whole lines).
+        return _linewise ? "visual block" : "visual";
+    }
+    void start(Editor &editor) override {
+        editor.vimState().parser.mode(ParseMode::Visual);
+        editor.selectionAnchor(editor.cursor());
+    }
+    void exit(Editor &editor) override {
+        editor.clearSelection();
+    }
+    CursorStyle cursorStyle() const override {
+        return CursorStyle::Block;
+    }
+    bool isBlockSelection() const override {
+        return _linewise;
+    }
+    FStringView buffer() const override {
+        return {};
+    }
+    int repetitions() const override {
+        return 1;
+    }
+    bool shouldSelectPlusOne() const override {
+        return false;
+    }
+    bool isEverythingMajor() const override {
+        return true;
+    }
+
+private:
+    bool _linewise = false;
+    std::shared_ptr<IMode> _parent = createParentMode();
+};
+
 } // namespace
 
 std::shared_ptr<IMode> createVimNormalMode() {
@@ -132,7 +194,7 @@ std::shared_ptr<IMode> createVimInsertMode() {
 }
 
 std::shared_ptr<IMode> createVimVisualMode(bool linewise) {
-    return createVisualMode(linewise); // Not on the engine yet.
+    return std::make_shared<VisualMode>(linewise);
 }
 
 void typeInInsert(Editor &editor, const KeyEvent &key) {

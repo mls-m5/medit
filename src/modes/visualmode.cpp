@@ -5,6 +5,7 @@
 #include "meditfwd.h"
 #include "modes/mode.h"
 #include "modes/parentmode.h"
+#include "modes/vim/vimmodes.h"
 #include "script/ienvironment.h"
 #include "script/standardcommands.h"
 #include "script/vimcommands.h"
@@ -12,6 +13,13 @@
 #include "views/editor.h"
 
 std::shared_ptr<IMode> createVisualMode(bool isBlockSelection) {
+    // Vim's visual mode on the parser and the engine (docs/vim-review.md).
+    return vim::createVimVisualMode(isBlockSelection);
+}
+
+/// The visual mode before the vim engine.
+[[maybe_unused]] static std::shared_ptr<IMode> createOldVisualMode(
+    bool isBlockSelection) {
     auto &sc = StandardCommands::get();
 
     auto map = KeyMap{
