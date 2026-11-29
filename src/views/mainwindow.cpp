@@ -851,6 +851,7 @@ void MainWindow::showFindBar(bool replace) {
         query = toString(selection);
     }
     auto bar = std::make_shared<FindBar>(query, _lastOptions);
+    bar->history(_searchHistory);
     auto popup =
         std::make_shared<Popup>(this, FString{replace ? "Replace" : "Find"});
     popup->content(bar);
@@ -959,6 +960,7 @@ void MainWindow::showFindBar(bool replace) {
     popup->onClose([this, target, raw] {
         clearMatches(target->buffer());
         _lastQuery = raw->query();
+        rememberQuery(_lastQuery);
         _lastOptions = raw->options();
         if (!_lastQuery.empty()) {
             _nextKind = NextKind::Matches;
@@ -968,6 +970,18 @@ void MainWindow::showFindBar(bool replace) {
     showPopup(popup);
     if (!query.empty()) {
         search();
+    }
+}
+
+void MainWindow::rememberQuery(const std::string &query) {
+    if (query.empty()) {
+        return;
+    }
+    std::erase(_searchHistory, query);
+    _searchHistory.push_back(query);
+    constexpr size_t maxHistory = 50;
+    if (_searchHistory.size() > maxHistory) {
+        _searchHistory.erase(_searchHistory.begin());
     }
 }
 
@@ -1054,6 +1068,7 @@ void MainWindow::showFindInProject() {
         }
     }
     auto bar = std::make_shared<FindBar>(query, _lastOptions);
+    bar->history(_searchHistory);
     bar->secondField("files", _lastFiles);
     bar->status(FString{"Enter", Palette::comment});
     auto popup = std::make_shared<Popup>(this, FString{"Find in project"});
@@ -1063,6 +1078,7 @@ void MainWindow::showFindInProject() {
     auto weakPopup = std::weak_ptr{popup};
     bar->onStep([this, raw, weakPopup](int) {
         _lastQuery = raw->query();
+        rememberQuery(_lastQuery);
         _lastOptions = raw->options();
         _lastFiles = raw->second();
         // Closed: dropped after this key (this function belongs to it).

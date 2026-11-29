@@ -120,12 +120,23 @@ void NCursesScreen::init() {
     // Keys with modifiers that ncurses knows only by their terminfo names:
     // Ctrl+PageDown and Ctrl+PageUp switch buffers (terminals send Ctrl+Tab
     // as Tab).
-    for (auto [name, key] :
-         {std::pair{"kNXT5", Key::PageDown}, std::pair{"kPRV5", Key::PageUp}}) {
+    struct Named {
+        const char *name;
+        Key key;
+        Modifiers modifiers;
+    };
+    for (auto [name, key, modifiers] :
+         {Named{"kNXT5", Key::PageDown, Modifiers::Ctrl},
+          Named{"kPRV5", Key::PageUp, Modifiers::Ctrl},
+          // Alt+arrows: back and forward, the find bar's history.
+          Named{"kUP3", Key::Up, Modifiers::Alt},
+          Named{"kDN3", Key::Down, Modifiers::Alt},
+          Named{"kLFT3", Key::Left, Modifiers::Alt},
+          Named{"kRIT3", Key::Right, Modifiers::Alt}}) {
         auto *sequence = ::tigetstr(const_cast<char *>(name));
         if (sequence && sequence != reinterpret_cast<char *>(-1)) {
             if (auto code = ::key_defined(sequence); code > 0) {
-                _extraKeys[code] = KeyEvent{key, {}, Modifiers::Ctrl};
+                _extraKeys[code] = KeyEvent{key, {}, modifiers};
             }
         }
     }

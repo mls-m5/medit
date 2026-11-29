@@ -160,7 +160,7 @@ generate vim tests from real vim
     - [x] Replace: Ctrl+H (the palette's replace in the terminal, which
           sends Ctrl+H as Backspace), Enter one, Alt+A all, $1-$9 for regex
           groups; in a results view it replaces the results in their files
-    - [ ] Search history
+    - [x] Search history (Alt+Up/Alt+Down in the bars; for this session)
 - [x] Scrolling with the mouse wheel, also in the terminal: 3 lines per
       step in the editor, the tree or the console under the mouse; the
       cursor stays while it is visible (the GUI used PageUp/PageDown)

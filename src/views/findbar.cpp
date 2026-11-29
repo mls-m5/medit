@@ -113,6 +113,29 @@ bool FindBar::keyPress(std::shared_ptr<IEnvironment> env) {
         }
         return true;
     }
+    // The history of queries.
+    if ((key == KeyEvent{Key::Up, {}, Modifiers::Alt} ||
+         key == KeyEvent{Key::Down, {}, Modifiers::Alt}) &&
+        !_history.empty()) {
+        const auto up = key.key == Key::Up;
+        if ((up && _historyIndex == 0) ||
+            (!up && _historyIndex >= _history.size())) {
+            return true;
+        }
+        if (_historyIndex == _history.size()) {
+            _typed = query();
+        }
+        _historyIndex = up ? _historyIndex - 1 : _historyIndex + 1;
+        const auto text = _historyIndex < _history.size()
+                              ? _history.at(_historyIndex)
+                              : _typed;
+        _field->buffer().text(text);
+        _field->cursor(_field->buffer().end());
+        if (_change) {
+            _change();
+        }
+        return true;
+    }
     if (key == KeyEvent{Key::Up}) {
         if (_step) {
             _step(-1);

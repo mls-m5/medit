@@ -1861,4 +1861,51 @@ TEST_CASE("replace in a results view replaces in the files of the results") {
               std::string::npos);
 }
 
+TEST_CASE("Alt+Up and Alt+Down in the find bar go through earlier queries") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    auto key = [&](KeyEvent event) {
+        window._env->key(event);
+        window.keyPress(window._env);
+    };
+    auto search = [&](std::string_view text) {
+        key({Key::KeyCombination, 'F', Modifiers::Ctrl});
+        auto *bar = dynamic_cast<FindBar *>(window.popup()->content());
+        while (!bar->query().empty()) {
+            key({Key::Backspace});
+        }
+        for (char c : text) {
+            key({Key::Text, c});
+        }
+        key({Key::Escape});
+    };
+    file_watch_test::write(f.project / "a.txt", "one two three\n");
+    window.open(f.project / "a.txt");
+    search("one");
+    search("two");
+    search("three");
+
+    key({Key::KeyCombination, 'F', Modifiers::Ctrl});
+    auto *bar = dynamic_cast<FindBar *>(window.popup()->content());
+    ASSERT_NE(bar, nullptr);
+    EXPECT_EQ(bar->query(), "three"); // The last one
+    key({Key::Text, 'x'});            // Typed: "threex"
+    key({Key::Up, {}, Modifiers::Alt});
+    EXPECT_EQ(bar->query(), "three");
+    key({Key::Up, {}, Modifiers::Alt});
+    EXPECT_EQ(bar->query(), "two");
+    key({Key::Up, {}, Modifiers::Alt});
+    key({Key::Up, {}, Modifiers::Alt}); // Stays at the oldest
+    EXPECT_EQ(bar->query(), "one");
+    key({Key::Down, {}, Modifiers::Alt});
+    key({Key::Down, {}, Modifiers::Alt});
+    key({Key::Down, {}, Modifiers::Alt});
+    EXPECT_EQ(bar->query(), "threex"); // What was typed
+    key({Key::Escape});
+}
+
 TEST_SUIT_END

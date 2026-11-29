@@ -49,6 +49,9 @@ struct MainWindow : public Window {
     } _nextKind = NextKind::Annotations;
     std::string _lastFiles; ///< The last find in project's file filter
     std::string _lastReplacement;
+    /// The queries searched for, the oldest first (Alt+Up in the bar).
+    std::vector<std::string> _searchHistory;
+    void rememberQuery(const std::string &query);
     std::weak_ptr<Buffer> _lastResults;
     std::weak_ptr<class BufferSwitcher> _bufferSwitcher;
     size_t _switchTimer = 0;

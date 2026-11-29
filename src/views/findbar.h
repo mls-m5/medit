@@ -7,6 +7,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 class Editor;
 
@@ -25,6 +26,13 @@ public:
     void secondField(std::string label, std::string text);
     /// The second row's text, empty without the row.
     std::string second() const;
+
+    /// Earlier queries, the oldest first: Alt+Up and Alt+Down go through
+    /// them.
+    void history(std::vector<std::string> queries) {
+        _history = std::move(queries);
+        _historyIndex = _history.size();
+    }
 
     /// Without the toggles (only text, e.g. a replacement).
     void showToggles(bool value) {
@@ -77,6 +85,9 @@ private:
     std::shared_ptr<Editor> _field;
     std::shared_ptr<Editor> _filesField; ///< The second row, or null
     std::string _secondLabel;
+    std::vector<std::string> _history;
+    size_t _historyIndex = 0; ///< _history.size(): what is typed now
+    std::string _typed;       ///< What was typed before going back
     bool _showToggles = true;
     std::function<void(bool)> _replace;
     bool _onFiles = false; ///< Typing goes to the filter
