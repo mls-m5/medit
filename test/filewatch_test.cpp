@@ -18,6 +18,7 @@
 #include "script/gitlog.h"
 #include "script/searchresults.h"
 #include "script/standardcommands.h"
+#include "syntax/ihighlight.h"
 #include "text/buffer.h"
 #include "text/cursorops.h"
 #include "views/commandpalette.h"
@@ -26,6 +27,7 @@
 #include "views/mainwindow.h"
 #include "views/settingswindow.h"
 #include <algorithm>
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -154,6 +156,34 @@ TEST_CASE("an unchanged buffer follows its file, also in a subdirectory") {
     file_watch_test::write(f.project / "sub" / "a.txt.tmp", "renamed\n");
     std::filesystem::rename(f.project / "sub" / "a.txt.tmp", path);
     EXPECT_TRUE(f.runUntil([&] { return buffer->text() == "renamed\n"; }));
+}
+
+TEST_CASE("a buffer reloaded from disk gets new colors") {
+    struct CountingHighlight : public IHighlight {
+        std::atomic<int> calls = 0;
+        std::string text;
+        bool highlight(Buffer &buffer) override {
+            ++calls;
+            text = buffer.text();
+            return true;
+        }
+        int priority() override {
+            return 0;
+        }
+    };
+    file_watch_test::Fixture f;
+    auto highlight = std::make_shared<CountingHighlight>();
+    f.core.plugins().get<IHighlight>().push_back(highlight);
+    const auto path = f.project / "a.txt";
+    file_watch_test::write(path, "1\n");
+    auto buffer = f.core.files().open(path);
+    buffer->isColorsOld(false); // As after opening
+
+    file_watch_test::write(path, "changed\n");
+    EXPECT_TRUE(f.runUntil([&] { return buffer->text() == "changed\n"; }));
+    // Without a key typed: highlighted after the usual second.
+    EXPECT_TRUE(f.runUntil([&] { return highlight->text == "changed\n"; }));
+    EXPECT_FALSE(buffer->isColorsOld());
 }
 
 TEST_CASE("unsaved changes are never replaced by a change on disk") {

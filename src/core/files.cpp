@@ -105,6 +105,11 @@ void Files::finishCheck(const std::filesystem::path &path,
     }
     if (reloadFromDisk(*buffer, content) == ReloadResult::Close) {
         close(buffer);
+        return;
+    }
+    // Reloaded or merged: new colors and annotations, as after typing.
+    if (buffer->isColorsOld()) {
+        updateHighlighting();
     }
 }
 
