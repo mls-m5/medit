@@ -169,9 +169,8 @@ generate vim tests from real vim
       14 s); --case runs one exact test; -l and --test work again
     - [x] A per-test timeout with -j (--timeout, default 60 s)
     - [ ] Before pushing: push test/mls-unit-test commit 08dfde2 first
-- [ ] Run targets: a file's tests first in select_target (now only marked
-      "this file"); list suites when a test is expanded instead of when the
-      list opens
+- [x] Run targets: a file's tests first in select_target (listing the
+      suites when the list opens is fine now that -l does not run the tests)
 - [x] Settings window: long expanded values are cut in the note column; show
       them on the description line
 - [x] Opening a diff still runs git on the GUI thread

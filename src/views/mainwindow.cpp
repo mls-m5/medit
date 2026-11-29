@@ -1884,7 +1884,23 @@ void MainWindow::selectTarget() {
             auto items = std::vector<QuickListItem>{};
             const auto *current = project.currentTarget();
             auto &targets = project.runTargets();
+            // The targets of the current file first, each test with its
+            // suites and cases.
+            auto ordered = std::vector<const RunTarget *>{};
+            auto later = std::vector<const RunTarget *>{};
+            auto inFile = false;
             for (auto &target : targets.targets()) {
+                if (target.kind == RunTarget::Test ||
+                    target.kind == RunTarget::Executable) {
+                    inFile = std::find(target.sources.begin(),
+                                       target.sources.end(),
+                                       file) != target.sources.end();
+                }
+                (inFile ? ordered : later).push_back(&target);
+            }
+            ordered.insert(ordered.end(), later.begin(), later.end());
+            for (auto *pointer : ordered) {
+                auto &target = *pointer;
                 auto indent = std::string{};
                 auto kind = std::string{};
                 switch (target.kind) {

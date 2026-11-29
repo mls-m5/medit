@@ -1695,4 +1695,43 @@ TEST_CASE("toggle_vertical_movement is kept in the global settings") {
               "column");
 }
 
+TEST_CASE("select_target lists the current file's targets first") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    const auto build = f.project / "build" / "default";
+    const auto reply = build / ".cmake/api/v1/reply";
+    std::filesystem::create_directories(reply);
+    file_watch_test::write(build / "CMakeCache.txt", "");
+    file_watch_test::write(
+        reply / "index-1.json",
+        R"({"objects": [{"kind": "codemodel", "jsonFile": "cm.json"}]})");
+    file_watch_test::write(reply / "cm.json",
+                           R"({"paths": {"source": ")" + f.project.string() +
+                               R"("}, "configurations": [{"name": "Debug",
+        "targets": [{"name": "app", "jsonFile": "app.json"},
+                    {"name": "zed", "jsonFile": "zed.json"}]}]})");
+    file_watch_test::write(reply / "app.json",
+                           R"({"name": "app", "type": "EXECUTABLE",
+        "artifacts": [{"path": "app"}], "sources": [{"path": "app.cpp"}]})");
+    file_watch_test::write(reply / "zed.json",
+                           R"({"name": "zed", "type": "EXECUTABLE",
+        "artifacts": [{"path": "zed"}], "sources": [{"path": "zed.cpp"}]})");
+    file_watch_test::write(f.project / "zed.cpp", "int main() {}\n");
+    auto &project = f.core.project();
+    project.refreshRunTargets();
+    EXPECT_TRUE(f.runUntil([&] { return project.runTargets().find("zed"); }));
+    window.open(f.project / "zed.cpp");
+
+    StandardCommands::get().namedCommands.at("select_target").f(window._env);
+    ASSERT_NE(window._choice, nullptr);
+    const auto shown = window._choice->shownValues();
+    ASSERT_EQ(shown.size(), 2u);
+    EXPECT_EQ(shown.at(0), "zed"); // Its file is open
+    EXPECT_EQ(shown.at(1), "app");
+}
+
 TEST_SUIT_END
