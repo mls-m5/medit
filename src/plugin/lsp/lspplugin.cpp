@@ -13,6 +13,7 @@
 #include "lsp/servernotifications.h"
 #include "lspconfiguration.h"
 #include "script/ienvironment.h"
+#include "script/searchresults.h"
 #include "script/standardcommands.h"
 #include "syntax/basichighligting.h"
 #include "syntax/palette.h"
@@ -29,6 +30,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string>
+#include <tuple>
 
 // TODO: Tidy up this file
 
@@ -527,6 +529,48 @@ bool LspNavigation::gotoSymbol(std::shared_ptr<IEnvironment> env) {
                 uriToPath(locations.front().uri).string(),
                 pos.x(),
                 pos.y());
+        });
+    });
+    return true;
+}
+
+bool LspNavigation::findReferences(std::shared_ptr<IEnvironment> env) {
+    auto i = _lsp->instance(env->editor().path());
+    if (!i) {
+        return false;
+    }
+    auto params = ReferenceParams{};
+    params.textDocument.uri = pathToUri(env->editor().buffer().path());
+    params.position = meditCursorToPosition(env->editor().cursor());
+    params.context.includeDeclaration = true;
+    const auto word = wordUnderCursor(env->editor());
+    i->client->request(params, [env, word](const std::vector<Location> &list) {
+        env->context().guiQueue().addTask([env, word, list] {
+            auto results = std::vector<SearchResult>{};
+            for (auto &location : list) {
+                auto result = SearchResult{};
+                result.path = uriToPath(location.uri);
+                const auto begin =
+                    clangPositionToMeditPosition(location.range.start);
+                const auto end =
+                    clangPositionToMeditPosition(location.range.end);
+                result.line = begin.y();
+                result.begin = begin.x();
+                result.end = end.y() == begin.y() ? end.x() : begin.x();
+                result.text = lineText(*env, result.path, result.line);
+                results.push_back(std::move(result));
+            }
+            std::stable_sort(
+                results.begin(), results.end(), [](auto &a, auto &b) {
+                    return std::tie(a.path, a.line, a.begin) <
+                           std::tie(b.path, b.line, b.begin);
+                });
+            const auto count = results.size();
+            showResults(env,
+                        "References: " + word,
+                        std::to_string(count) + " references to " + word,
+                        std::move(results),
+                        env->project().settings().root);
         });
     });
     return true;

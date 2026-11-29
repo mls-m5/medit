@@ -193,6 +193,9 @@ struct MainWindow : public Window {
     /// Opens the result on the results view's line `line` (Enter, F2 in a
     /// results view).
     bool openResult(Editor &view, size_t line);
+    /// find_references (F12): the usages of the symbol under the cursor from
+    /// the language server, else the word in the project.
+    void findReferences();
     /// next_result / previous_result: the next or previous result of the
     /// last results view.
     void gotoResult(int step);

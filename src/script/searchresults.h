@@ -62,5 +62,14 @@ void showResults(std::shared_ptr<IEnvironment> env,
                  std::vector<SearchResult> results,
                  const std::filesystem::path &root);
 
+/// The word (letters, digits, _) at the cursor of `editor`, or empty.
+std::string wordUnderCursor(class Editor &editor);
+
+/// Line `line` of `path`: from its open buffer (also unsaved), else from
+/// the file; empty if there is none.
+std::string lineText(IEnvironment &env,
+                     const std::filesystem::path &path,
+                     size_t line);
+
 /// The results file of `buffer`'s view, or null.
 ResultsFile *resultsFile(Buffer &buffer);

@@ -31,6 +31,7 @@ std::shared_ptr<IMode> createParentMode() {
         named(KeyEvent{Key::KeyCombination, 'F', Modifiers::Alt},
               sc.f("find_in_project"),
               "find_in_project"),
+        named(KeyEvent{Key::F12}, sc.f("find_references"), "find_references"),
         named(KeyEvent{Key::F9},
               sc.debug_toggle_breakpoint,
               "debug_toggle_breakpoint"),

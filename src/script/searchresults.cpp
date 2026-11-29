@@ -1,8 +1,13 @@
 #include "script/searchresults.h"
+#include "core/coreenvironment.h"
+#include "core/files.h"
 #include "script/gitdiff.h"
 #include "syntax/palette.h"
 #include "text/buffer.h"
+#include "views/editor.h"
 #include <algorithm>
+#include <cctype>
+#include <fstream>
 
 FString formatResults(const std::string &header,
                       const std::vector<SearchResult> &results,
@@ -82,6 +87,55 @@ void showResults(std::shared_ptr<IEnvironment> env,
         env->editor().cursor(
             Cursor{env->editor().buffer(), 0, file->lineOf(0)});
     }
+}
+
+std::string wordUnderCursor(Editor &editor) {
+    const auto cursor = editor.cursor();
+    auto &buffer = editor.buffer();
+    if (cursor.y() >= buffer.lines().size()) {
+        return {};
+    }
+    const auto line = std::string{buffer.lineAt(cursor.y())};
+    auto isWord = [](unsigned char c) {
+        return std::isalnum(c) || c == '_' || c >= 0x80;
+    };
+    // The byte of the cursor's character (lines are UTF-8).
+    auto byte = size_t{0};
+    for (size_t chars = 0; byte < line.size() && chars < cursor.x(); ++chars) {
+        do {
+            ++byte;
+        } while (byte < line.size() &&
+                 (static_cast<unsigned char>(line[byte]) & 0xC0) == 0x80);
+    }
+    if (byte >= line.size() || !isWord(line[byte])) {
+        return {};
+    }
+    auto begin = byte;
+    while (begin > 0 && isWord(line[begin - 1])) {
+        --begin;
+    }
+    auto end = byte;
+    while (end < line.size() && isWord(line[end])) {
+        ++end;
+    }
+    return line.substr(begin, end - begin);
+}
+
+std::string lineText(IEnvironment &env,
+                     const std::filesystem::path &path,
+                     size_t line) {
+    if (auto buffer = env.core().files().find(path)) {
+        return line < buffer->lines().size() ? std::string{buffer->lineAt(line)}
+                                             : std::string{};
+    }
+    auto file = std::ifstream{path};
+    auto text = std::string{};
+    for (size_t i = 0; std::getline(file, text); ++i) {
+        if (i == line) {
+            return text;
+        }
+    }
+    return {};
 }
 
 ResultsFile *resultsFile(Buffer &buffer) {

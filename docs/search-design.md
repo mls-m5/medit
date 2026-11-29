@@ -1,7 +1,8 @@
 # Search: in the file, in the project, and references
 
-Status: proposal, not implemented. The questions at the end need answers
-before the steps that depend on them.
+Status: steps 1–7 implemented (approved: the keys below, every match shown
+through annotation kinds, PCRE2). Not yet: results that stream in, results'
+positions that follow edits, replace, search history.
 
 ## Goals
 

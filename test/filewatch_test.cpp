@@ -1614,4 +1614,30 @@ TEST_CASE("find in project lists the matches, Enter opens one, F8 the next") {
     EXPECT_EQ(window.currentEditor()->cursor().pos(), Position(0, 0));
 }
 
+TEST_CASE("F12 without a language server finds the word in the project") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    file_watch_test::write(f.project / "a.txt", "call draw(x)\nredraw\n");
+    file_watch_test::write(f.project / "b.txt", "Draw draw\n");
+    f.core.project().refreshNow();
+    window.open(f.project / "a.txt");
+    auto *editor = window.currentEditor();
+    editor->cursor({editor->buffer(), 6, 0}); // In "draw"
+    EXPECT_EQ(wordUnderCursor(*editor), "draw");
+
+    window._env->key({Key::F12});
+    window.keyPress(window._env);
+    EXPECT_TRUE(f.runUntil([&] {
+        return resultsFile(window.currentEditor()->buffer()) != nullptr;
+    }));
+    // Whole word and case: not "redraw", not "Draw".
+    auto *results = resultsFile(window.currentEditor()->buffer());
+    ASSERT_NE(results, nullptr);
+    EXPECT_EQ(results->results().size(), 2u);
+}
+
 TEST_SUIT_END

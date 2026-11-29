@@ -140,7 +140,7 @@ generate vim tests from real vim
           gdb's lines in mind (the binary has the old line numbers)
     - [ ] Use registered kinds: git changes, bookmarks, search hits,
           coverage
-- [ ] Search, as in docs/search-design.md (approved: keys Ctrl+F, Alt+F,
+- [x] Search, as in docs/search-design.md (approved: keys Ctrl+F, Alt+F,
       F12, F8/Shift+F8; every match shown through annotation kinds; PCRE2
       for regex, a new dependency: docs/build.md, CI, container; case
       handling is my choice)
@@ -153,7 +153,9 @@ generate vim tests from real vim
           buffers' unsaved text, binary and large files skipped)
     - [ ] Results stream in as files are searched (now shown when done);
           results' positions follow edits
-    - [ ] Find references (LSP textDocument/references)
+    - [x] Find references (F12, LSP textDocument/references; without a
+          language server a whole-word find in project); not tried with a
+          real clangd yet (none in the sandbox)
     - [ ] Later: replace, search history
 - [x] Scrolling with the mouse wheel, also in the terminal: 3 lines per
       step in the editor, the tree or the console under the mouse; the

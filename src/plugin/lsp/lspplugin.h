@@ -135,6 +135,9 @@ public:
     /// @return true if symbol was found
     bool gotoSymbol(std::shared_ptr<IEnvironment> env) override;
 
+    /// textDocument/references, shown as results.
+    bool findReferences(std::shared_ptr<IEnvironment> env) override;
+
     std::shared_ptr<LspPlugin> _lsp;
 };
 

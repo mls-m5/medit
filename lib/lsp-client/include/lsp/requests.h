@@ -611,6 +611,35 @@ NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(TypeDefinitionParams,
 
 // -------------------------
 
+struct ReferenceContext {
+    /**
+     * Include the declaration of the current symbol.
+     */
+    bool includeDeclaration = true;
+};
+
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ReferenceContext,
+                                                includeDeclaration);
+
+struct ReferenceParams : public TextDocumentPositionParams,
+                         public WorkDoneProgressParams,
+                         public PartialResultParams {
+    static constexpr std::string_view method = "textDocument/references";
+
+    ReferenceContext context;
+
+    using ResultT = std::vector<Location>;
+};
+
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE_WITH_DEFAULT(ReferenceParams,
+                                                textDocument,
+                                                position,
+                                                workDoneToken,
+                                                partialResultToken,
+                                                context);
+
+// -------------------------
+
 /**
  * A document highlight kind.
  */

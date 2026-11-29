@@ -67,6 +67,7 @@ StaticCommandRegister MainWindowReg{{
     {"find", [](auto &&env) { env->mainWindow().showFindBar(); }},
     {"find_in_project",
      [](auto &&env) { env->mainWindow().showFindInProject(); }},
+    {"find_references", [](auto &&env) { env->mainWindow().findReferences(); }},
     {"next_result", [](auto &&env) { env->mainWindow().gotoResult(1); }},
     {"previous_result", [](auto &&env) { env->mainWindow().gotoResult(-1); }},
     {"find_next", [](auto &&env) { env->mainWindow().findNext(1); }},
@@ -1006,6 +1007,27 @@ bool MainWindow::openResult(Editor &view, size_t line) {
          static_cast<int>(result.begin),
          static_cast<int>(result.line));
     return true;
+}
+
+void MainWindow::findReferences() {
+    for (auto &navigation : _env->core().plugins().get<INavigation>()) {
+        if (navigation->findReferences(_env)) {
+            _nextKind = NextKind::Results;
+            return;
+        }
+    }
+    // No language server: the word as a whole word, in the project.
+    auto *editor = currentEditor();
+    const auto word = editor ? wordUnderCursor(*editor) : std::string{};
+    if (word.empty()) {
+        statusMessage(FString{"find_references: no word at the cursor"});
+        return;
+    }
+    statusMessage(FString{"no language server: finding the word " + word});
+    auto options = SearchOptions{};
+    options.matchCase = true;
+    options.wholeWord = true;
+    findInProject(_env, ProjectSearch{word, options, {}});
 }
 
 void MainWindow::gotoResult(int step) {
