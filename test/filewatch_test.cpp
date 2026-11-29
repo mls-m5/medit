@@ -600,7 +600,8 @@ TEST_CASE("global settings apply where the project does not set them") {
               "Global settings: ~/.config/medit/settings.json");
     auto *form = dynamic_cast<SettingsForm *>(window.popup()->content());
     ASSERT_NE(form, nullptr);
-    EXPECT_EQ(form->rows(), 4u); // Editor and its three global settings.
+    // Editor and its three global settings, Paths and build_jobs.
+    EXPECT_EQ(form->rows(), 6u);
 
     key({Key::Text, 'l'});
     key({Key::Text, 'l'}); // tab_width 6, created with its directory.

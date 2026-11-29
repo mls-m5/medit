@@ -136,6 +136,32 @@ std::vector<SettingInfo> createSchema() {
                           "${SOURCE_DIR}: the top CMakeLists.txt. Default "
                           "${PROJECT_DIR}.",
                           &ProjectSettings::sourceDir));
+    {
+        auto jobs = SettingInfo{};
+        jobs.key = "build_jobs";
+        jobs.section = "Paths";
+        jobs.type = SettingInfo::Type::Number;
+        jobs.defaultValue = std::to_string(ProjectSettings::defaultJobs());
+        jobs.min = 1;
+        jobs.max = 1024;
+        jobs.description = "${JOBS}: the build's parallel jobs (cmake --build "
+                           "-j). Default the hardware threads.";
+        jobs.global = true;
+        jobs.perConfiguration = true;
+        jobs.set = [](ProjectSettings &settings, const std::string &value) {
+            settings.buildJobs = 0;
+            if (value.empty()) {
+                return std::string{};
+            }
+            auto number = parseNumber(value, 1, 1024);
+            if (!number) {
+                return std::string{"build_jobs is not a number from 1 to 1024"};
+            }
+            settings.buildJobs = *number;
+            return std::string{};
+        };
+        ret.push_back(std::move(jobs));
+    }
     perConfiguration(text("build_dir",
                           "Paths",
                           "${BUILD_DIR}: the build tree. Default "

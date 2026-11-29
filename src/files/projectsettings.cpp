@@ -12,6 +12,7 @@
 #include <json/json.h>
 #include <stdexcept>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -341,12 +342,17 @@ const std::vector<std::string> &ProjectSettings::builtInVariables() {
         "BUILD_DIR",
         "BUILD_TYPE",
         "WORKING_DIR",
+        "JOBS",
         "FILE",
         "TARGET",
         "TARGET_PATH",
         "TEST",
     };
     return names;
+}
+
+size_t ProjectSettings::defaultJobs() {
+    return std::max<size_t>(1, std::thread::hardware_concurrency());
 }
 
 Variables ProjectSettings::vars() const {
@@ -357,6 +363,7 @@ Variables ProjectSettings::vars() const {
     ret.set("PROJECT_DIR", root.string());
     ret.set("CONFIGURATION", configuration);
     ret.set("BUILD_TYPE", buildType.empty() ? "Debug" : buildType);
+    ret.set("JOBS", std::to_string(buildJobs ? buildJobs : defaultJobs()));
 
     // The directories absolute, so that they mean the same from any working
     // directory; in this order, since each may use the one before.

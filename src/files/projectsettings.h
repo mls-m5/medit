@@ -23,6 +23,9 @@ struct ProjectSettings {
     std::string buildDir;   ///< "build_dir": BUILD_DIR
     std::string buildType;  ///< "build_type": BUILD_TYPE
     std::string workingDir; ///< "working_dir": WORKING_DIR
+    /// "build_jobs": JOBS, the build's parallel jobs; 0 for the default,
+    /// the number of hardware threads (see defaultJobs()).
+    size_t buildJobs = 0;
     /// "variables": the project's own variables.
     std::map<std::string, std::string> userVariables;
 
@@ -64,10 +67,13 @@ struct ProjectSettings {
     bool load(std::filesystem::path path);
 
     /// The built-in variables (PROJECT_DIR, SOURCE_DIR, CONFIGURATION,
-    /// BUILD_DIR, BUILD_TYPE, WORKING_DIR) and the project's own. The
+    /// BUILD_DIR, BUILD_TYPE, WORKING_DIR, JOBS) and the project's own. The
     /// directories are absolute. FILE and the target's variables are added
     /// by the caller.
     Variables vars() const;
+
+    /// The hardware threads, at least 1: the default of build_jobs.
+    static size_t defaultJobs();
 
     /// The names medit sets itself; "variables" cannot use them.
     static const std::vector<std::string> &builtInVariables();
@@ -115,7 +121,7 @@ struct ProjectSettings {
     static constexpr std::string_view cmakePresetConfigure =
         "cmake --preset \"${CONFIGURATION}\"";
     static constexpr std::string_view cmakeBuild =
-        "cmake --build \"${BUILD_DIR}\" -j";
+        "cmake --build \"${BUILD_DIR}\" -j ${JOBS}";
     static constexpr std::string_view cmakeTest =
         "ctest --test-dir \"${BUILD_DIR}\" --output-on-failure";
 

@@ -241,6 +241,10 @@ TEST_CASE("the built-in variables have defaults, and absolute directories") {
     EXPECT_EQ(vars.expand("${BUILD_DIR}", error), "/p/build/default");
     EXPECT_EQ(vars.expand("${BUILD_TYPE}", error), "Debug");
     EXPECT_EQ(vars.expand("${WORKING_DIR}", error), "/p/build/default");
+    EXPECT_EQ(vars.expand("${JOBS}", error),
+              std::to_string(ProjectSettings::defaultJobs()));
+    settings.buildJobs = 3;
+    EXPECT_EQ(settings.vars().expand("${JOBS}", error), "3");
 
     settings.configuration = "release";
     settings.buildType = "Release";
