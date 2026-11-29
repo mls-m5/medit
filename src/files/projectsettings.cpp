@@ -4,6 +4,7 @@
 #include "files/settingsschema.h"
 #include "text/startswith.h"
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -23,6 +24,31 @@ std::filesystem::path projectDirectory() {
     else {
         return "";
     };
+}
+
+/// ~/.config/medit/project/state.json: per user and project, by root.
+std::filesystem::path statePath() {
+    if (auto home = getenv("HOME"); home && *home) {
+        return std::filesystem::path{home} / ".config/medit/project" /
+               "state.json";
+    }
+    return {};
+}
+
+/// The names of build/NAME with a CMakeCache.txt, sorted.
+std::vector<std::string> buildDirectoryConfigurations(
+    const std::filesystem::path &root) {
+    auto ret = std::vector<std::string>{};
+    auto code = std::error_code{};
+    for (auto it = std::filesystem::directory_iterator{root / "build", code};
+         !code && it != std::filesystem::directory_iterator{};
+         it.increment(code)) {
+        if (std::filesystem::exists(it->path() / "CMakeCache.txt", code)) {
+            ret.push_back(it->path().filename().string());
+        }
+    }
+    std::sort(ret.begin(), ret.end());
+    return ret;
 }
 
 std::string translateInclude(std::string flag,
@@ -54,7 +80,7 @@ bool ProjectSettings::load(std::filesystem::path projectFile) {
         file >> json;
     }
     catch (Json::ParsingError &error) {
-        logStatusMessage(error.what());
+        logStatusMessage(projectFile.string(), ": ", error.what());
         return false;
     }
 
@@ -102,10 +128,67 @@ bool ProjectSettings::load(std::filesystem::path projectFile) {
         }
     }
 
+    // The configurations, and the current one's settings.
+    configurations.clear();
+    const Json *configurationJson = nullptr;
+    auto add = [this](const std::string &name) {
+        if (!name.empty() &&
+            std::find(configurations.begin(), configurations.end(), name) ==
+                configurations.end()) {
+            configurations.push_back(name);
+        }
+    };
+    auto configurationsJson = json.find("configurations");
+    if (configurationsJson != json.end() &&
+        configurationsJson->type == Json::Object) {
+        for (auto &c : *configurationsJson) {
+            add(c.name);
+        }
+    }
+    for (auto &name : buildDirectoryConfigurations(root)) {
+        add(name);
+    }
+    if (configurations.empty()) {
+        configurations.push_back("default");
+    }
+    configuration = storedState(root, "configuration");
+    if (std::find(configurations.begin(),
+                  configurations.end(),
+                  configuration) == configurations.end()) {
+        configuration = std::find(configurations.begin(),
+                                  configurations.end(),
+                                  "default") != configurations.end()
+                            ? "default"
+                            : configurations.front();
+    }
+    if (configurationsJson != json.end() &&
+        configurationsJson->type == Json::Object) {
+        if (auto it = configurationsJson->find(configuration);
+            it != configurationsJson->end() && it->type == Json::Object) {
+            configurationJson = &*it;
+            if (auto vars = it->find("variables");
+                vars != it->end() && vars->type == Json::Object) {
+                for (auto &variable : *vars) {
+                    const auto &builtIn = builtInVariables();
+                    if (std::find(builtIn.begin(),
+                                  builtIn.end(),
+                                  variable.name) == builtIn.end()) {
+                        userVariables[variable.name] = variable.value;
+                    }
+                }
+            }
+        }
+    }
+
     // Every setting is read again on each load, so that removing one from
     // the file resets it.
     for (auto &setting : settingsSchema()) {
-        auto value = settingValue(json, setting);
+        auto value = setting.perConfiguration && configurationJson
+                         ? settingValue(*configurationJson, setting)
+                         : std::nullopt;
+        if (!value) {
+            value = settingValue(json, setting);
+        }
         if (!value && setting.global) {
             value = settingValue(global, setting);
         }
@@ -139,6 +222,87 @@ std::filesystem::path createdDirectory(std::filesystem::path path,
 }
 
 } // namespace
+
+std::string ProjectSettings::storedState(const std::filesystem::path &root,
+                                         const std::string &key) {
+    const auto path = statePath();
+    auto code = std::error_code{};
+    if (path.empty() || !std::filesystem::exists(path, code)) {
+        return {};
+    }
+    try {
+        auto file = std::ifstream{path};
+        auto json = Json{};
+        json.parse(file);
+        auto project = json.find(root.string());
+        if (project == json.end() || project->type != Json::Object) {
+            return {};
+        }
+        if (auto it = project->find(key);
+            it != project->end() && it->type == Json::String) {
+            return it->value;
+        }
+    }
+    catch (std::exception &error) {
+        logStatusMessage(path.string(), ": ", error.what());
+    }
+    return {};
+}
+
+std::string ProjectSettings::storeState(const std::filesystem::path &root,
+                                        const std::string &key,
+                                        const std::string &value) {
+    const auto path = statePath();
+    if (path.empty()) {
+        return "No home directory to store " + key + " in";
+    }
+    auto json = Json{Json::Object};
+    auto code = std::error_code{};
+    if (std::filesystem::exists(path, code)) {
+        try {
+            auto file = std::ifstream{path};
+            json.parse(file);
+        }
+        catch (std::exception &) {
+            json = Json{Json::Object}; // Only medit's own state: start over.
+        }
+        if (json.type != Json::Object) {
+            json = Json{Json::Object};
+        }
+    }
+    auto project = json.find(root.string());
+    if (project == json.end() || project->type != Json::Object) {
+        if (value.empty()) {
+            return {};
+        }
+        auto &child = json[root.string()];
+        child.type = Json::Object;
+        project = json.find(root.string());
+    }
+    if (value.empty()) {
+        if (project->find(key) != project->end()) {
+            project->remove(key);
+        }
+    }
+    else {
+        (*project)[key].string(value);
+    }
+
+    std::filesystem::create_directories(path.parent_path(), code);
+    const auto temporary = path.string() + ".tmp";
+    {
+        auto file = std::ofstream{temporary};
+        file << json.stringify(4) << "\n";
+        if (!file) {
+            return "Could not write " + temporary;
+        }
+    }
+    std::filesystem::rename(temporary, path, code);
+    if (code) {
+        return "Could not write " + path.string() + ": " + code.message();
+    }
+    return {};
+}
 
 const std::vector<std::string> &ProjectSettings::builtInVariables() {
     static const auto names = std::vector<std::string>{

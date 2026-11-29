@@ -26,8 +26,12 @@ struct ProjectSettings {
     /// "variables": the project's own variables.
     std::map<std::string, std::string> userVariables;
 
-    /// The current configuration (see docs/build-configurations-design.md).
+    /// The current configuration (see docs/build-configurations-design.md),
+    /// chosen per user (see storedState), and every configuration's name:
+    /// those in "configurations", then the build directories build/NAME
+    /// with a CMakeCache.txt; "default" if there are none.
     std::string configuration = "default";
+    std::vector<std::string> configurations = {"default"};
     std::vector<std::string> flags;
     std::string formatCommand;
 
@@ -81,6 +85,17 @@ struct ProjectSettings {
     std::filesystem::path workingDirectory(const Variables &vars,
                                            std::string &error) const;
     void save();
+
+    /// A value medit keeps for this user and this project (not in
+    /// .medit.json, which is shared): "configuration", "target". Empty if
+    /// not stored.
+    static std::string storedState(const std::filesystem::path &root,
+                                   const std::string &key);
+    /// Stores a value for storedState(), or removes it if `value` is empty.
+    /// @return An error message, or empty.
+    static std::string storeState(const std::filesystem::path &root,
+                                  const std::string &key,
+                                  const std::string &value);
 
     static std::filesystem::path findProject(std::filesystem::path fileInPath,
                                              bool createIfDoesNotExist);

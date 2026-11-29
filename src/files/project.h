@@ -93,6 +93,11 @@ public:
         return _sourceKind;
     }
 
+    /// Makes `name` the current configuration, for this user (see
+    /// ProjectSettings::storedState), and reads the settings again.
+    /// @return An error message, or empty.
+    std::string selectConfiguration(const std::string &name);
+
     /// The current snapshot.
     const ProjectFiles &projectFiles() const {
         return _files;

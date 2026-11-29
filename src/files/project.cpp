@@ -157,6 +157,17 @@ void Project::watchFiles() {
     _watched = std::move(directories);
 }
 
+std::string Project::selectConfiguration(const std::string &name) {
+    _tv();
+    auto error = ProjectSettings::storeState(
+        _settings.root, "configuration", name == "default" ? "" : name);
+    if (!error.empty()) {
+        return error;
+    }
+    refresh();
+    return {};
+}
+
 void Project::refreshNow() {
     _tv();
     loadProjectFile();

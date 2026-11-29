@@ -297,4 +297,66 @@ TEST_CASE("run starts in the root if it is set without working_dir") {
     EXPECT_EQ(error, "");
 }
 
+TEST_CASE("the current configuration's settings go before the project's") {
+    using namespace settings_schema_test;
+    auto home = TemporaryHome{};
+    auto file = TemporaryFile{R"({
+        "build_type": "Debug",
+        "build": "make",
+        "tab_width": 3,
+        "variables": {"X": "project"},
+        "configurations": {
+            "default": {},
+            "release": {"build_type": "Release", "tab_width": 8,
+                        "variables": {"X": "release"}}
+        }
+    })"};
+    std::filesystem::create_directories(file.directory / "build" / "asan");
+    std::ofstream{file.directory / "build" / "asan" / "CMakeCache.txt"};
+    std::filesystem::create_directories(file.directory / "build" / "empty");
+
+    auto settings = ProjectSettings{};
+    ASSERT_EQ(settings.load(file.path), true);
+    EXPECT_EQ(settings.configurations.size(), 3);
+    EXPECT_EQ(settings.configurations.at(0), "default");
+    EXPECT_EQ(settings.configurations.at(1), "release");
+    EXPECT_EQ(settings.configurations.at(2), "asan"); // build/asan
+    EXPECT_EQ(settings.configuration, "default");
+    EXPECT_EQ(settings.buildType, "Debug");
+
+    ASSERT_EQ(
+        ProjectSettings::storeState(settings.root, "configuration", "release"),
+        "");
+    ASSERT_EQ(settings.load(file.path), true);
+    EXPECT_EQ(settings.configuration, "release");
+    EXPECT_EQ(settings.buildType, "Release");
+    EXPECT_EQ(settings.buildCommand, "make"); // From the project
+    EXPECT_EQ(settings.tabWidth, 3u);         // Not per configuration
+    auto error = std::string{};
+    EXPECT_EQ(settings.vars().expand("${X} ${BUILD_DIR}", error),
+              "release " + (file.directory / "build" / "release").string());
+
+    // A configuration that is gone: the default again.
+    ASSERT_EQ(
+        ProjectSettings::storeState(settings.root, "configuration", "gone"),
+        "");
+    ASSERT_EQ(settings.load(file.path), true);
+    EXPECT_EQ(settings.configuration, "default");
+}
+
+TEST_CASE("the per-user state keeps other projects and keys") {
+    using namespace settings_schema_test;
+    auto home = TemporaryHome{};
+    EXPECT_EQ(ProjectSettings::storedState("/a", "configuration"), "");
+    EXPECT_EQ(ProjectSettings::storeState("/a", "configuration", "x"), "");
+    EXPECT_EQ(ProjectSettings::storeState("/a", "target", "t"), "");
+    EXPECT_EQ(ProjectSettings::storeState("/b", "configuration", "y"), "");
+    EXPECT_EQ(ProjectSettings::storedState("/a", "configuration"), "x");
+    EXPECT_EQ(ProjectSettings::storedState("/a", "target"), "t");
+    EXPECT_EQ(ProjectSettings::storedState("/b", "configuration"), "y");
+    EXPECT_EQ(ProjectSettings::storeState("/a", "configuration", ""), "");
+    EXPECT_EQ(ProjectSettings::storedState("/a", "configuration"), "");
+    EXPECT_EQ(ProjectSettings::storedState("/a", "target"), "t");
+}
+
 TEST_SUIT_END
