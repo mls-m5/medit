@@ -82,6 +82,9 @@ std::string KeyEvent::description() const {
     const auto has = [this](Modifiers modifier) {
         return (static_cast<int>(modifiers) & static_cast<int>(modifier)) != 0;
     };
+    if (has(Modifiers::Shift)) {
+        name = "Shift+" + name;
+    }
     if (has(Modifiers::Alt)) {
         name = "Alt+" + name;
     }

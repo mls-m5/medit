@@ -15,6 +15,7 @@
 #include "views/messagebox.cpp"
 #include "views/popup.cpp"
 #include "views/quicklist.cpp"
+#include "views/bufferswitcher.cpp"
 #include "views/quicklistcontrol.cpp"
 #include "views/scrollview.cpp"
 #include "views/settingswindow.cpp"

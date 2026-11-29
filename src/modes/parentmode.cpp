@@ -91,8 +91,21 @@ std::shared_ptr<IMode> createParentMode() {
               sc.f("toggle_checkmark"),
               "toggle_checkmark"),
         named(KeyEvent{Key::KeyCombination, '\t', Modifiers::Ctrl},
-              sc.f("switch_file"),
-              "switch_file"),
+              sc.f("next_buffer"),
+              "next_buffer"),
+        named(KeyEvent{Key::KeyCombination,
+                       '\t',
+                       static_cast<Modifiers>(
+                           static_cast<int>(Modifiers::Ctrl) |
+                           static_cast<int>(Modifiers::Shift))},
+              sc.f("previous_buffer"),
+              "previous_buffer"),
+        named(KeyEvent{Key::PageDown, {}, Modifiers::Ctrl},
+              sc.f("next_buffer"),
+              "next_buffer"),
+        named(KeyEvent{Key::PageUp, {}, Modifiers::Ctrl},
+              sc.f("previous_buffer"),
+              "previous_buffer"),
     }};
 
     map.defaultAction({});

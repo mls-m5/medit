@@ -26,6 +26,7 @@
 #include "text/cursorrangeops.h"
 #include "text/fstring.h"
 #include "text/fstringview.h"
+#include "views/bufferswitcher.h"
 #include "views/commandpalette.h"
 #include "views/completeview.h"
 #include "views/controls/controls.h"
@@ -69,7 +70,9 @@ StaticCommandRegister MainWindowReg{{
     {"copy", [](auto &&env) { env->mainWindow().copy(false); }},
     {"escape", [](auto &&env) { env->mainWindow().escape(); }},
     {"show_locator", [](auto &&env) { env->mainWindow().showLocator(); }},
-    {"switch_file", [](auto &&env) { env->mainWindow().showFileSwitcher(); }},
+    {"switch_file", [](auto &&env) { env->mainWindow().switchBuffer(1); }},
+    {"next_buffer", [](auto &&env) { env->mainWindow().switchBuffer(1); }},
+    {"previous_buffer", [](auto &&env) { env->mainWindow().switchBuffer(-1); }},
     {"show_console", [](auto &&env) { env->mainWindow().showConsole(); }},
     {"switch_editor", [](auto &&env) { env->mainWindow().switchEditor(); }},
     {"goto_definition", [](auto &&env) { env->mainWindow().gotoDefinition(); }},
@@ -464,6 +467,133 @@ std::string MainWindow::saveProblems() const {
         ret += " and " + std::to_string(_saveErrors.size() - 1) + " more";
     }
     return ret;
+}
+
+void MainWindow::switchBuffer(int step) {
+    if (auto switcher = _bufferSwitcher.lock()) {
+        switcher->move(step);
+        restartSwitchTimer();
+        triggerRedraw();
+        return;
+    }
+    auto *editor = currentEditor();
+    if (!editor) {
+        return;
+    }
+    // This editor's buffers, then the other open ones.
+    auto buffers = editor->recentBuffers();
+    for (auto &buffer : _env->core().files().buffers()) {
+        if (std::find(buffers.begin(), buffers.end(), buffer) ==
+                buffers.end() &&
+            buffer.get() != &_console->buffer()) {
+            buffers.push_back(buffer);
+        }
+    }
+    // An empty unnamed buffer is not worth going to.
+    buffers.erase(
+        std::remove_if(buffers.begin() + 1,
+                       buffers.end(),
+                       [](auto &b) { return b->isUntouchedScratch(); }),
+        buffers.end());
+    if (buffers.size() < 2) {
+        statusMessage(FString{"no other buffer"});
+        return;
+    }
+    const auto &root = _env->core().project().settings().root;
+    auto names = std::vector<FString>{};
+    auto width = size_t{20};
+    for (auto &buffer : buffers) {
+        auto name = FString{};
+        auto *file = buffer->file();
+        if (auto *view = dynamic_cast<UnsavableFile *>(file)) {
+            name = FString{view->title(), Palette::comment};
+        }
+        else if (file) {
+            auto path = file->path();
+            if (auto relative = path.lexically_relative(root);
+                !root.empty() && !relative.empty() &&
+                *relative.begin() != "..") {
+                path = relative;
+            }
+            name = FString{path.filename().string()};
+            if (path.has_parent_path()) {
+                name += FString{"  " + path.parent_path().string(),
+                                Palette::comment};
+            }
+        }
+        else {
+            name = FString{"[unnamed]", Palette::comment};
+        }
+        if (buffer->isChanged()) {
+            name += FString{" *"};
+        }
+        width = std::max(width, textColumns(name) + 3);
+        names.push_back(std::move(name));
+    }
+    auto switcher = std::make_shared<BufferSwitcher>(buffers, std::move(names));
+    switcher->move(step);
+    auto popup = std::make_shared<Popup>(this, FString{"Buffers"});
+    popup->content(switcher);
+    popup->maxSize(std::min<size_t>(width + 2, 100), switcher->rows() + 2);
+    auto weakPopup = std::weak_ptr{popup};
+    switcher->onChoose([this, weakPopup](std::shared_ptr<Buffer> buffer) {
+        finishSwitch(buffer);
+        if (auto popup = weakPopup.lock()) {
+            popup->close();
+        }
+    });
+    switcher->onActivity([this] { restartSwitchTimer(); });
+    _bufferSwitcher = switcher;
+    showPopup(popup);
+    restartSwitchTimer();
+}
+
+void MainWindow::restartSwitchTimer() {
+    auto &timer = _env->core().context().timer();
+    timer.cancel(_switchTimer);
+    using namespace std::chrono_literals;
+    // A terminal cannot tell when Ctrl is let go: the choice is taken when
+    // no switch key came for a moment.
+    _switchTimer =
+        timer.setTimeout(1s,
+                         [gui = &_env->context().guiQueue(),
+                          alive = std::weak_ptr{_alive},
+                          this] {
+                             gui->addTask([alive, this] {
+                                 if (alive.expired()) {
+                                     return;
+                                 }
+                                 _switchTimer = 0;
+                                 if (auto switcher = _bufferSwitcher.lock()) {
+                                     finishSwitch(switcher->chosen());
+                                     if (_popup) {
+                                         _popup->close();
+                                     }
+                                     if (dropClosedPopup()) {
+                                         triggerRedraw();
+                                     }
+                                 }
+                             });
+                         });
+}
+
+void MainWindow::finishSwitch(std::shared_ptr<Buffer> buffer) {
+    _env->core().context().timer().cancel(_switchTimer);
+    _switchTimer = 0;
+    _bufferSwitcher.reset();
+    auto *editor = currentEditor();
+    if (!buffer || !editor) {
+        return;
+    }
+    // Still open (it may have been closed meanwhile)?
+    auto &buffers = _env->core().files().buffers();
+    if (std::find(buffers.begin(), buffers.end(), buffer) == buffers.end()) {
+        return;
+    }
+    editor->buffer(buffer);
+    updateTitle();
+    _jumpList.updatePosition(editor->shared_from_this());
+    triggerRedraw();
 }
 
 void MainWindow::askToRestart() {

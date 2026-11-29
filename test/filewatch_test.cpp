@@ -1380,4 +1380,52 @@ TEST_CASE("an editor has a title row with its file's name, if it has one") {
     EXPECT_EQ(editor->headerText(), "src/a.txt *");
 }
 
+TEST_CASE("Ctrl+Tab goes through the recent buffers, taken after a moment") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    auto key = [&](KeyEvent event) {
+        window._env->key(event);
+        window.keyPress(window._env);
+    };
+    auto shown = [&] { return window.currentEditor()->buffer().text(); };
+    for (auto name : {"a", "b", "c"}) {
+        file_watch_test::write(f.project / (std::string{name} + ".txt"),
+                               std::string{name} + "\n");
+        window.open(f.project / (std::string{name} + ".txt"));
+    }
+    ASSERT_EQ(shown(), "c\n");
+    const auto ctrlTab = KeyEvent{Key::KeyCombination, '\t', Modifiers::Ctrl};
+
+    // Once, and Enter: the buffer before.
+    key(ctrlTab);
+    ASSERT_NE(window.popup(), nullptr);
+    EXPECT_EQ(shown(), "c\n"); // Not yet.
+    key({Key::Text, '\n'});
+    EXPECT_EQ(window.popup(), nullptr);
+    EXPECT_EQ(shown(), "b\n");
+
+    // Twice: c (the one just left), then a; taken by itself after a moment.
+    key(ctrlTab);
+    key(ctrlTab);
+    EXPECT_EQ(shown(), "b\n");
+    EXPECT_TRUE(f.runUntil([&] { return shown() == "a\n"; }));
+    EXPECT_EQ(window.popup(), nullptr);
+
+    // Ctrl+PageUp goes the other way, around the end: the least recent.
+    key({Key::PageUp, {}, Modifiers::Ctrl});
+    key({Key::Text, '\n'});
+    EXPECT_EQ(shown(), "c\n");
+
+    // Escape: nothing changes.
+    key(ctrlTab);
+    key({Key::Escape});
+    EXPECT_EQ(window.popup(), nullptr);
+    f.runFor(std::chrono::milliseconds{1300});
+    EXPECT_EQ(shown(), "c\n");
+}
+
 TEST_SUIT_END

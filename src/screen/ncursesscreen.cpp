@@ -100,6 +100,18 @@ void NCursesScreen::init() {
     }
     ::raw();
     ::keypad(stdscr, true);
+    // Keys with modifiers that ncurses knows only by their terminfo names:
+    // Ctrl+PageDown and Ctrl+PageUp switch buffers (terminals send Ctrl+Tab
+    // as Tab).
+    for (auto [name, key] :
+         {std::pair{"kNXT5", Key::PageDown}, std::pair{"kPRV5", Key::PageUp}}) {
+        auto *sequence = ::tigetstr(const_cast<char *>(name));
+        if (sequence && sequence != reinterpret_cast<char *>(-1)) {
+            if (auto code = ::key_defined(sequence); code > 0) {
+                _extraKeys[code] = KeyEvent{key, {}, Modifiers::Ctrl};
+            }
+        }
+    }
     ::noecho();
 
     // Presses, releases and moves with the button held, for dragging the
@@ -332,6 +344,10 @@ Event NCursesScreen::getInput() {
         return NullEvent{};
     }
 
+    else if (auto f = _extraKeys.find(c);
+             result == KEY_CODE_YES && f != _extraKeys.end()) {
+        return f->second;
+    }
     else if (auto f = keytranslations.find(c);
              f != keytranslations.end() &&
              (result == KEY_CODE_YES || c < 128)) {

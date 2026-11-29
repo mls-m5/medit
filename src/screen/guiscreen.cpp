@@ -676,6 +676,16 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
             //                return NullEvent{};
             //            }
 
+            // Ctrl+Shift+Tab: the one shortcut with Shift (the previous
+            // buffer); elsewhere Shift is in the text itself.
+            if (keyEvent.key == Key::Tab &&
+                keyEvent.modifiers == Modifiers::Ctrl &&
+                (sdl::modState() & KMOD_SHIFT)) {
+                keyEvent.modifiers =
+                    static_cast<Modifiers>(static_cast<int>(Modifiers::Ctrl) |
+                                           static_cast<int>(Modifiers::Shift));
+            }
+
             if (keyEvent.modifiers != Modifiers::None &&
                 (keyEvent.key == Key::Space || keyEvent.symbol == "\n" ||
                  keyEvent.key == Key::Tab || keyEvent.key == Key::Backspace)) {

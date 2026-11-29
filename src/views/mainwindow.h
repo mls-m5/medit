@@ -35,6 +35,11 @@ struct MainWindow : public Window {
     /// The list of showChoice(), kept until the next one.
     std::shared_ptr<QuickList> _choice;
     size_t _autosaveTimer = 0;
+    std::weak_ptr<class BufferSwitcher> _bufferSwitcher;
+    size_t _switchTimer = 0;
+    void restartSwitchTimer();
+    /// Shows `buffer` in the current editor and forgets the switcher.
+    void finishSwitch(std::shared_ptr<Buffer> buffer);
     /// Files whose last save failed, and why.
     std::map<std::filesystem::path, std::string> _saveErrors;
     /// Expires with the window; timer tasks check it.
@@ -140,6 +145,12 @@ struct MainWindow : public Window {
     void saved(const std::filesystem::path &path);
     /// What is not saved and why, for the status line; empty if nothing.
     std::string saveProblems() const;
+
+    /// next_buffer / previous_buffer (Ctrl+Tab, Ctrl+Shift+Tab,
+    /// Ctrl+PageDown, Ctrl+PageUp): shows the recent buffers and moves the
+    /// choice by `step`; the chosen buffer is shown a second after the last
+    /// switch key, or at once on Enter.
+    void switchBuffer(int step);
 
     /// restart_medit: starts medit again, the same program with the same
     /// arguments (also a rebuilt one); asks first if anything is unsaved.

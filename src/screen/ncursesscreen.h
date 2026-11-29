@@ -9,6 +9,7 @@
 #include <atomic>
 #include <deque>
 #include <functional>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <thread>
@@ -73,6 +74,9 @@ private:
     size_t _lastColor = 16;
 
     CursorStyle _currentCursor = CursorStyle::Block;
+
+    /// Keys found at start (see init): ncurses code to event.
+    std::map<int, KeyEvent> _extraKeys;
 
     ThreadValidation _tv{"ncurses thread"};
 
