@@ -8,6 +8,7 @@
 #include "core/logtype.h"
 #include "core/plugins.h"
 #include "files/config.h"
+#include "files/diskcheck.h"
 #include "files/project.h"
 #include "files/unsavablefile.h"
 #include "main.h"
@@ -32,6 +33,7 @@
 #include "views/locator.h"
 #include "views/quicklistcontrol.h"
 #include "views/settingswindow.h"
+#include <chrono>
 #include <filesystem>
 #include <memory>
 
@@ -392,6 +394,77 @@ void MainWindow::askToRemoveFile() {
     showPopup(popup);
 }
 
+void MainWindow::scheduleAutosave() {
+    const auto &settings = _env->core().project().settings();
+    if (settings.autosave != "on") {
+        return;
+    }
+    auto &context = _env->context();
+    context.timer().cancel(_autosaveTimer);
+    const auto delay = std::chrono::seconds{
+        settings.autosaveDelay ? settings.autosaveDelay : 2};
+    _autosaveTimer = context.timer().setTimeout(
+        delay,
+        [gui = &context.guiQueue(), alive = std::weak_ptr{_alive}, this] {
+            // The timer's thread: the buffers belong to the GUI thread.
+            gui->addTask([alive, this] {
+                if (!alive.expired()) {
+                    _autosaveTimer = 0;
+                    autosave();
+                }
+            });
+        });
+}
+
+void MainWindow::autosave() {
+    for (auto &buffer : _env->core().files().buffers()) {
+        auto *file = buffer->file();
+        if (!buffer->isChanged() || !file || file->isReadOnly()) {
+            continue;
+        }
+        const auto path = file->path();
+        if (buffer->diskState() != DiskState::InSync) {
+            saveFailed(path, "changed on disk");
+            continue;
+        }
+        if (buffer->save()) {
+            saved(path);
+        }
+        else {
+            saveFailed(path,
+                       checkDisk(*buffer) != DiskState::InSync
+                           ? "changed on disk"
+                           : "could not write");
+        }
+    }
+    updateTitle();
+    triggerRedraw();
+}
+
+void MainWindow::saveFailed(const std::filesystem::path &path,
+                            std::string why) {
+    _saveErrors[path] = std::move(why);
+    triggerRedraw();
+}
+
+void MainWindow::saved(const std::filesystem::path &path) {
+    if (_saveErrors.erase(path)) {
+        triggerRedraw();
+    }
+}
+
+std::string MainWindow::saveProblems() const {
+    if (_saveErrors.empty()) {
+        return {};
+    }
+    const auto &[path, why] = *_saveErrors.begin();
+    auto ret = "not saved: " + path.filename().string() + " (" + why + ")";
+    if (_saveErrors.size() > 1) {
+        ret += " and " + std::to_string(_saveErrors.size() - 1) + " more";
+    }
+    return ret;
+}
+
 void MainWindow::askToRestart() {
     auto unsaved = std::vector<std::string>{};
     for (auto &buffer : _env->core().files().buffers()) {
@@ -476,8 +549,13 @@ void MainWindow::draw(IScreen &screen) {
     if (height() > 0 && width() > 0) {
         auto &editor = _editors.at(_currentEditor);
         auto statusMessage =
-            FString{" - " + std::string{editor->mode().name()} + " - "} +
-            _statusMessage;
+            FString{" - " + std::string{editor->mode().name()} + " - "};
+        // Until it is saved, also after the message is gone.
+        if (auto problems = saveProblems(); !problems.empty()) {
+            statusMessage += FString{problems, Palette::error};
+            statusMessage += FString{"  "};
+        }
+        statusMessage += _statusMessage;
         auto fill = FString{width(), FChar{" "}};
         _screen.draw(0, height() - 1, fill);
         _screen.draw(0, height() - 1, statusMessage.substr(0, width()));
@@ -604,6 +682,7 @@ bool MainWindow::keyPress(std::shared_ptr<IEnvironment> env) {
             env->core().files().updateHighlighting();
             _jumpList.updatePosition(e->shared_from_this());
         }
+        scheduleAutosave();
         return true;
     }
 
@@ -742,6 +821,7 @@ void MainWindow::paste(std::string text) {
         _env->standardCommands().normal_mode(env().shared_from_this());
         e->selection(replace(e->selection(), text));
         e->clearSelection();
+        scheduleAutosave();
     }
 }
 

@@ -431,10 +431,12 @@ StandardCommands create() {
         }
         const auto path = e.file()->path().string();
         if (!e.buffer().save(true)) {
+            env->mainWindow().saveFailed(path, "could not write");
             env->statusMessage(
                 FString{"Could not save " + path, Palette::error});
             return;
         }
+        env->mainWindow().saved(path);
         env->statusMessage(FString{"Saved to " + path});
     };
     DEF(project_files_git) {

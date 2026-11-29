@@ -14,6 +14,7 @@
 #include "views/quicklist.h"
 #include "views/sidebar.h"
 #include "views/window.h"
+#include <map>
 #include <memory>
 
 struct MainWindow : public Window {
@@ -33,6 +34,11 @@ struct MainWindow : public Window {
     std::weak_ptr<Popup> _listPopup;
     /// The list of showChoice(), kept until the next one.
     std::shared_ptr<QuickList> _choice;
+    size_t _autosaveTimer = 0;
+    /// Files whose last save failed, and why.
+    std::map<std::filesystem::path, std::string> _saveErrors;
+    /// Expires with the window; timer tasks check it.
+    std::shared_ptr<int> _alive = std::make_shared<int>();
     /// While the target list is shown: updates it when the targets change.
     std::shared_ptr<void> _targetsChanged;
     SideBar _sidebar{this};
@@ -121,6 +127,19 @@ struct MainWindow : public Window {
 
     /// Asks whether to delete selectedFile(), and does (remove_file).
     void askToRemoveFile();
+
+    /// With "autosave": "on", saves the changed files a while after the
+    /// last edit; called after each edit.
+    void scheduleAutosave();
+    /// Saves every changed buffer with a file that is in sync with the
+    /// disk (not a conflict, which would be overwritten).
+    void autosave();
+    /// A save of `path` failed (`why`), or succeeded: shown in the status
+    /// line until it is saved.
+    void saveFailed(const std::filesystem::path &path, std::string why);
+    void saved(const std::filesystem::path &path);
+    /// What is not saved and why, for the status line; empty if nothing.
+    std::string saveProblems() const;
 
     /// restart_medit: starts medit again, the same program with the same
     /// arguments (also a rebuilt one); asks first if anything is unsaved.

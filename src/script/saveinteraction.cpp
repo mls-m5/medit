@@ -83,17 +83,20 @@ void saveInteraction(std::shared_ptr<IEnvironment> env) {
         return;
     }
     if (e.file()) {
+        const auto path = e.file()->path();
         if (!e.save()) {
             if (checkDisk(e.buffer()) != DiskState::InSync) {
+                env->mainWindow().saveFailed(path, "changed on disk");
                 showDiskConflict(env, e.buffer());
                 return;
             }
+            env->mainWindow().saveFailed(path, "could not write");
             env->mainWindow().statusMessage(FString{"Could not save "} +
-                                            e.file()->path().string());
+                                            path.string());
             return;
         }
-        env->mainWindow().statusMessage(FString{"Saved to "} +
-                                        e.file()->path().string());
+        env->mainWindow().saved(path);
+        env->mainWindow().statusMessage(FString{"Saved to "} + path.string());
         return;
     }
 

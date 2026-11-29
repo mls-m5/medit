@@ -202,6 +202,45 @@ std::vector<SettingInfo> createSchema() {
     };
     ret.push_back(std::move(debugDirectory));
 
+    auto autosave = SettingInfo{};
+    autosave.key = "autosave";
+    autosave.section = "Files";
+    autosave.type = SettingInfo::Type::Choice;
+    autosave.defaultValue = "off";
+    autosave.choices = {"off", "on"};
+    autosave.description = "Save changed files a while after the last edit "
+                           "(not formatted). A save that fails is shown in "
+                           "the status line.";
+    autosave.global = true;
+    autosave.set = [](ProjectSettings &settings, const std::string &value) {
+        settings.autosave = value;
+        return std::string{};
+    };
+    ret.push_back(std::move(autosave));
+
+    auto delay = SettingInfo{};
+    delay.key = "autosave_delay";
+    delay.section = "Files";
+    delay.type = SettingInfo::Type::Number;
+    delay.defaultValue = "2";
+    delay.min = 1;
+    delay.max = 3600;
+    delay.description = "Seconds after the last edit before autosave saves.";
+    delay.global = true;
+    delay.set = [](ProjectSettings &settings, const std::string &value) {
+        settings.autosaveDelay = 0;
+        if (value.empty()) {
+            return std::string{};
+        }
+        auto number = parseNumber(value, 1, 3600);
+        if (!number) {
+            return std::string{"autosave_delay is not a number from 1 to 3600"};
+        }
+        settings.autosaveDelay = *number;
+        return std::string{};
+    };
+    ret.push_back(std::move(delay));
+
     return ret;
 }
 

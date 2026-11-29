@@ -601,8 +601,9 @@ TEST_CASE("global settings apply where the project does not set them") {
               "Global settings: ~/.config/medit/settings.json");
     auto *form = dynamic_cast<SettingsForm *>(window.popup()->content());
     ASSERT_NE(form, nullptr);
-    // Editor and its three global settings, Paths and build_jobs.
-    EXPECT_EQ(form->rows(), 6u);
+    // Editor and its three global settings, Paths and build_jobs, Files and
+    // the two autosave settings.
+    EXPECT_EQ(form->rows(), 9u);
 
     key({Key::Text, 'l'});
     key({Key::Text, 'l'}); // tab_width 6, created with its directory.
@@ -1283,6 +1284,69 @@ TEST_CASE("restart_medit asks first when something is unsaved") {
     medit::main::shouldRestart = false;
     medit::main::shouldQuit = false;
     f.gui.start();
+}
+
+TEST_CASE("autosave saves after the last edit, and a failed save stays shown") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    auto key = [&](KeyEvent event) {
+        window._env->key(event);
+        window.keyPress(window._env);
+    };
+    auto read = [](const std::filesystem::path &path) {
+        auto file = std::ifstream{path};
+        auto ss = std::ostringstream{};
+        ss << file.rdbuf();
+        return ss.str();
+    };
+    file_watch_test::write(f.project / ".medit.json",
+                           R"({"autosave": "on", "autosave_delay": 1})");
+    f.core.project().refreshNow();
+    file_watch_test::write(f.project / "a.txt", "a\n");
+    window.open(f.project / "a.txt");
+
+    key({Key::Text, 'i'});
+    key({Key::Text, 'x'});
+    EXPECT_EQ(read(f.project / "a.txt"), "a\n"); // Not yet.
+    EXPECT_TRUE(
+        f.runUntil([&] { return read(f.project / "a.txt") == "xa\n"; }));
+    EXPECT_FALSE(window.currentEditor()->buffer().isChanged());
+    EXPECT_EQ(window.saveProblems(), "");
+
+    // A file that cannot be written: shown until it is saved.
+    std::filesystem::permissions(f.project / "a.txt",
+                                 std::filesystem::perms::owner_read);
+    key({Key::Text, 'y'});
+    EXPECT_TRUE(f.runUntil([&] { return !window.saveProblems().empty(); }));
+    EXPECT_EQ(window.saveProblems(), "not saved: a.txt (could not write)");
+    EXPECT_TRUE(window.currentEditor()->buffer().isChanged());
+
+    std::filesystem::permissions(f.project / "a.txt",
+                                 std::filesystem::perms::owner_all);
+    key({Key::Text, 'z'});
+    EXPECT_TRUE(f.runUntil([&] { return window.saveProblems().empty(); }));
+    EXPECT_EQ(read(f.project / "a.txt"), "xyza\n");
+}
+
+TEST_CASE("without autosave nothing is saved by itself") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    file_watch_test::write(f.project / "a.txt", "a\n");
+    window.open(f.project / "a.txt");
+    window._env->key({Key::Text, 'i'});
+    window.keyPress(window._env);
+    window._env->key({Key::Text, 'x'});
+    window.keyPress(window._env);
+    f.runFor(std::chrono::milliseconds{2500});
+    EXPECT_TRUE(window.currentEditor()->buffer().isChanged());
 }
 
 TEST_SUIT_END
