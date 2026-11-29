@@ -193,25 +193,40 @@ GitDiff gitDiffOf(ICommandRunner &runner, const std::filesystem::path &file) {
 void showGitDiff(std::shared_ptr<IEnvironment> env,
                  const std::filesystem::path &file) {
     const auto path = canonicalPath(file);
-    auto diff = gitDiffOf(env->core().commandRunner(), path);
-    if (!diff.error.empty()) {
-        if (diff.repository.empty()) {
-            env->statusMessage(FString{diff.error});
+    auto &context = env->context();
+    // Git on the job thread: a large repository must not stop the editor.
+    context.jobQueue().addTask([weak = std::weak_ptr{env}, path, &context] {
+        auto core = weak.lock();
+        if (!core) {
+            return;
         }
-        else {
-            logError(diff.error);
-            env->statusMessage({"git failed, see the console"});
-        }
-        return;
-    }
-    if (!diff.changed) {
-        env->statusMessage(FString{"No changes in " + diff.relative});
-        return;
-    }
-
-    const auto title = "git diff " + diff.relative;
-    showReadOnly(env, title, formatGitDiff(diff.diff), [&] {
-        return std::make_unique<GitDiffFile>(title, path, diff.repository);
+        auto diff = gitDiffOf(core->core().commandRunner(), path);
+        context.guiQueue().addTask([weak, path, diff = std::move(diff)] {
+            auto env = weak.lock();
+            if (!env) {
+                return;
+            }
+            if (!diff.error.empty()) {
+                if (diff.repository.empty()) {
+                    env->statusMessage(FString{diff.error});
+                }
+                else {
+                    logError(diff.error);
+                    env->statusMessage({"git failed, see the console"});
+                }
+                return;
+            }
+            if (!diff.changed) {
+                env->statusMessage(FString{"No changes in " + diff.relative});
+                return;
+            }
+            const auto title = "git diff " + diff.relative;
+            showReadOnly(env, title, formatGitDiff(diff.diff), [&] {
+                return std::make_unique<GitDiffFile>(
+                    title, path, diff.repository);
+            });
+            env->mainWindow().updateTitle();
+        });
     });
 }
 

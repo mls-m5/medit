@@ -767,6 +767,10 @@ TEST_CASE("an open diff view follows its file") {
 
     showGitDiff(window._env, path);
     auto *editor = window.currentEditor();
+    // Made on the job thread.
+    EXPECT_TRUE(f.runUntil([&] {
+        return editor->buffer().text().find("+TWO") != std::string::npos;
+    }));
     auto &shown = editor->buffer();
     ASSERT_NE(shown.text().find("+TWO"), std::string::npos);
     const auto lines = shown.lines().size();
@@ -837,6 +841,11 @@ TEST_CASE("with the changed source, opening a project file shows its diff") {
     ASSERT_EQ(window._sidebar.title(), " Changed in Git");
 
     window.openProjectFile(f.project / "gone.txt");
+    // Git runs on the job thread.
+    EXPECT_TRUE(f.runUntil([&] {
+        return window.currentEditor()->buffer().text().find("-old line") !=
+               std::string::npos;
+    }));
     auto &shown = window.currentEditor()->buffer();
     EXPECT_TRUE(shown.text().find("-old line") != std::string::npos);
     // The diff view cannot be saved, and saving says so.
@@ -848,6 +857,7 @@ TEST_CASE("with the changed source, opening a project file shows its diff") {
 
     // Opening it again shows the same buffer, not another copy.
     window.openProjectFile(f.project / "gone.txt");
+    f.runFor(std::chrono::milliseconds{300});
     EXPECT_TRUE(&window.currentEditor()->buffer() == &shown);
 
     // F2 goes from the diff to the file itself: here it is deleted.
@@ -879,6 +889,10 @@ TEST_CASE("with the changed source, opening a project file shows its diff") {
     project.source(FileSourceKind::Changed);
     project.refreshNow();
     window.openProjectFile(f.project / "kept.txt");
+    EXPECT_TRUE(f.runUntil([&] {
+        return window.currentEditor()->buffer().text().find("+added") !=
+               std::string::npos;
+    }));
     {
         auto *editor = window.currentEditor();
         const auto text = editor->buffer().text();

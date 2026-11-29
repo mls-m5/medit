@@ -174,7 +174,7 @@ generate vim tests from real vim
       list opens
 - [ ] Settings window: long expanded values are cut in the note column; show
       them on the description line
-- [ ] Opening a diff still runs git on the GUI thread
+- [x] Opening a diff still runs git on the GUI thread
 - [x] End key in tmux arrives as ESC "[4~": Home and End sequences that
       terminfo does not list are defined
 - [ ] Indentation per buffer

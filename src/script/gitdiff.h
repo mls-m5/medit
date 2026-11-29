@@ -75,7 +75,8 @@ struct GitDiff {
 GitDiff gitDiffOf(ICommandRunner &runner, const std::filesystem::path &file);
 
 /// Opens the diff of `file` in the current editor, in a buffer that cannot be
-/// saved. It follows the file: see refreshGitDiffs.
+/// saved, when git has made it on the job thread. It follows the file: see
+/// refreshGitDiffs.
 void showGitDiff(std::shared_ptr<IEnvironment> env,
                  const std::filesystem::path &file);
 
