@@ -172,7 +172,7 @@ public:
         return 1;
     }
     bool shouldSelectPlusOne() const override {
-        return false;
+        return true; // The cursor may be on the newline (after $, l, j).
     }
     bool isEverythingMajor() const override {
         return true;

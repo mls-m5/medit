@@ -1506,12 +1506,21 @@ bool runVisual(std::shared_ptr<IEnvironment> env,
 
     // A motion moves the cursor; the anchor stays.
     if (command.op.empty() && command.command.empty() && !command.isObject) {
-        auto target = motionTarget(editor, state, command, cursor, false);
+        // As for an operator: the cursor may go onto the newline (l, w).
+        auto target = motionTarget(editor, state, command, cursor, true);
         if (!target) {
             return false;
         }
-        const auto vertical = command.motion == "j" || command.motion == "k";
-        auto p = clampNormal(text, *target);
+        const auto vertical = command.motion == "j" || command.motion == "k" ||
+                              command.motion == "gj" || command.motion == "gk";
+        auto p =
+            Position{std::min(target->x(), text.len(target->y())), target->y()};
+        if (vertical) {
+            p = Position{state.wantsEnd ? text.len(target->y())
+                                        : std::min(state.wantedColumn,
+                                                   text.len(target->y())),
+                         target->y()};
+        }
         // $ goes onto the newline in visual mode (it is selected).
         if (command.motion == "$") {
             p = Position{text.len(target->y()), target->y()};
