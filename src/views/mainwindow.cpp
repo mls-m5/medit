@@ -10,6 +10,7 @@
 #include "files/config.h"
 #include "files/project.h"
 #include "files/unsavablefile.h"
+#include "main.h"
 #include "modes/insertmode.h"
 #include "modes/mode.h"
 #include "navigation/inavigation.h"
@@ -51,6 +52,7 @@ std::string sidebarTitle(FileSourceKind kind) {
 
 StaticCommandRegister MainWindowReg{{
     {"remove_file", [](auto &&env) { env->mainWindow().askToRemoveFile(); }},
+    {"restart_medit", [](auto &&env) { env->mainWindow().askToRestart(); }},
     {"settings", [](auto &&env) { showSettings(env); }},
     {"select_configuration",
      [](auto &&env) { env->mainWindow().selectConfiguration(); }},
@@ -386,6 +388,45 @@ void MainWindow::askToRemoveFile() {
                                             : "remove_file: " + error});
         updateTitle();
         _env->core().project().refresh();
+    });
+    showPopup(popup);
+}
+
+void MainWindow::askToRestart() {
+    auto unsaved = std::vector<std::string>{};
+    for (auto &buffer : _env->core().files().buffers()) {
+        if (buffer->isChanged() && !buffer->isUntouchedScratch()) {
+            unsaved.push_back(buffer->file()
+                                  ? buffer->path().filename().string()
+                                  : "[unnamed]");
+        }
+    }
+    auto restart = [this] {
+        restartMedit(_env->context(), medit::main::startArguments);
+    };
+    if (unsaved.empty()) {
+        restart();
+        return;
+    }
+    auto message = std::string{"Restart medit? Unsaved changes are lost in:"};
+    for (size_t i = 0; i < unsaved.size() && i < 5; ++i) {
+        message += "\n  " + unsaved.at(i);
+    }
+    if (unsaved.size() > 5) {
+        message += "\n  and " + std::to_string(unsaved.size() - 5) + " more";
+    }
+    auto question = std::make_shared<Confirmation>(FString{message}, "restart");
+    auto popup = std::make_shared<Popup>(this, FString{"Restart"});
+    popup->content(question);
+    popup->maxSize(70, question->rows() + 2);
+    auto weak = std::weak_ptr{popup};
+    question->onAnswer([weak, restart](bool yes) {
+        if (auto popup = weak.lock()) {
+            popup->close();
+        }
+        if (yes) {
+            restart();
+        }
     });
     showPopup(popup);
 }

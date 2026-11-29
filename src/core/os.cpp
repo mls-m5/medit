@@ -173,6 +173,12 @@ int runCommandAndCapture(const std::string &command) {
 
 void restartWithArguments(std::vector<std::string> arguments) {
     auto program = executablePath();
+    // Rebuilt since it started: the link names the old, deleted file; the
+    // new one is at the same path.
+    constexpr auto deleted = std::string_view{" (deleted)"};
+    if (auto name = program.string(); name.ends_with(deleted)) {
+        program = name.substr(0, name.size() - deleted.size());
+    }
 
     // Convert std::vector<std::string> to char* array
     auto argv = std::vector<char *>{};

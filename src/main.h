@@ -13,6 +13,9 @@ namespace main {
 inline bool shouldQuit = false;
 
 inline bool shouldRestart = false;
+/// The arguments medit was started with (without the program), for
+/// restarting it the same way (see restart_medit).
+inline std::vector<std::string> startArguments;
 // This is used if the program is requested to restart after quiting
 inline std::vector<std::string> restartArguments;
 

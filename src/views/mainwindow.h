@@ -122,6 +122,10 @@ struct MainWindow : public Window {
     /// Asks whether to delete selectedFile(), and does (remove_file).
     void askToRemoveFile();
 
+    /// restart_medit: starts medit again, the same program with the same
+    /// arguments (also a rebuilt one); asks first if anything is unsaved.
+    void askToRestart();
+
     /// Shows `list` (the palette, the locator) in a popup. `cancelled` runs
     /// if the popup closes without the list's callback.
     void showListPopup(std::shared_ptr<QuickList> list,

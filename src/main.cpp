@@ -271,6 +271,7 @@ void MainData::quit() {
 
 int main(int argc, char **argv) {
     auto settings = Settings{argc, argv};
+    medit::main::startArguments.assign(argv + (argc > 0 ? 1 : 0), argv + argc);
 
     // The main thread's name is the process's name, so it stays "medit" for
     // `pkill medit` and `killall medit`; gdb shows it for thread 1. The

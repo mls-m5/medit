@@ -7,6 +7,7 @@
 #include "files/config.h"
 #include "files/ifilesystem.h"
 #include "files/project.h"
+#include "main.h"
 #include "mls-unit-test/unittest.h"
 #include "mock/screen/mockscreen.h"
 #include "plugin/build.h"
@@ -1232,6 +1233,10 @@ TEST_CASE("the empty start buffer is not saved, and goes when a file opens") {
 
     window.open(f.project / "a.txt");
     EXPECT_FALSE(isOpen(start));
+    start.reset();
+    // As main() does after opening the file given at the start: the buffer
+    // is gone already.
+    window.currentEditor()->removeEmptyUnsavedBufferHistory();
 
     // A new buffer with text in it is kept.
     StandardCommands::get().namedCommands.at("new_file").f(window._env);
@@ -1243,6 +1248,41 @@ TEST_CASE("the empty start buffer is not saved, and goes when a file opens") {
     EXPECT_FALSE(written->isUntouchedScratch());
     window.open(f.project / "b.txt");
     EXPECT_TRUE(isOpen(written));
+}
+
+TEST_CASE("restart_medit asks first when something is unsaved") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    auto key = [&](KeyEvent event) {
+        window._env->key(event);
+        window.keyPress(window._env);
+    };
+    file_watch_test::write(f.project / "a.txt", "a\n");
+    window.open(f.project / "a.txt");
+    key({Key::Text, 'i'});
+    key({Key::Text, 'x'}); // Unsaved
+    key({Key::Escape});
+
+    medit::main::startArguments = {"--cli", "a.txt"};
+    StandardCommands::get().namedCommands.at("restart_medit").f(window._env);
+    ASSERT_NE(window.popup(), nullptr);
+    key({Key::Text, 'n'});
+    EXPECT_EQ(window.popup(), nullptr);
+    EXPECT_FALSE(medit::main::shouldRestart);
+
+    StandardCommands::get().namedCommands.at("restart_medit").f(window._env);
+    key({Key::Text, 'y'});
+    EXPECT_TRUE(medit::main::shouldRestart);
+    EXPECT_EQ(medit::main::restartArguments.size(), 2u);
+    EXPECT_EQ(medit::main::restartArguments.at(1), "a.txt");
+    // Not to restart the tests.
+    medit::main::shouldRestart = false;
+    medit::main::shouldQuit = false;
+    f.gui.start();
 }
 
 TEST_SUIT_END
