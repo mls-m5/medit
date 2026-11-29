@@ -19,6 +19,12 @@ class Editor;
 class FindBar : public View, public IControl {
 public:
     explicit FindBar(std::string query = {}, SearchOptions options = {});
+
+    /// A second row with a file filter (find in project); Tab moves between
+    /// the rows.
+    void filesField(std::string files);
+    /// The file filter, empty without the row.
+    std::string files() const;
     ~FindBar() override;
 
     std::string query() const;
@@ -58,6 +64,11 @@ private:
     void place();
 
     std::shared_ptr<Editor> _field;
+    std::shared_ptr<Editor> _filesField; ///< Null without the row
+    bool _onFiles = false;               ///< Typing goes to the filter
+    Editor &active() {
+        return _onFiles && _filesField ? *_filesField : *_field;
+    }
     SearchOptions _options;
     FString _status;
     std::function<void()> _change;

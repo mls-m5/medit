@@ -34,6 +34,22 @@ FindBar::FindBar(std::string query, SearchOptions options)
 
 FindBar::~FindBar() = default;
 
+void FindBar::filesField(std::string files) {
+    _filesField =
+        std::make_shared<Editor>(nullptr, std::make_shared<Buffer>(true));
+    _filesField->mode(createInsertMode());
+    _filesField->showLines(false);
+    if (!files.empty()) {
+        _filesField->buffer().text(files);
+        _filesField->cursor(_filesField->buffer().end());
+    }
+    place();
+}
+
+std::string FindBar::files() const {
+    return _filesField ? _filesField->buffer().text() : std::string{};
+}
+
 std::string FindBar::query() const {
     return _field->buffer().text();
 }
@@ -48,6 +64,13 @@ void FindBar::place() {
     _field->y(y());
     _field->width(width() - right);
     _field->height(height() ? 1 : 0);
+    if (_filesField) {
+        constexpr auto label = size_t{7}; // "files  "
+        _filesField->x(x() + label);
+        _filesField->y(y() + 1);
+        _filesField->width(width() > label ? width() - label : 0);
+        _filesField->height(height() > 1 ? 1 : 0);
+    }
 }
 
 void FindBar::onResize(size_t, size_t) {
@@ -66,6 +89,10 @@ void FindBar::draw(IScreen &screen) {
     const auto columns = std::min(textColumns(right), width());
     screen.draw(
         x() + width() - columns, y(), visibleColumns(right, 0, columns));
+    if (_filesField && height() > 1) {
+        screen.draw(x(), y() + 1, FString{"files  ", Palette::comment});
+        _filesField->draw(screen);
+    }
 }
 
 bool FindBar::keyPress(std::shared_ptr<IEnvironment> env) {
@@ -99,6 +126,20 @@ bool FindBar::keyPress(std::shared_ptr<IEnvironment> env) {
     if (key == KeyEvent{Key::Escape}) {
         return false; // The popup closes.
     }
+    if (_filesField && key.key == Key::Tab && !key.hasModifiers()) {
+        _onFiles = !_onFiles;
+        return true;
+    }
+    if (_onFiles && _filesField) {
+        _filesField->keyPress(env);
+        auto text = files();
+        if (text.find('\n') != std::string::npos) {
+            text.erase(std::remove(text.begin(), text.end(), '\n'), text.end());
+            _filesField->buffer().text(text);
+            _filesField->cursor(_filesField->buffer().end());
+        }
+        return true;
+    }
     const auto before = query();
     _field->keyPress(env);
     // A one-line field: a pasted or typed newline is not part of the query.
@@ -114,7 +155,7 @@ bool FindBar::keyPress(std::shared_ptr<IEnvironment> env) {
 }
 
 void FindBar::updateCursor(IScreen &screen) const {
-    _field->updateCursor(screen);
+    (_onFiles && _filesField ? _filesField : _field)->updateCursor(screen);
 }
 
 bool FindBar::mouseDown(int x, int) {
@@ -138,5 +179,5 @@ bool FindBar::mouseDown(int x, int) {
 }
 
 Editor *FindBar::currentEditor() {
-    return _field.get();
+    return &active();
 }

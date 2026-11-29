@@ -13,6 +13,7 @@
 #include "diskstate_test.cpp"
 #include "filesystem_test.cpp"
 #include "filewatch_test.cpp"
+#include "findinproject_test.cpp"
 #include "fstring_test.cpp"
 #include "fuzzymatch_test.cpp"
 #include "genericformat_test.cpp"

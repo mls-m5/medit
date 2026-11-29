@@ -41,8 +41,14 @@ struct MainWindow : public Window {
     /// The last search, for find_next and the next find bar.
     std::string _lastQuery;
     SearchOptions _lastOptions;
-    /// Which F8 goes through: the matches (after a search) or annotations.
-    bool _nextIsSearch = false;
+    /// Which F8 goes through.
+    enum class NextKind {
+        Annotations,
+        Matches, ///< Of the last find bar's query
+        Results, ///< Of the last results view
+    } _nextKind = NextKind::Annotations;
+    std::string _lastFiles; ///< The last find in project's file filter
+    std::weak_ptr<Buffer> _lastResults;
     std::weak_ptr<class BufferSwitcher> _bufferSwitcher;
     size_t _switchTimer = 0;
     /// How long after the last Ctrl+Tab the choice is taken.
@@ -178,9 +184,18 @@ struct MainWindow : public Window {
     /// find_next / find_previous: the next or previous match of the last
     /// query from the cursor, around the ends; the find bar if there is none.
     void findNext(int step);
-    /// F8 / Shift+F8: through the matches of the last search, or the
-    /// annotations, whichever was used last.
+    /// F8 / Shift+F8: through the matches of the last search, the results
+    /// of find in project or references, or the annotations, whichever was
+    /// used last.
     void next(int step);
+    /// find_in_project (Alt+F): the query, the options and a file filter.
+    void showFindInProject();
+    /// Opens the result on the results view's line `line` (Enter, F2 in a
+    /// results view).
+    bool openResult(Editor &view, size_t line);
+    /// next_result / previous_result: the next or previous result of the
+    /// last results view.
+    void gotoResult(int step);
 
     /// restart_medit: starts medit again, the same program with the same
     /// arguments (also a rebuilt one); asks first if anything is unsaved.

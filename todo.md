@@ -148,8 +148,11 @@ generate vim tests from real vim
     - [x] Find bar in the editor's top right corner (popup anchors), every
           match shown (annotation ranges), Alt+C/W/R also in the terminal
     - [x] find_next / find_previous, F8/Shift+F8 after a search
-    - [ ] Results view (Enter/F2 to open, next/previous result)
-    - [ ] Find in project (form, file filter, job thread, open buffers)
+    - [x] Results view (Enter/F2 to open, F8/Shift+F8 next/previous)
+    - [x] Find in project (Alt+F; file filter with globs, job thread, open
+          buffers' unsaved text, binary and large files skipped)
+    - [ ] Results stream in as files are searched (now shown when done);
+          results' positions follow edits
     - [ ] Find references (LSP textDocument/references)
     - [ ] Later: replace, search history
 - [x] Scrolling with the mouse wheel, also in the terminal: 3 lines per

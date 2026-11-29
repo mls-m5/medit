@@ -14,6 +14,7 @@
 #include "plugin/run.h"
 #include "script/gitdiff.h"
 #include "script/gitlog.h"
+#include "script/searchresults.h"
 #include "script/standardcommands.h"
 #include "text/buffer.h"
 #include "text/cursorops.h"
@@ -1559,6 +1560,58 @@ TEST_CASE("Ctrl+F finds as you type, Enter and Up step, F8 goes on after") {
     ASSERT_NE(bar, nullptr);
     EXPECT_EQ(bar->query(), "draw(");
     key({Key::Escape});
+}
+
+TEST_CASE("find in project lists the matches, Enter opens one, F8 the next") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    auto key = [&](KeyEvent event) {
+        window._env->key(event);
+        window.keyPress(window._env);
+    };
+    auto type = [&](std::string_view text) {
+        for (char c : text) {
+            key({Key::Text, c});
+        }
+    };
+    file_watch_test::write(f.project / "a.txt", "x\nneedle here\n");
+    file_watch_test::write(f.project / "b.txt", "needle\nand needle\n");
+    file_watch_test::write(f.project / "c.md", "needle\n");
+    f.core.project().refreshNow();
+
+    key({Key::KeyCombination, 'F', Modifiers::Alt});
+    ASSERT_NE(window.popup(), nullptr);
+    type("needle");
+    key({Key::Tab}); // The file filter
+    type("*.txt");
+    key({Key::Text, '\n'});
+    EXPECT_EQ(window.popup(), nullptr);
+    EXPECT_TRUE(f.runUntil([&] {
+        return resultsFile(window.currentEditor()->buffer()) != nullptr;
+    }));
+    auto *editor = window.currentEditor();
+    auto *results = resultsFile(editor->buffer());
+    ASSERT_NE(results, nullptr);
+    EXPECT_EQ(results->results().size(), 3u); // Not the .md file
+    EXPECT_NE(editor->buffer().text().find("3 matches in 2 files"),
+              std::string::npos);
+
+    // The cursor is on the first result; Enter opens it there.
+    key({Key::Text, '\n'});
+    EXPECT_EQ(window.currentEditor()->path(), f.project / "a.txt");
+    EXPECT_EQ(window.currentEditor()->cursor().pos(), Position(0, 1));
+
+    key({Key::F8});
+    EXPECT_EQ(window.currentEditor()->path(), f.project / "b.txt");
+    EXPECT_EQ(window.currentEditor()->cursor().pos(), Position(0, 0));
+    key({Key::F8});
+    EXPECT_EQ(window.currentEditor()->cursor().pos(), Position(4, 1));
+    key({Key::F8, {}, Modifiers::Shift});
+    EXPECT_EQ(window.currentEditor()->cursor().pos(), Position(0, 0));
 }
 
 TEST_SUIT_END

@@ -16,8 +16,10 @@
 #include "modes/mode.h"
 #include "navigation/inavigation.h"
 #include "screen/iscreen.h"
+#include "script/findinproject.h"
 #include "script/gitdiff.h"
 #include "script/localenvironment.h"
+#include "script/searchresults.h"
 #include "script/staticcommandregister.h"
 #include "syntax/basichighligting.h"
 #include "syntax/iformat.h"
@@ -63,6 +65,10 @@ StaticCommandRegister MainWindowReg{{
      [](auto &&env) { env->mainWindow().selectConfiguration(); }},
     {"select_target", [](auto &&env) { env->mainWindow().selectTarget(); }},
     {"find", [](auto &&env) { env->mainWindow().showFindBar(); }},
+    {"find_in_project",
+     [](auto &&env) { env->mainWindow().showFindInProject(); }},
+    {"next_result", [](auto &&env) { env->mainWindow().gotoResult(1); }},
+    {"previous_result", [](auto &&env) { env->mainWindow().gotoResult(-1); }},
     {"find_next", [](auto &&env) { env->mainWindow().findNext(1); }},
     {"find_previous", [](auto &&env) { env->mainWindow().findNext(-1); }},
     {"next", [](auto &&env) { env->mainWindow().next(1); }},
@@ -642,7 +648,7 @@ std::vector<const Diagnostics::Diagnostic *> problems(Buffer &buffer) {
 } // namespace
 
 void MainWindow::showAnnotations() {
-    _nextIsSearch = false; // F8 goes through these now.
+    _nextKind = NextKind::Annotations; // F8 goes through these now.
     struct Place {
         std::filesystem::path path;
         Position position;
@@ -902,7 +908,9 @@ void MainWindow::showFindBar() {
         clearMatches(target->buffer());
         _lastQuery = raw->query();
         _lastOptions = raw->options();
-        _nextIsSearch = !_lastQuery.empty();
+        if (!_lastQuery.empty()) {
+            _nextKind = NextKind::Matches;
+        }
         triggerRedraw();
     });
     showPopup(popup);
@@ -937,12 +945,90 @@ void MainWindow::findNext(int step) {
 }
 
 void MainWindow::next(int step) {
-    if (_nextIsSearch) {
+    switch (_nextKind) {
+    case NextKind::Matches:
         findNext(step);
-    }
-    else {
+        break;
+    case NextKind::Results:
+        gotoResult(step);
+        break;
+    case NextKind::Annotations:
         gotoAnnotation(step);
+        break;
     }
+}
+
+void MainWindow::showFindInProject() {
+    auto query = _lastQuery;
+    if (auto *editor = currentEditor()) {
+        if (auto selection = editor->selection();
+            !selection.empty() &&
+            selection.begin().y() == selection.end().y()) {
+            query = toString(selection);
+        }
+    }
+    auto bar = std::make_shared<FindBar>(query, _lastOptions);
+    bar->filesField(_lastFiles);
+    bar->status(FString{"Enter", Palette::comment});
+    auto popup = std::make_shared<Popup>(this, FString{"Find in project"});
+    popup->content(bar);
+    popup->maxSize(80, 4);
+    auto *raw = bar.get();
+    auto weakPopup = std::weak_ptr{popup};
+    bar->onStep([this, raw, weakPopup](int) {
+        _lastQuery = raw->query();
+        _lastOptions = raw->options();
+        _lastFiles = raw->files();
+        // Closed: dropped after this key (this function belongs to it).
+        if (auto popup = weakPopup.lock()) {
+            popup->close();
+        }
+        findInProject(_env,
+                      ProjectSearch{_lastQuery, _lastOptions, _lastFiles});
+    });
+    showPopup(popup);
+}
+
+bool MainWindow::openResult(Editor &view, size_t line) {
+    auto *file = resultsFile(view.buffer());
+    if (!file) {
+        return false;
+    }
+    auto index = file->resultAt(line);
+    if (!index) {
+        return true; // A heading: nothing to open.
+    }
+    file->current = *index;
+    _lastResults = view.buffer().weak_from_this();
+    _nextKind = NextKind::Results;
+    auto &result = file->results().at(*index);
+    open(result.path,
+         static_cast<int>(result.begin),
+         static_cast<int>(result.line));
+    return true;
+}
+
+void MainWindow::gotoResult(int step) {
+    auto buffer = _lastResults.lock();
+    auto *file = buffer ? resultsFile(*buffer) : nullptr;
+    if (!file || file->results().empty()) {
+        statusMessage(FString{"no results"});
+        return;
+    }
+    const auto size = file->results().size();
+    auto index = file->current.value_or(step > 0 ? size - 1 : 0);
+    index = (index + size +
+             static_cast<size_t>(step % static_cast<int>(size) +
+                                 static_cast<int>(size))) %
+            size;
+    file->current = index;
+    auto &result = file->results().at(index);
+    open(result.path,
+         static_cast<int>(result.begin),
+         static_cast<int>(result.line));
+    statusMessage(FString{std::to_string(index + 1) + "/" +
+                          std::to_string(size) + "  " +
+                          result.path.filename().string()});
 }
 
 void MainWindow::askToRestart() {
@@ -1164,6 +1250,14 @@ bool MainWindow::keyPress(std::shared_ptr<IEnvironment> env) {
 
     /// In practice only check if the key if return or escape
     if (_interactions.keyPress(env)) {
+        return true;
+    }
+
+    // Enter in a results view opens the result (F2 too).
+    if (auto *editor = currentEditor();
+        editor && _inputFocus == editor && env->key().key == Key::Text &&
+        env->key().symbol == '\n' && resultsFile(editor->buffer()) &&
+        openResult(*editor, editor->cursor().y())) {
         return true;
     }
 
@@ -1638,6 +1732,11 @@ void MainWindow::closeEditor() {
 }
 
 void MainWindow::gotoDefinition() {
+    // In a results view: the result on the cursor's line.
+    if (auto *editor = currentEditor();
+        editor && openResult(*editor, editor->cursor().y())) {
+        return;
+    }
     // In a diff view: the file itself, on the line under the cursor.
     if (auto *editor = currentEditor()) {
         if (auto *diff = dynamic_cast<GitDiffFile *>(editor->buffer().file())) {
