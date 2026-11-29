@@ -457,6 +457,8 @@ std::string runGeneratedCase(const VimSubTest &test, Project &project) {
         throw std::runtime_error{"uses the main window"};
     });
     auto buffer = std::make_shared<Buffer>(start);
+    // As a file vim opens: the text there is not a change to undo.
+    buffer->history().clear();
     auto editor = Editor{nullptr, buffer};
     env->mock_editor_0.returnValueRef(editor);
     editor.cursor(start.position);

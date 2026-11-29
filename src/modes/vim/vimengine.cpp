@@ -181,6 +181,25 @@ std::optional<Position> endWord(const Text &text, Position p, bool big) {
 /// ge, gE: the end of the word before.
 std::optional<Position> backEndWord(const Text &text, Position p, bool big) {
     const auto cls = charClass(text.at(p), big);
+    if (cls == 0) {
+        // On a blank or an empty line: from the character before it.
+        auto prev = text.prev(p);
+        if (!prev) {
+            return std::nullopt;
+        }
+        p = *prev;
+        while (charClass(text.at(p), big) == 0) {
+            if (text.isEmpty(p.y())) {
+                return p;
+            }
+            auto before = text.prev(p);
+            if (!before) {
+                return Position{0, 0};
+            }
+            p = *before;
+        }
+        return p;
+    }
     // Off the word the cursor is in.
     while (cls != 0 && charClass(text.at(p), big) == cls) {
         auto prev = text.prev(p);
@@ -368,9 +387,14 @@ std::optional<Range> wordObject(
         }
     }
     if (around && !startsOnBlank && end >= len) {
-        // No blanks after the word: the blanks before it.
-        while (begin > 0 && charClass(text.at({begin - 1, y}), big) == 0) {
-            --begin;
+        // No blanks after the word: the blanks before it, unless they are
+        // the line's indentation.
+        auto before = begin;
+        while (before > 0 && charClass(text.at({before - 1, y}), big) == 0) {
+            --before;
+        }
+        if (before > 0) {
+            begin = before;
         }
     }
     return Range{{begin, y}, {end, y}, false};
@@ -401,7 +425,16 @@ std::optional<Range> pairObject(
         at = text.prev(*at);
     }
     if (!begin) {
-        return std::nullopt;
+        // Not inside a pair: the next one after the cursor (vim 9).
+        for (auto next = text.next(p); next; next = text.next(*next)) {
+            if (text.at(*next) == open) {
+                begin = *next;
+                break;
+            }
+        }
+        if (!begin) {
+            return std::nullopt;
+        }
     }
     depth = 0;
     std::optional<Position> end;
@@ -1108,6 +1141,12 @@ bool run(std::shared_ptr<IEnvironment> env, const Parsed &command) {
 
     // Remembered for `.`: the command; an insert's text is added when it
     // ends (see the vim insert mode).
+    if (isChange(command) && command.command != "u") {
+        state.undoCursors.push_back(cursor);
+        if (state.undoCursors.size() > 1000) {
+            state.undoCursors.erase(state.undoCursors.begin());
+        }
+    }
     if (isChange(command) && !state.isRepeating) {
         state.lastChange = command;
         state.lastChange.keys.clear();
@@ -1140,6 +1179,9 @@ bool run(std::shared_ptr<IEnvironment> env, const Parsed &command) {
             return false;
         }
         const auto &op = command.op;
+        if (!range->linewise && range->begin == range->end && op != "c") {
+            return false; // Nothing to act on (dw on an empty line).
+        }
         const auto content = rangeText(buffer, text, *range);
         if (op == "y") {
             storeRegister(*env, command.reg, content, range->linewise, true);
@@ -1441,9 +1483,18 @@ bool run(std::shared_ptr<IEnvironment> env, const Parsed &command) {
                 break;
             }
             editor.undoMajor();
+            auto before = std::optional<Position>{};
+            if (!state.undoCursors.empty()) {
+                before = state.undoCursors.back();
+                state.undoCursors.pop_back();
+            }
             auto p = *start;
             if (p.x() == std::numeric_limits<size_t>::max()) {
-                p = Position{Text{buffer}.firstNonBlank(p.y()), p.y()};
+                // A line put back: at most its first non-blank, and not
+                // after where the cursor was before the change.
+                const auto first = Text{buffer}.firstNonBlank(p.y());
+                p = Position{before ? std::min(before->x(), first) : first,
+                             p.y()};
             }
             setCursor(editor, state, p, false);
         }

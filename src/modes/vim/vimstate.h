@@ -36,6 +36,9 @@ struct State {
     int insertCount = 0;
     std::vector<KeyEvent> insertKeys;
 
+    /// The cursor before each change, for where u puts it.
+    std::vector<Position> undoCursors;
+
     /// Marks (m, ', `).
     std::map<char32_t, Position> marks;
 

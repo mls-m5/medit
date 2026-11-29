@@ -8,6 +8,7 @@
 #include "script/ienvironment.h"
 #include "text/buffer.h"
 #include "text/cursorops.h"
+#include "text/cursorrangeops.h"
 #include "text/fstring.h"
 #include "views/editor.h"
 
@@ -89,6 +90,11 @@ public:
         }
         if (state.insertCount > 1) {
             state.insertKeys.push_back(key);
+        }
+        if (key.key == Key::Text && key.symbol == '\n' &&
+            key.modifiers == Modifiers::None) {
+            typeInInsert(editor, key); // As vim's autoindent
+            return true;
         }
         return _inner->keyPress(env);
     }
@@ -214,7 +220,18 @@ void typeInInsert(Editor &editor, const KeyEvent &key) {
         return;
     }
     if (key.symbol == '\n') {
-        editor.cursor(copyIndentation(split(cursor)));
+        // The blanks after the cursor go; the new line gets the indentation.
+        auto &buffer = cursor.buffer();
+        const auto line = FString{buffer.lineAt(cursor.y())};
+        auto end = cursor.x();
+        while (end < line.size() &&
+               (line.at(end).c == ' ' || line.at(end).c == '\t')) {
+            ++end;
+        }
+        if (end > cursor.x()) {
+            erase(CursorRange{cursor, Cursor{buffer, end, cursor.y()}});
+        }
+        editor.cursor(copyIndentation(split(Cursor{buffer, cursor.pos()})));
         return;
     }
     editor.cursor(insert(key.symbol, cursor));

@@ -1,19 +1,6 @@
 # Generated cases where medit differs from vim, with what differed.
 # Written by the VimGenerated test with MEDIT_WRITE_VIM_DIFFERENCES=1.
-combination 82: da(cbX<esc>	text: 'int main(int argc, char **argv) {\n    return foo(a, "b c", 'd');\n}' instead of 'int X {\n    return foo(a, "b c", 'd');\n}'; cursor: 0,0 instead of 4,0; 
-combination 91: dduxu	cursor: 4,2 instead of 0,2; 
 combination 115: dd.ciwX<esc>	text: 'hello there, you.\nX' instead of 'hello there, youX'; cursor: 0,1 instead of 16,0; 
-combination 148: diwyiwP	text: 'int main(int argc, char **argv) {\n    return foo(a, "b c", 'd');\n' instead of 'int main(int argc, char **argv) {\n    return foo(a, "b c", 'd');\n;\n'; cursor: 0,2 instead of 29,1; 
-combination 150: ywPa\nX<esc>	text: 'one two  \nX  three\nfour-five six_seven\n    eight' instead of 'one two  \nXthree\nfour-five six_seven\n    eight'; 
+combination 148: diwyiwP	text: 'int main(int argc, char **argv) {\n    return foo(a, "b c", 'd');\n}' instead of 'int main(int argc, char **argv) {\n    return foo(a, "b c", 'd');\n;\n'; cursor: 0,2 instead of 29,1; 
 combination 152: 2dwciwX<esc>u	cursor: 0,3 instead of 17,2; 
-combination 165: djci(X<esc>	text: 'int main(int argc, char **argv) {' instead of 'int main(X) {'; cursor: 0,0 instead of 9,0; 
 combination 193: ci(X<esc>ddu	cursor: 0,2 instead of 2,2; 
-edit 92: di(	text: 'int main(int argc, char **argv) {\n    return foo(a, "b c", 'd');\n}' instead of 'int main(int argc, char **argv) {\n    return foo();\n}'; cursor: 32,0 instead of 15,1; 
-edit 94: da(	text: 'int main(int argc, char **argv) {\n    return foo(a, "b c", 'd');\n}' instead of 'int main {\n    return foo(a, "b c", 'd');\n}'; cursor: 0,0 instead of 8,0; 
-edit 97: ci(X<esc>	text: 'int main(int argc, char **argv){\n    return foo(a, "b c", 'd');\n}' instead of 'int main(int argc, char **argv) {\n    return foo(X);\n}'; cursor: 31,0 instead of 15,1; 
-edit 341: dwu	text: '' instead of 'hello there, you.\n\n  second line here\nlast'; cursor: 0,0 instead of 0,1; 
-edit 438: daw	text: 'one two  three\nfour-five six_seven\n' instead of 'one two  three\nfour-five six_seven\n    '; cursor: 0,2 instead of 3,2; 
-edit 439: daw	text: 'one two  three\nfour-five six_seven\n' instead of 'one two  three\nfour-five six_seven\n    '; cursor: 0,2 instead of 3,2; 
-insert 37: a\nX<esc>	text: 'int main(int argc, char **argv) {\n \n X   return foo(a, "b c", 'd');\n}' instead of 'int main(int argc, char **argv) {\n \n Xreturn foo(a, "b c", 'd');\n}'; 
-motion 173: ge	cursor: 0,1 instead of 16,0; 
-visual 27: vi(	cursor: 32,0 instead of 27,1; no or another visual anchor; 
