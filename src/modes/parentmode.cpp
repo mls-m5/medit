@@ -8,7 +8,6 @@
 
 std::shared_ptr<IMode> createParentMode() {
     auto &sc = StandardCommands::get();
-    using Ptr = StandardCommands::EnvPtrT;
     // Binds `key` to `f` as before, and shows `key` as the shortcut of the
     // command `name` (e.g. in the command palette). Only for display.
     auto named = [&sc](KeyEvent key, CommandT f, const std::string &name) {

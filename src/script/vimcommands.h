@@ -60,7 +60,7 @@ struct VimMotionResult {
     vim::MatchType match;
     std::function<EditorCursor(EditorCursor, int)> f;
 
-    operator bool const() {
+    operator bool() const {
         return match == vim::MatchType::Match && f;
     }
 };

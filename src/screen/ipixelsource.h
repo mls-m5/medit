@@ -14,5 +14,7 @@ public:
         void;
 #endif
 
+    virtual ~IPixelSource() = default;
+
     virtual PixelReturnType readPixels() = 0;
 };

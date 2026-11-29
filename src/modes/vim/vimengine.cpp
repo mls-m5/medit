@@ -555,10 +555,6 @@ std::optional<Range> textObject(const Text &text,
 
 // ---- Registers -------------------------------------------------------------
 
-std::string toText(const FString &text) {
-    return std::string{text};
-}
-
 void storeRegister(IEnvironment &env,
                    char32_t name,
                    const std::string &text,
@@ -1189,11 +1185,7 @@ bool run(std::shared_ptr<IEnvironment> env, const Parsed &command) {
         if (op == "y") {
             storeRegister(*env, command.reg, content, range->linewise, true);
             if (range->linewise) {
-                const auto line = range->begin.y();
-                setCursor(editor,
-                          state,
-                          {line == cursor.y() ? cursor.x() : cursor.x(), line},
-                          true);
+                setCursor(editor, state, {cursor.x(), range->begin.y()}, true);
             }
             else {
                 setCursor(editor, state, range->begin, false);

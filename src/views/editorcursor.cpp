@@ -22,16 +22,16 @@ EditorCursor EditorCursor::fix() const {
 }
 
 EditorCursor::EditorCursor(Editor &editor, Position position)
-    : _editor{&editor}
-    , _position{position} {}
+    : _position{position}
+    , _editor{&editor} {}
 
 EditorCursor::EditorCursor(Editor &editor)
-    : _editor{&editor}
-    , _position{editor.cursor().pos()} {}
+    : _position{editor.cursor().pos()}
+    , _editor{&editor} {}
 
 EditorCursor::EditorCursor(Editor &editor, Cursor cursor)
-    : _editor{&editor}
-    , _position{cursor.pos()} {}
+    : _position{cursor.pos()}
+    , _editor{&editor} {}
 
 Cursor EditorCursor::cursor() const {
     return {_editor->buffer(), _position.x(), _position.y()};

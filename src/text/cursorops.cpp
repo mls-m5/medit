@@ -161,7 +161,6 @@ Cursor join(Cursor cursor) {
 }
 
 Cursor split(Cursor cursor) {
-    auto &buffer = cursor.buffer();
     auto &lines = cursor.buffer().lines();
     if (lines.empty()) {
         insert('\n', cursor.buffer().end());
@@ -171,7 +170,6 @@ Cursor split(Cursor cursor) {
         return fix(cursor);
     }
     else {
-        const auto &line = lines.at(cursor.y());
         cursor.buffer().apply({"", "\n", cursor});
         return {cursor.buffer(), 0, cursor.y() + 1};
     }

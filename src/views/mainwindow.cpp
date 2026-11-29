@@ -125,8 +125,8 @@ StaticCommandRegister MainWindowReg{{
 MainWindow::MainWindow(CoreEnvironment &core,
                        IScreen &screen,
                        ThreadContext &context)
-    : Window{nullptr}
-    , View(nullptr, 100, 100)
+    : View(nullptr, 100, 100)
+    , Window{nullptr}
     , _screen{screen}
     , _editors{}
     , _interactions{*this}
@@ -1522,7 +1522,7 @@ bool MainWindow::keyPress(std::shared_ptr<IEnvironment> env) {
     }
     if (_inputFocus == currentEditor() && _completeView->visible()) {
         if (_completeView->keyPress(env)) {
-            if (auto e = currentEditor()) {
+            if (currentEditor()) {
                 env->core().files().updateHighlighting();
             }
             return true; // Otherwise give key events to editor

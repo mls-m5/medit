@@ -81,7 +81,9 @@ Position toMeditPosition(lsp::Position pos, bool offset = false) {
     return Position(pos.character - 1 * offset, pos.line - 1 * offset);
 }
 
-CursorRange toMeditRange(Buffer &b, lsp::Range range, bool offset = false) {
+[[maybe_unused]] CursorRange toMeditRange(Buffer &b,
+                                          lsp::Range range,
+                                          bool offset = false) {
     return CursorRange{b,
                        toMeditPosition(range.start, offset),
                        toMeditPosition(range.end, offset)};
@@ -427,8 +429,6 @@ bool LspPlugin::updateBuffer(Buffer &buffer) {
     if (!i) {
         return false;
     }
-
-    auto &config = i->config;
 
     auto &oldVersion = _bufferVersions[buffer.path().string()];
 

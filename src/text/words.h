@@ -35,7 +35,7 @@ public:
             }
 
             return *this;
-        };
+        }
 
         CursorRange operator*() {
             return range;

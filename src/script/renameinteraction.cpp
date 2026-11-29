@@ -108,7 +108,6 @@ void renameVerifiedCallback(std::shared_ptr<IEnvironment> env,
 }
 
 void beginRenameInteraction(std::shared_ptr<IEnvironment> env) {
-    auto &e = env->editor();
     auto &renamePlugins = env->core().plugins().get<IRename>();
 
     for (auto &rename : renamePlugins) {

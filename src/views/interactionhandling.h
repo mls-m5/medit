@@ -12,7 +12,7 @@ struct InteractionHandling {
     InteractionHandling &operator=(InteractionHandling &&) = delete;
     ~InteractionHandling() = default;
     InteractionHandling(MainWindow &window)
-        : _window{window} {};
+        : _window{window} {}
 
     using InteractionCallback =
         std::function<void(std::shared_ptr<IEnvironment>, const Interaction &)>;

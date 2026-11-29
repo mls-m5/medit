@@ -40,7 +40,7 @@ bool MarkdownNavigation::gotoSymbol(std::shared_ptr<IEnvironment> env) {
 
     size_t rightBracket = FString::npos;
 
-    for (int i = cursor.x() + 1; i < line.size(); ++i) {
+    for (size_t i = cursor.x() + 1; i < line.size(); ++i) {
         auto c = line.at(i);
 
         if (c == ']') {

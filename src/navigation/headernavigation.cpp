@@ -7,7 +7,7 @@
 
 namespace {
 
-std::optional<std::string> getIncludeName(IEnvironment &env) {
+[[maybe_unused]] std::optional<std::string> getIncludeName(IEnvironment &env) {
     // TODO: This function has been broken
     auto cursor = env.editor().cursor();
     auto line = ::line(cursor);
@@ -39,7 +39,8 @@ std::optional<std::string> getIncludeName(IEnvironment &env) {
     return includeName;
 }
 
-bool openIncludeByName(std::shared_ptr<IEnvironment> scope, std::string name) {
+[[maybe_unused]] bool openIncludeByName(std::shared_ptr<IEnvironment> scope,
+                                        std::string name) {
     //    auto files = scope->env().project().files();
 
     //    for (auto &path : files) {

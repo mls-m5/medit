@@ -15,7 +15,7 @@ class JobQueue : public IJobQueue {
 
 public:
     JobQueue()
-        : _tv{"JobQueue"} {};
+        : _tv{"JobQueue"} {}
     JobQueue(JobQueue &&) = delete;
     JobQueue &operator=(JobQueue &&) = delete;
     JobQueue(const JobQueue &) = delete;

@@ -8,8 +8,8 @@
 #include "text/buffer.h"
 
 InputBox::InputBox(IWindow *parent, FString title, std::string defaultValue)
-    : Window{parent}
-    , View{parent}
+    : View{parent}
+    , Window{parent}
     , _entry{parent, std::make_shared<Buffer>()}
     , _title{title} {
     x(10);

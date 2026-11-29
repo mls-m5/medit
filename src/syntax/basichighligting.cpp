@@ -363,7 +363,7 @@ bool BasicHighlighting::highlightStatic(Buffer &buffer) {
         if (auto f = buffer.file()) {
             return getWordList(f->path());
         }
-        return (decltype(wordListCpp) *){};
+        return static_cast<decltype(wordListCpp) *>(nullptr);
     }();
 
     if (!wordList) {

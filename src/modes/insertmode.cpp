@@ -8,7 +8,6 @@
 #include "views/editor.h"
 
 std::shared_ptr<IMode> createInsertMode() {
-    using Ptr = StandardCommands::EnvPtrT;
     auto &sc = StandardCommands::get();
 
     auto map = KeyMap{{

@@ -53,8 +53,8 @@ std::vector<std::string> buildDirectoryConfigurations(
     return ret;
 }
 
-std::string translateInclude(std::string flag,
-                             const std::filesystem::path &root) {
+[[maybe_unused]] std::string translateInclude(
+    std::string flag, const std::filesystem::path &root) {
     if (starts_with(flag, "-I") && flag.size() > 2) {
         if (flag.at(2) != '/') {
             flag = "-I" + (root / flag.substr(2)).string();

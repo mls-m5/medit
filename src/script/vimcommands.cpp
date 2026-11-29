@@ -111,7 +111,7 @@ CursorRange vimInner(char c, Cursor cursor) {
     return ::inner(cursor, c, matchingChar);
 }
 
-CursorRange around(char c, Cursor cursor) {
+[[maybe_unused]] CursorRange around(char c, Cursor cursor) {
     auto range = vimInner(c, cursor);
 
     range.beginPosition(left(range.begin()));
@@ -304,7 +304,7 @@ ActionResultT findVimAction(FStringView buffer, VimMode modeName) {
             auto cursor = editor.cursor();
             auto repetitions = editor.mode().repetitions();
             auto end = cursor;
-            for (size_t i = 0; i < repetitions; ++i) {
+            for (int i = 0; i < repetitions; ++i) {
                 end = right(end);
             }
             replace({cursor, end},

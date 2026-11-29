@@ -6,27 +6,68 @@ enable_testing()
 project(medit)
 
 add_subdirectory(lib)
-add_subdirectory(src)
 
 
-if(CMAKE_COMPILER_IS_GNUCXX)
-    add_compile_options(
-        -pedantic
+option(MEDIT_WARNINGS_AS_ERRORS "Fail the build on compiler warnings" OFF)
+option(MEDIT_CLANG_TIDY "Run clang-tidy (.clang-tidy) on medit's sources while building" OFF)
+
+# Warnings for medit's own code, through medit_common (not for lib/).
+add_library(medit_warnings INTERFACE)
+if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    target_compile_options(
+        medit_warnings
+        INTERFACE
         -Wall
         -Wextra
+        -Wpedantic
+        -Wnon-virtual-dtor
         -Woverloaded-virtual
+        -Wimplicit-fallthrough
+        -Wformat=2
+        -Wcast-align
+        -Wextra-semi
+        -Wold-style-cast
         -Winit-self
         -Wunreachable-code
         -Wno-unused-parameter
         -Wno-variadic-macros
+        # Designated initializers leave out members with defaults on purpose.
+        -Wno-missing-field-initializers
         )
+    if (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+        # GCC's finds real ones too, but also many in inlined std code.
+        target_compile_options(medit_warnings INTERFACE -Wnull-dereference)
+    endif()
+    if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+        target_compile_options(
+            medit_warnings
+            INTERFACE
+            -Wsuggest-override
+            -Wduplicated-cond
+            -Wduplicated-branches
+            -Wlogical-op
+            )
+    endif()
+    if (MEDIT_WARNINGS_AS_ERRORS)
+        target_compile_options(medit_warnings INTERFACE -Werror)
+    endif()
+endif()
 
-endif(CMAKE_COMPILER_IS_GNUCXX)
+if (MEDIT_CLANG_TIDY)
+    find_program(CLANG_TIDY_EXE NAMES clang-tidy REQUIRED)
+    # Set before the targets in src/ and test/ are made; lib/ is added
+    # without it. Headers only from this repository's src/ and include/.
+    set(CMAKE_CXX_CLANG_TIDY
+        ${CLANG_TIDY_EXE}
+        "--header-filter=^${CMAKE_SOURCE_DIR}/(src|include)/")
+endif()
 
 add_library(
     medit_common
     INTERFACE
     )
+
+add_subdirectory(src)
 
 target_include_directories(
     medit_common
@@ -45,6 +86,7 @@ target_link_libraries(
     json
     ${CMAKE_THREAD_LIBS_INIT}
     nlohmann_json::nlohmann_json
+    medit_warnings
     )
 
 target_compile_features(

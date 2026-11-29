@@ -19,6 +19,11 @@ FetchContent_MakeAvailable(json)
 # --- json.h ----------------------------
 
 add_subdirectory(json.h)
+# As system headers: medit's warnings are for medit's own code.
+get_target_property(JSON_H_INCLUDES json INTERFACE_INCLUDE_DIRECTORIES)
+set_target_properties(
+    json
+    PROPERTIES INTERFACE_SYSTEM_INCLUDE_DIRECTORIES "${JSON_H_INCLUDES}")
 
 # --- Threads ---------------------------
 

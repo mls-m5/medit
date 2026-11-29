@@ -12,17 +12,17 @@ class Archive;
 
 template <typename T>
 concept HasVisit = requires(T value, Archive &archive) {
-    { value.visit(archive) };
+    {value.visit(archive)};
 };
 
 template <typename T>
 concept HasGlobalVisit = requires(T value, Archive &archive) {
-    { visit(archive, value) };
+    {visit(archive, value)};
 };
 
 template <typename T>
 concept HasGlobalSaveLoad = requires(T value, Archive &archive) {
-    { save(archive, value), load(archive, value) };
+    {save(archive, value), load(archive, value)};
 };
 
 template <typename T>
@@ -56,7 +56,7 @@ public:
     virtual bool handle(Sv, std::string &) = 0;
 
     template <typename T>
-        requires HasVisit<T>
+    requires HasVisit<T>
     bool operator()(Sv name, T &value) {
         if (!beginChild(name)) {
             return false;
@@ -68,7 +68,7 @@ public:
     }
 
     template <typename T>
-        requires HasGlobalVisit<T>
+    requires HasGlobalVisit<T>
     bool operator()(Sv name, T &value) {
         if (!beginChild(name)) {
             return false;
@@ -79,7 +79,7 @@ public:
     }
 
     template <typename T>
-        requires HasGlobalSaveLoad<T>
+    requires HasGlobalSaveLoad<T>
     bool operator()(Sv name, T &value) {
         if (!beginChild(name)) {
             return false;
@@ -148,7 +148,7 @@ public:
     /// Shorthand for reading a value
     template <typename T>
     T get(Sv name) {
-        T ret;
+        T ret{};
         (*this)(name, ret);
         return ret;
     }

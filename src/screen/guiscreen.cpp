@@ -360,7 +360,8 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
     }
 
     void resizeInternal(int width, int height, bool shouldUpdateWindow = true) {
-        if (width == this->_width && height == this->_height) {
+        if (static_cast<size_t>(width) == this->_width &&
+            static_cast<size_t>(height) == this->_height) {
             return;
         }
 
@@ -414,9 +415,10 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
 
     void renderLine(size_t y, FStringView str) {
         _tv();
-        for (size_t x = 0; x < str.size() && x < _screen->canvas.width; ++x) {
+        const auto width = static_cast<size_t>(_screen->canvas.width);
+        for (size_t x = 0; x < str.size() && x < width; ++x) {
             auto c = str.at(x);
-            if (charColumns(c.c) == 2 && x + 1 < _screen->canvas.width) {
+            if (charColumns(c.c) == 2 && x + 1 < width) {
                 _wideCells.push_back(
                     {static_cast<int>(x), static_cast<int>(y)});
             }
@@ -431,7 +433,7 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
                 _screen->cache.getCharacter(_renderer, std::string_view{c.c});
 
             auto style = [&]() -> Style & {
-                if (c.f < _styles.size()) {
+                if (static_cast<size_t>(c.f) < _styles.size()) {
                     return _styles.at(c.f);
                 }
                 return _styles.front();
@@ -724,7 +726,6 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
             auto mod = SDL_GetModState();
 
             if (mod & KMOD_CTRL) {
-                auto sym = sdlEvent.key.keysym.sym;
                 if (ch == '+') {
                     enlargeText();
                     return NullEvent{};
@@ -844,8 +845,6 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
             std::this_thread::sleep_for(1ms);
         }
         auto l = std::lock_guard{refreshMutex};
-        auto rect = sdl::Rect{
-            0, 0, static_cast<int>(pixelWidth), static_cast<int>(pixelHeight)};
         auto surface = sdl::Surface::create(0,
                                             pixelWidth,
                                             pixelHeight,

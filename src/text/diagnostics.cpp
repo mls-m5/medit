@@ -22,7 +22,7 @@ void Diagnostics::publish(std::string source, std::vector<Diagnostic> data) {
 
 Diagnostics::Diagnostic *Diagnostics::findLineDiagnostic(int line) {
     for (auto &item : _list) {
-        if (item.range.begin.y() == line)
+        if (item.range.begin.y() == static_cast<size_t>(line))
             return &item;
     }
     return nullptr;

@@ -37,6 +37,9 @@ void connectBreakpoints(std::shared_ptr<IEnvironment> env) {
     auto breakpointCallback =
         [wenv = env->weak_from_this()](const BreakpointList &infos) {
             auto env = wenv.lock();
+            if (!env) {
+                return; // medit is closing.
+            }
             /// Todo create some indicator
             env->context().guiQueue().addTask([infos = std::move(infos), env] {
                 for (auto &it : infos) {
@@ -89,6 +92,9 @@ void debug(std::shared_ptr<IEnvironment> env) {
 
     auto print = [wenv = env->weak_from_this()](std::string_view str) {
         auto env = wenv.lock();
+        if (!env) {
+            return; // medit is closing.
+        }
         env->context().guiQueue().addTask([env, str = std::string{str}] {
             env->console().buffer().pushBack(str);
             auto cursor = env->console().buffer().end();
@@ -98,6 +104,9 @@ void debug(std::shared_ptr<IEnvironment> env) {
     };
     auto printDebug = [wenv = env->weak_from_this()](std::string_view str) {
         auto env = wenv.lock();
+        if (!env) {
+            return; // medit is closing.
+        }
         env->context().guiQueue().addTask([env, str = std::string{str}] {
             env->console().buffer().pushBack(FString{str, Palette::comment});
             auto cursor = env->console().buffer().end();
@@ -108,6 +117,9 @@ void debug(std::shared_ptr<IEnvironment> env) {
 
     auto statusMessage = [wenv = env->weak_from_this()](std::string_view str) {
         auto env = wenv.lock();
+        if (!env) {
+            return; // medit is closing.
+        }
         env->context().guiQueue().addTask([env, str = std::string{str}] {
             env->statusMessage(FString{str});
         });
@@ -118,6 +130,9 @@ void debug(std::shared_ptr<IEnvironment> env) {
     auto stateCallback = [wenv = env->weak_from_this()](DebuggerState state) {
         debugging = state.state != DebuggerState::Stopped;
         auto env = wenv.lock();
+        if (!env) {
+            return; // medit is closing.
+        }
         if (state.state == DebuggerState::Running) {
             return;
             env->statusMessage(FString{"running application"});

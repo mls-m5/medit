@@ -25,6 +25,13 @@ target_link_libraries(
     medit_plugins
     )
 
+# The mocks are declared as MOCK_METHOD(...); with a semicolon. On the
+# sources, as those options come after medit_warnings' -Wextra-semi.
+get_target_property(MEDIT_TEST_SOURCES medit_tests SOURCES)
+set_source_files_properties(
+    ${MEDIT_TEST_SOURCES}
+    PROPERTIES COMPILE_OPTIONS -Wno-extra-semi)
+
 target_include_directories(
     medit_tests
     PUBLIC

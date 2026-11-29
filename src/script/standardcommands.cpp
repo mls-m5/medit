@@ -43,7 +43,6 @@ int numRepeats(std::shared_ptr<IEnvironment> env) {
 
 namespace {
 StandardCommands create() {
-    using Ptr = StandardCommands::EnvPtrT;
 
 #define DEF(name)                                                              \
     commands.namedCommands[#name] =                                            \
