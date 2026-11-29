@@ -684,6 +684,12 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
                     static_cast<int>(keyEvent.modifiers) |
                     static_cast<int>(Modifiers::Shift));
             }
+            // Shift+Tab (indents back a selection).
+            if (keyEvent.key == Key::Tab &&
+                keyEvent.modifiers == Modifiers::None &&
+                (sdl::modState() & KMOD_SHIFT)) {
+                keyEvent.modifiers = Modifiers::Shift;
+            }
             // Ctrl+Shift+Tab: the one shortcut with Shift (the previous
             // buffer); elsewhere Shift is in the text itself.
             if (keyEvent.key == Key::Tab &&

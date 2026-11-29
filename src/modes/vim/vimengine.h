@@ -37,6 +37,10 @@ std::optional<Range> operatorRange(Editor &editor,
 /// Runs `command`. @return false if it could not be run (vim beeps).
 bool run(std::shared_ptr<IEnvironment> env, const Parsed &command);
 
+/// Tab and Shift+Tab in visual mode: the selected lines one step right or
+/// left (indentUnit), the selection kept on its text.
+void shiftSelection(Editor &editor, bool right);
+
 /// Runs `command` in visual mode: a motion moves the cursor (the anchor
 /// stays), an object selects, an operator acts on the selection (whole
 /// lines if `linewise`) and ends visual mode.

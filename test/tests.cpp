@@ -43,6 +43,7 @@
 #include "sidebarfocus_test.cpp"
 // After sidebarfocus_test.cpp: uses its window fixture.
 #include "popup_test.cpp"
+#include "editingkeys_test.cpp"
 // After popup_test.cpp: uses its grid.
 #include "form_test.cpp"
 #include "timer_test.cpp"

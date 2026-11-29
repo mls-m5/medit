@@ -50,3 +50,17 @@ void deindent(std::shared_ptr<IEnvironment> env) {
 
     editor.buffer().history().markMajor();
 }
+
+bool wantsTabs(const std::filesystem::path &path) {
+    const auto name = path.filename().string();
+    return name == "Makefile" || name == "makefile" || name == "GNUmakefile" ||
+           path.extension() == ".mk";
+}
+
+std::string indentUnit(Editor &editor) {
+    if (wantsTabs(editor.path())) {
+        return "\t";
+    }
+    const auto width = editor.bufferView().tabWidth();
+    return std::string(width ? width : 4, ' ');
+}

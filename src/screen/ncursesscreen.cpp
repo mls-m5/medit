@@ -41,6 +41,8 @@ const auto keytranslations = std::map<int, KeyTranslation>{
     {KEY_CANCEL, {Key::Cancel}},
     {KEY_DC, {Key::Delete}},
     {KEY_STAB, {Key::Tab}},
+    // Shift+Tab, as the GUI sends it.
+    {KEY_BTAB, {Key::KeyCombination, '\t', Modifiers::Shift}},
     {KEY_F(1), {Key::F1}},
     {KEY_F(2), {Key::F2}},
     {KEY_F(3), {Key::F3}},

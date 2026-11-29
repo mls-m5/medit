@@ -44,7 +44,8 @@ enum class Modifiers {
     None = 0,
     Ctrl = 1 << 0,
     Alt = 1 << 1,
-    /// Only for Ctrl+Shift+Tab and Shift+F8: text keys come shifted already.
+    /// Only for Ctrl+Shift+Tab, Shift+Tab and Shift+F8: text keys come
+    /// shifted already.
     Shift = 1 << 2,
 };
 

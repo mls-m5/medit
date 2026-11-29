@@ -167,6 +167,16 @@ public:
         const auto isCtrl = (static_cast<int>(key.modifiers) &
                              static_cast<int>(Modifiers::Ctrl)) != 0;
         const auto vimFirst = isCtrl && !ctrlShortcutsFirst;
+        if (key.key == Key::Tab && key.modifiers == Modifiers::None) {
+            state.parser.reset();
+            shiftSelection(editor, true);
+            return true;
+        }
+        if (key == KeyEvent{Key::KeyCombination, '\t', Modifiers::Shift}) {
+            state.parser.reset();
+            shiftSelection(editor, false);
+            return true;
+        }
         if (auto undo = undoCommand(key)) {
             state.parser.reset();
             editor.clearSelection();

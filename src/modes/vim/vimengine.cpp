@@ -4,6 +4,7 @@
 #include "modes/vim/vimmodes.h"
 #include "modes/vim/vimstate.h"
 #include "script/ienvironment.h"
+#include "script/indent.h"
 #include "script/standardcommands.h"
 #include "text/buffer.h"
 #include "text/cursorops.h"
@@ -675,9 +676,12 @@ void changeCase(Buffer &buffer,
     }
 }
 
-void shiftLines(
-    Buffer &buffer, size_t first, size_t last, bool right, int times) {
-    const auto unit = std::string{"    "};
+void shiftLines(Buffer &buffer,
+                size_t first,
+                size_t last,
+                bool right,
+                int times,
+                const std::string &unit = "    ") {
     for (auto y = first; y <= last && y < buffer.lines().size(); ++y) {
         const auto text = Text{buffer};
         if (text.isEmpty(y)) {
@@ -1539,6 +1543,35 @@ bool run(std::shared_ptr<IEnvironment> env, const Parsed &command) {
         return true;
     }
     return false;
+}
+
+void shiftSelection(Editor &editor, bool right) {
+    auto anchor = editor.selectionAnchor();
+    if (!anchor) {
+        return;
+    }
+    auto &buffer = editor.buffer();
+    auto cursor = editor.cursor().pos();
+    auto from = anchor->pos();
+    const auto first = std::min(from.y(), cursor.y());
+    const auto last = std::max(from.y(), cursor.y());
+    // The selection keeps its characters: its ends move with the text.
+    auto lengths = std::vector<size_t>{};
+    for (auto y = first; y <= last; ++y) {
+        lengths.push_back(buffer.lineAt(y).size());
+    }
+    shiftLines(buffer, first, last, right, 1, indentUnit(editor));
+    auto moved = [&](Position p) {
+        const auto before = lengths.at(p.y() - first);
+        const auto after = buffer.lineAt(p.y()).size();
+        const auto x = after >= before          ? p.x() + (after - before)
+                       : p.x() > before - after ? p.x() - (before - after)
+                                                : 0;
+        return Position{x, p.y()};
+    };
+    editor.selectionAnchor(Cursor{buffer, moved(from)});
+    editor.cursor(Cursor{buffer, moved(cursor)}, false);
+    buffer.history().markMajor();
 }
 
 bool runVisual(std::shared_ptr<IEnvironment> env,
