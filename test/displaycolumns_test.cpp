@@ -126,6 +126,41 @@ TEST_CASE("lines with wide characters wrap by columns, keeping all text") {
     EXPECT_EQ(rows.at(1), "お");
 }
 
+TEST_CASE("long lines wrap at the column limit, or at the edge without one") {
+    auto view =
+        display_columns_test::View{"abcdefghijklmnop\n", "/tmp/c.txt", 12};
+    view.editor.bufferView().columnLimit(5);
+    auto rows = view.rows();
+    EXPECT_EQ(rows.at(0), "abcde");
+    EXPECT_EQ(rows.at(1), "fghij");
+
+    view.editor.bufferView().columnLimit(0);
+    rows = view.rows();
+    EXPECT_EQ(rows.at(0), "abcdefghijkl");
+    EXPECT_EQ(rows.at(1), "mnop");
+}
+
+TEST_CASE("the text area is shaded after the column limit") {
+    auto view = display_columns_test::View{"ab\n", "/tmp/c.txt", 12};
+    auto shadedFrom = [&] {
+        auto screen = MockScreen{};
+        screen.mock_draw_3.nice();
+        auto from = size_t{0};
+        screen.mock_draw_3.onCall([&](size_t x, size_t y, FStringView text) {
+            if (y == 0 && !text.empty() && text.front().f == Palette::outside &&
+                text.front().c == ' ') {
+                from = x - 4;
+            }
+        });
+        view.editor.bufferView().draw(screen);
+        return from;
+    };
+    view.editor.bufferView().columnLimit(8);
+    EXPECT_EQ(shadedFrom(), 8u);
+    view.editor.bufferView().columnLimit(0);
+    EXPECT_EQ(shadedFrom(), 0u); // None
+}
+
 TEST_CASE("the cursor and clicks find the right character") {
     auto view = display_columns_test::View{"あいbc\n\tx\n", "/tmp/c.txt", 20};
     view.rows();

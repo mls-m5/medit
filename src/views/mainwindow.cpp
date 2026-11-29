@@ -2011,6 +2011,11 @@ void MainWindow::applyEditorSettings() {
 
 void MainWindow::applyEditorSettings(Editor &editor) {
     editor.bufferView().tabWidth(_tabWidth);
+    // The editors only: the console keeps its own.
+    if (&editor != _console.get()) {
+        editor.bufferView().columnLimit(
+            _env->core().project().settings().columnLimit.value_or(80));
+    }
     editor.bufferView().asciiSigns(_env->core().project().settings().signs ==
                                    "ascii");
     if (editor.verticalByColumn() != _verticalByColumn) {

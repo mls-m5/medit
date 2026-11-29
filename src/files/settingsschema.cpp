@@ -280,6 +280,30 @@ std::vector<SettingInfo> createSchema() {
     };
     ret.push_back(std::move(signs));
 
+    auto limit = SettingInfo{};
+    limit.key = "column_limit";
+    limit.section = "Display";
+    limit.type = SettingInfo::Type::Number;
+    limit.defaultValue = "80";
+    limit.min = 0;
+    limit.max = 1000;
+    limit.description = "The column after which the text area is shaded and "
+                        "long lines wrap; 0 for none (they wrap at the edge).";
+    limit.global = true;
+    limit.set = [](ProjectSettings &settings, const std::string &value) {
+        settings.columnLimit.reset();
+        if (value.empty()) {
+            return std::string{};
+        }
+        auto number = parseNumber(value, 0, 1000);
+        if (!number) {
+            return std::string{"column_limit is not a number from 0 to 1000"};
+        }
+        settings.columnLimit = *number;
+        return std::string{};
+    };
+    ret.push_back(std::move(limit));
+
     auto blame = SettingInfo{};
     blame.key = "git_blame";
     blame.section = "Display";

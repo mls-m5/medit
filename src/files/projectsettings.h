@@ -4,6 +4,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -73,6 +74,9 @@ struct ProjectSettings {
     /// "git_blame": "on" shows who changed the cursor's line in the status
     /// line where there is room; "off" (or unset, the default) does not.
     std::string gitBlame;
+    /// "column_limit": where the text area is shaded and long lines wrap;
+    /// 0 for none, unset for the default (80).
+    std::optional<size_t> columnLimit;
     /// "autosave_delay": seconds; 0 for the default.
     size_t autosaveDelay = 0;
 

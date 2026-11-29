@@ -73,9 +73,12 @@ void BufferView::draw(IScreen &screen) {
     auto fillStr =
         FString{std::string(_numberWidth, ' '), Palette::lineNumbers};
 
-    const auto maxWidth = 80;
-    auto overSize = static_cast<std::ptrdiff_t>(width() + xScroll()) -
-                    maxWidth - static_cast<std::ptrdiff_t>(_numberWidth);
+    const auto maxWidth = static_cast<std::ptrdiff_t>(_maxWrapLength);
+    auto overSize = maxWidth == 0
+                        ? std::ptrdiff_t{0}
+                        : static_cast<std::ptrdiff_t>(width() + xScroll()) -
+                              maxWidth -
+                              static_cast<std::ptrdiff_t>(_numberWidth);
     auto overWidthFill = FString{};
     if (overSize > 0) {
         overWidthFill = FString{static_cast<std::size_t>(overSize),
@@ -391,6 +394,16 @@ size_t BufferView::numberWidth() const {
     return _numberWidth;
 }
 
+void BufferView::columnLimit(size_t value) {
+    if (_maxWrapLength != value) {
+        _maxWrapLength = value;
+        rewrapLines();
+        if (auto w = window()) {
+            w->triggerRedraw();
+        }
+    }
+}
+
 void BufferView::tabWidth(size_t value) {
     value = std::max<size_t>(value, 1);
     if (_tabWidth != value) {
@@ -512,7 +525,9 @@ void BufferView::rewrapLines() {
     PROFILE_FUNCTION();
     _numberWidth = wantedNumberWidth();
     auto maxLineWidth = std::max<size_t>(textWidth(), 1);
-    maxLineWidth = std::min(_maxWrapLength, maxLineWidth);
+    if (_maxWrapLength) {
+        maxLineWidth = std::min(_maxWrapLength, maxLineWidth);
+    }
     if (!shouldWrap()) {
         maxLineWidth = std::numeric_limits<size_t>::max();
     }

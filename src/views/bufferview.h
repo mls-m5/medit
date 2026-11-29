@@ -42,6 +42,13 @@ public:
         return _tabWidth;
     }
 
+    /// The column after which the text area is shaded and long lines wrap
+    /// (80); 0 for none (lines wrap at the edge).
+    void columnLimit(size_t);
+    size_t columnLimit() const {
+        return _maxWrapLength;
+    }
+
     /// A one-column scroll indicator at the right edge, with marks for lines
     /// with errors. The column is reserved while it is shown, also when all
     /// lines fit, so that lines do not rewrap when the text grows.

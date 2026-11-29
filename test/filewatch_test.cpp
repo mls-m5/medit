@@ -583,6 +583,16 @@ TEST_CASE("an edit of the global settings outside medit is followed") {
     file_watch_test::write(global, R"({"tab_width": 7})");
     EXPECT_TRUE(
         f.runUntil([&] { return editor->bufferView().tabWidth() == 7; }));
+
+    // The column limit, 80 unless set; the project's own value first.
+    EXPECT_EQ(editor->bufferView().columnLimit(), 80u);
+    file_watch_test::write(global, R"({"column_limit": 100})");
+    EXPECT_TRUE(
+        f.runUntil([&] { return editor->bufferView().columnLimit() == 100; }));
+    file_watch_test::write(f.project / ".medit.json", R"({"column_limit": 0})");
+    EXPECT_TRUE(
+        f.runUntil([&] { return editor->bufferView().columnLimit() == 0; }));
+    EXPECT_EQ(window._console->bufferView().columnLimit(), 80u);
 }
 
 TEST_CASE("global settings apply where the project does not set them") {
@@ -607,8 +617,9 @@ TEST_CASE("global settings apply where the project does not set them") {
     auto *form = dynamic_cast<SettingsForm *>(window.popup()->content());
     ASSERT_NE(form, nullptr);
     // Editor and its three global settings, Paths and build_jobs, Files and
-    // the two autosave settings, Display, wheel_lines, signs and git_blame.
-    EXPECT_EQ(form->rows(), 13u);
+    // the two autosave settings, Display, wheel_lines, signs, column_limit
+    // and git_blame.
+    EXPECT_EQ(form->rows(), 14u);
 
     key({Key::Text, 'l'});
     key({Key::Text, 'l'}); // tab_width 6, created with its directory.
