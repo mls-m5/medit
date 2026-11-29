@@ -392,8 +392,9 @@ void Editor::removeEmptyUnsavedBufferHistory() {
 
     auto buffer = _openedBuffers.front().buffer.lock();
 
-    /// If it is only a empty unsaved buffer at startup. Nobody will miss it
-    if (buffer->empty() && !buffer->file()) {
+    /// If it is only a empty unsaved buffer at startup. Nobody will miss it.
+    /// Gone already if opening the file closed it (see MainWindow::open).
+    if (!buffer || (buffer->empty() && !buffer->file())) {
         _openedBuffers.erase(_openedBuffers.begin());
     }
 }
