@@ -144,9 +144,10 @@ generate vim tests from real vim
       F12, F8/Shift+F8; every match shown through annotation kinds; PCRE2
       for regex, a new dependency: docs/build.md, CI, container; case
       handling is my choice)
-    - [ ] Search engine
-    - [ ] Find bar in the editor's top right corner (popup anchors)
-    - [ ] find_next / find_previous
+    - [x] Search engine (PCRE2, optional; std::regex without it)
+    - [x] Find bar in the editor's top right corner (popup anchors), every
+          match shown (annotation ranges), Alt+C/W/R also in the terminal
+    - [x] find_next / find_previous, F8/Shift+F8 after a search
     - [ ] Results view (Enter/F2 to open, next/previous result)
     - [ ] Find in project (form, file filter, job thread, open buffers)
     - [ ] Find references (LSP textDocument/references)

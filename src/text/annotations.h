@@ -15,6 +15,8 @@ struct AnnotationKind {
     FormatType signFormat = 0;
     /// Drawn over the whole line, 0 for none (the debugger's position).
     FormatType lineFormat = 0;
+    /// Drawn over the annotation's range, 0 for none (search matches).
+    FormatType rangeFormat = 0;
     /// The highest is shown when a line has several.
     int priority = 0;
     /// Its message after the end of the line (errors, warnings, notes).

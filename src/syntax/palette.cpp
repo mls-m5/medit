@@ -141,6 +141,8 @@ bool Palette::update(IScreen &screen) {
         fixFormat("sign-breakpoint", BasicPalette::signBreakpoint);
         fixFormat("sign-running", BasicPalette::signRunning);
         fixFormat("running-line", BasicPalette::runningLine);
+        fixFormat("search-match", BasicPalette::searchMatch);
+        fixFormat("search-current", BasicPalette::searchCurrent);
 
         auto standardStyle = _styles[standardFormatName];
         screen.addStyle(standardStyle.color, standardStyle.background, 0);

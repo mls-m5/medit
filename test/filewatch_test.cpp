@@ -18,6 +18,7 @@
 #include "text/buffer.h"
 #include "text/cursorops.h"
 #include "views/editor.h"
+#include "views/findbar.h"
 #include "views/mainwindow.h"
 #include "views/settingswindow.h"
 #include <algorithm>
@@ -1486,6 +1487,78 @@ TEST_CASE("F8 and show_annotations go through the errors and warnings") {
     key({Key::Text, '\n'});
     EXPECT_EQ(window.popup(), nullptr);
     EXPECT_EQ(line(), 4u);
+}
+
+TEST_CASE("Ctrl+F finds as you type, Enter and Up step, F8 goes on after") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    window.resize(80, 20);
+    auto key = [&](KeyEvent event) {
+        window._env->key(event);
+        window.keyPress(window._env);
+    };
+    auto type = [&](std::string_view text) {
+        for (char c : text) {
+            key({Key::Text, c});
+        }
+    };
+    file_watch_test::write(f.project / "a.txt", "Draw\nx draw y\nredraw\n");
+    window.open(f.project / "a.txt");
+    auto *editor = window.currentEditor();
+    auto &buffer = editor->buffer();
+    auto at = [&] { return editor->cursor().pos(); };
+    auto shownMatches = [&] {
+        auto count = size_t{0};
+        for (auto &d : buffer.diagnostics().list()) {
+            count += d.source.starts_with("search");
+        }
+        return count;
+    };
+    editor->cursor({buffer, 0, 1}); // Line 2: the search starts here.
+
+    key({Key::KeyCombination, 'F', Modifiers::Ctrl});
+    ASSERT_NE(window.popup(), nullptr);
+    type("draw");
+    EXPECT_EQ(at(), Position(2, 1)); // The first from the cursor
+    EXPECT_EQ(shownMatches(), 3u);   // Every match is shown
+    key({Key::Text, '\n'});
+    EXPECT_EQ(at(), Position(2, 2)); // redraw
+    key({Key::Text, '\n'});
+    EXPECT_EQ(at(), Position(0, 0)); // Around the end
+    key({Key::Up});
+    EXPECT_EQ(at(), Position(2, 2));
+
+    // Alt+C: match case; "Draw" is not found any more.
+    key({Key::KeyCombination, 'C', Modifiers::Alt});
+    EXPECT_EQ(shownMatches(), 2u);
+    // Alt+W: whole words; "redraw" is not one.
+    key({Key::KeyCombination, 'W', Modifiers::Alt});
+    EXPECT_EQ(shownMatches(), 1u);
+    EXPECT_EQ(at(), Position(2, 1));
+
+    // Escape: closed, the matches gone, the cursor stays.
+    key({Key::Escape});
+    EXPECT_EQ(window.popup(), nullptr);
+    EXPECT_EQ(shownMatches(), 0u);
+    EXPECT_EQ(at(), Position(2, 1));
+
+    // F8 goes on with the same query and options: the only one again.
+    editor->cursor({buffer, 0, 0});
+    key({Key::F8});
+    EXPECT_EQ(at(), Position(2, 1));
+
+    // An invalid regex says so in the bar.
+    key({Key::KeyCombination, 'F', Modifiers::Ctrl});
+    key({Key::KeyCombination, 'R', Modifiers::Alt});
+    type("(");
+    auto *bar = dynamic_cast<FindBar *>(window.popup()->content());
+    ASSERT_NE(bar, nullptr);
+    EXPECT_EQ(bar->query(), "draw(");
+    key({Key::Escape});
 }
 
 TEST_SUIT_END

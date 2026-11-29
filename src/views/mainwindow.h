@@ -8,6 +8,7 @@
 #include "meditfwd.h"
 #include "script/jumplist.h"
 #include "script/localenvironment.h"
+#include "text/search.h"
 #include "views/fileswitcher.h"
 #include "views/mainwindowlayout.h"
 #include "views/popup.h"
@@ -36,6 +37,12 @@ struct MainWindow : public Window {
     /// The list of showChoice(), kept until the next one.
     std::shared_ptr<QuickList> _choice;
     size_t _autosaveTimer = 0;
+
+    /// The last search, for find_next and the next find bar.
+    std::string _lastQuery;
+    SearchOptions _lastOptions;
+    /// Which F8 goes through: the matches (after a search) or annotations.
+    bool _nextIsSearch = false;
     std::weak_ptr<class BufferSwitcher> _bufferSwitcher;
     size_t _switchTimer = 0;
     /// How long after the last Ctrl+Tab the choice is taken.
@@ -165,6 +172,15 @@ struct MainWindow : public Window {
     /// the next or previous error, warning or note in the file, around the
     /// ends.
     void gotoAnnotation(int step);
+
+    /// find (Ctrl+F): the find bar over the current editor.
+    void showFindBar();
+    /// find_next / find_previous: the next or previous match of the last
+    /// query from the cursor, around the ends; the find bar if there is none.
+    void findNext(int step);
+    /// F8 / Shift+F8: through the matches of the last search, or the
+    /// annotations, whichever was used last.
+    void next(int step);
 
     /// restart_medit: starts medit again, the same program with the same
     /// arguments (also a rebuilt one); asks first if anything is unsaved.

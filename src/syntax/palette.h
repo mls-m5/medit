@@ -114,6 +114,8 @@ public:
         signBreakpoint,
         signRunning,
         runningLine, ///< Where the debugger stopped: the whole line
+        searchMatch,   ///< A match of the find bar
+        searchCurrent, ///< The match the cursor is at
 
         /// Styles from here on are free for other uses.
         firstFree = 32,

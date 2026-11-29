@@ -4,6 +4,7 @@
 #include "ncursesscreen.h"
 #include "syntax/color.h"
 #include "text/displaycolumns.h"
+#include <cctype>
 #include <climits>
 #include <clocale>
 #include <cstdio>
@@ -313,6 +314,29 @@ Event NCursesScreen::getInput() {
         return NullEvent{};
     }
     const auto c = static_cast<int>(input);
+
+    // Alt+letter comes as Escape and the letter at once: the same event as
+    // the GUI's (Alt+C in the find bar), not an Escape.
+    if (result == OK && c == 27) {
+        ::timeout(0);
+        wint_t next = 0;
+        const auto nextResult = get_wch(&next);
+        ::timeout(10);
+        if (nextResult == OK && next < 128 &&
+            std::isalnum(static_cast<int>(next))) {
+            return KeyEvent{
+                Key::KeyCombination,
+                static_cast<char>(std::toupper(static_cast<int>(next))),
+                Modifiers::Alt};
+        }
+        if (nextResult == KEY_CODE_YES) {
+            ::ungetch(static_cast<int>(next)); // A key, such as an arrow
+        }
+        else if (nextResult == OK) {
+            ::unget_wch(static_cast<wchar_t>(next));
+        }
+        return KeyEvent{Key::Escape};
+    }
 
     if (result == KEY_CODE_YES && c == KEY_RESIZE) {
         ::endwin();

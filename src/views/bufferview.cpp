@@ -179,6 +179,32 @@ void BufferView::draw(IScreen &screen) {
         }
     }
 
+    // Ranges (search matches), the most important last, so that it is on
+    // top.
+    if (height() > 0 && yScroll() < lines.size()) {
+        const auto first = lines.at(yScroll()).lineNum;
+        const auto last =
+            lines.at(std::min(lines.size(), yScroll() + height()) - 1).lineNum;
+        auto ranges = std::vector<const Diagnostics::Diagnostic *>{};
+        for (auto &diagnostic : buffer().diagnostics().list()) {
+            const auto begin = static_cast<size_t>(diagnostic.range.begin.y());
+            const auto end = static_cast<size_t>(diagnostic.range.end.y());
+            if (annotationKind(diagnostic).rangeFormat && end >= first &&
+                begin <= last) {
+                ranges.push_back(&diagnostic);
+            }
+        }
+        std::stable_sort(ranges.begin(), ranges.end(), [](auto *a, auto *b) {
+            return annotationKind(*a).priority < annotationKind(*b).priority;
+        });
+        for (auto *range : ranges) {
+            drawSpecial(screen,
+                        CursorRange{Cursor{*_buffer, range->range.begin},
+                                    Cursor{*_buffer, range->range.end}},
+                        annotationKind(*range).rangeFormat);
+        }
+    }
+
     if (_showScrollbar) {
         drawScrollbar(screen);
     }

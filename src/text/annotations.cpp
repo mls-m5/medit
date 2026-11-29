@@ -11,15 +11,21 @@ std::map<std::string, AnnotationKind, std::less<>> &registeredKinds() {
 
 const AnnotationKind &builtInKind(DiagnosticType type) {
     static const auto note =
-        AnnotationKind{"·", ".", Palette::signNote, 0, 10, true, false};
+        AnnotationKind{"·", ".", Palette::signNote, 0, 0, 10, true, false};
     static const auto warning =
-        AnnotationKind{"▲", "W", Palette::signWarning, 0, 20, true, false};
+        AnnotationKind{"▲", "W", Palette::signWarning, 0, 0, 20, true, false};
     static const auto error =
-        AnnotationKind{"✖", "E", Palette::signError, 0, 30, true, true};
-    static const auto breakpoint =
-        AnnotationKind{"●", "B", Palette::signBreakpoint, 0, 40, false, true};
-    static const auto running = AnnotationKind{
-        "▶", ">", Palette::signRunning, Palette::runningLine, 50, false, true};
+        AnnotationKind{"✖", "E", Palette::signError, 0, 0, 30, true, true};
+    static const auto breakpoint = AnnotationKind{
+        "●", "B", Palette::signBreakpoint, 0, 0, 40, false, true};
+    static const auto running = AnnotationKind{"▶",
+                                               ">",
+                                               Palette::signRunning,
+                                               Palette::runningLine,
+                                               0,
+                                               50,
+                                               false,
+                                               true};
     switch (type) {
     case DiagnosticType::Note:
         return note;

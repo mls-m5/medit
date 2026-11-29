@@ -110,6 +110,10 @@
       "running-line":{
          "background":"chocolate3"
       },
+      "search-current":{
+         "foreground":"aluminium7",
+         "background":"butter2"
+      },
       "search-match":{
          "foreground":"aluminium1",
          "background":"chameleon3"

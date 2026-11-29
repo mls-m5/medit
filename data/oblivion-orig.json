@@ -49,6 +49,7 @@
   ,"sign-breakpoint":{"foreground":"scarletred1" ,"background":"#black"}
   ,"sign-running":{"foreground":"butter1" ,"background":"#black"}
   ,"running-line":{"background":"chocolate3"}
+  ,"search-current":{"foreground":"aluminium7" ,"background":"butter2"}
   ,"draw-spaces"                 :{"foreground":"aluminium4"}
   ,"background-pattern"          :{"background":"aluminium6-5-blend"}
 

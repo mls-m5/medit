@@ -1,0 +1,65 @@
+#pragma once
+
+#include "text/fstring.h"
+#include "text/search.h"
+#include "views/icontrol.h"
+#include "views/view.h"
+#include <functional>
+#include <memory>
+#include <string>
+
+class Editor;
+
+/// The find bar (Ctrl+F): a search line with the toggles for case, whole
+/// word and regex, and how many matches there are. It only edits the query;
+/// the window searches (see onChange, onStep).
+///
+/// Enter and Down: the next match; Up: the one before; Alt+C, Alt+W and
+/// Alt+R toggle the options. Escape is left to the popup, which closes.
+class FindBar : public View, public IControl {
+public:
+    explicit FindBar(std::string query = {}, SearchOptions options = {});
+    ~FindBar() override;
+
+    std::string query() const;
+    const SearchOptions &options() const {
+        return _options;
+    }
+
+    /// Shown after the toggles: "3/17", or an error in red.
+    void status(FString text) {
+        _status = std::move(text);
+    }
+
+    /// The query or an option changed.
+    void onChange(std::function<void()> f) {
+        _change = std::move(f);
+    }
+    /// Enter, Down (1) or Up (-1).
+    void onStep(std::function<void(int)> f) {
+        _step = std::move(f);
+    }
+
+    //! @see IView
+    void draw(IScreen &) override;
+    void onResize(size_t, size_t) override;
+
+    //! @see IKeySink
+    bool keyPress(std::shared_ptr<IEnvironment>) override;
+    void updateCursor(IScreen &) const override;
+    bool mouseDown(int, int) override;
+
+    //! @see IControl: what is typed goes to the search line.
+    Editor *currentEditor() override;
+
+private:
+    /// The columns of the toggles and the status at the right.
+    size_t rightColumns() const;
+    void place();
+
+    std::shared_ptr<Editor> _field;
+    SearchOptions _options;
+    FString _status;
+    std::function<void()> _change;
+    std::function<void(int)> _step;
+};

@@ -32,6 +32,7 @@
 #include "views/completeview.h"
 #include "views/controls/controls.h"
 #include "views/editor.h"
+#include "views/findbar.h"
 #include "views/locator.h"
 #include "views/quicklistcontrol.h"
 #include "views/settingswindow.h"
@@ -61,6 +62,11 @@ StaticCommandRegister MainWindowReg{{
     {"select_configuration",
      [](auto &&env) { env->mainWindow().selectConfiguration(); }},
     {"select_target", [](auto &&env) { env->mainWindow().selectTarget(); }},
+    {"find", [](auto &&env) { env->mainWindow().showFindBar(); }},
+    {"find_next", [](auto &&env) { env->mainWindow().findNext(1); }},
+    {"find_previous", [](auto &&env) { env->mainWindow().findNext(-1); }},
+    {"next", [](auto &&env) { env->mainWindow().next(1); }},
+    {"previous", [](auto &&env) { env->mainWindow().next(-1); }},
     {"show_annotations",
      [](auto &&env) { env->mainWindow().showAnnotations(); }},
     {"next_annotation",
@@ -320,6 +326,19 @@ void MainWindow::resize(size_t w, size_t h) {
 
 void MainWindow::placePopup() {
     if (!_popup) {
+        return;
+    }
+    // In the top right corner of a view (the find bar over an editor).
+    if (auto *view = _popup->anchor()) {
+        const auto w =
+            std::min(_popup->maxWidth() ? _popup->maxWidth() : view->width(),
+                     view->width());
+        const auto h = std::min(_popup->maxHeight() ? _popup->maxHeight() : 3,
+                                view->height());
+        _popup->x(view->x() + view->width() - w);
+        _popup->y(view->y());
+        _popup->width(w);
+        _popup->height(h);
         return;
     }
     // Over the editors, or over everything but the status line if they are
@@ -623,6 +642,7 @@ std::vector<const Diagnostics::Diagnostic *> problems(Buffer &buffer) {
 } // namespace
 
 void MainWindow::showAnnotations() {
+    _nextIsSearch = false; // F8 goes through these now.
     struct Place {
         std::filesystem::path path;
         Position position;
@@ -718,6 +738,211 @@ void MainWindow::gotoAnnotation(int step) {
     editor->fitCursor();
     _jumpList.updatePosition(editor->shared_from_this());
     triggerRedraw();
+}
+
+namespace {
+
+constexpr auto searchSource = "search";
+constexpr auto currentSearchSource = "search-current";
+
+/// The kinds of the find bar's matches: a background over the text, no
+/// sign, below every other annotation.
+void registerSearchKinds() {
+    static const auto done = [] {
+        auto match = AnnotationKind{};
+        match.rangeFormat = Palette::searchMatch;
+        match.priority = -20;
+        registerAnnotationKind(searchSource, match);
+        auto current = match;
+        current.rangeFormat = Palette::searchCurrent;
+        current.priority = -10;
+        registerAnnotationKind(currentSearchSource, current);
+        return true;
+    }();
+    (void)done;
+}
+
+/// `matches` as annotations of `buffer`, `current` (an index, or past the
+/// end for none) in its own color.
+void showMatches(Buffer &buffer,
+                 const std::vector<SearchMatch> &matches,
+                 size_t current) {
+    registerSearchKinds();
+    auto all = std::vector<Diagnostics::Diagnostic>{};
+    auto one = std::vector<Diagnostics::Diagnostic>{};
+    for (size_t i = 0; i < matches.size(); ++i) {
+        auto &m = matches[i];
+        auto diagnostic = Diagnostics::Diagnostic{
+            .type = DiagnosticType::Note,
+            .source = i == current ? currentSearchSource : searchSource,
+            .message = {},
+            .range = {{m.begin, m.line}, {m.end, m.line}},
+        };
+        (i == current ? one : all).push_back(std::move(diagnostic));
+    }
+    buffer.diagnostics().publish(searchSource, std::move(all));
+    buffer.diagnostics().publish(currentSearchSource, std::move(one));
+}
+
+void clearMatches(Buffer &buffer) {
+    buffer.diagnostics().clearSource(searchSource);
+    buffer.diagnostics().clearSource(currentSearchSource);
+}
+
+/// The first match at or after `position` (step 1), or the last one before
+/// it (step -1), around the ends; matches.size() if there are none.
+size_t matchFrom(const std::vector<SearchMatch> &matches,
+                 Position position,
+                 int step,
+                 bool atToo) {
+    if (matches.empty()) {
+        return 0;
+    }
+    auto before = [&](const SearchMatch &m) {
+        return m.line < position.y() ||
+               (m.line == position.y() && m.begin < position.x());
+    };
+    if (step > 0) {
+        for (size_t i = 0; i < matches.size(); ++i) {
+            const auto at = matches[i].line == position.y() &&
+                            matches[i].begin == position.x();
+            if (!before(matches[i]) && (atToo || !at)) {
+                return i;
+            }
+        }
+        return 0;
+    }
+    for (size_t i = matches.size(); i-- > 0;) {
+        if (before(matches[i])) {
+            return i;
+        }
+    }
+    return matches.size() - 1;
+}
+
+} // namespace
+
+void MainWindow::showFindBar() {
+    auto *target = currentEditor();
+    if (!target) {
+        return;
+    }
+    // A selection on one line is the query.
+    auto query = _lastQuery;
+    if (auto selection = target->selection();
+        !selection.empty() && selection.begin().y() == selection.end().y()) {
+        query = toString(selection);
+    }
+    auto bar = std::make_shared<FindBar>(query, _lastOptions);
+    auto popup = std::make_shared<Popup>(this, FString{"Find"});
+    popup->content(bar);
+    popup->anchor(&target->bufferView());
+    popup->maxSize(56, 3);
+
+    struct State {
+        std::vector<SearchMatch> matches;
+        size_t current = 0;
+        Position start;
+    };
+    auto state = std::make_shared<State>();
+    state->start = target->cursor().pos();
+    auto *raw = bar.get();
+    auto show = [this, target, raw, state](bool moveCursor) {
+        if (state->matches.empty()) {
+            showMatches(target->buffer(), {}, 0);
+            return;
+        }
+        showMatches(target->buffer(), state->matches, state->current);
+        raw->status(FString{std::to_string(state->current + 1) + "/" +
+                                std::to_string(state->matches.size()),
+                            Palette::comment});
+        if (moveCursor) {
+            auto &m = state->matches.at(state->current);
+            target->cursor(Cursor{target->buffer(), m.begin, m.line});
+            target->fitCursor();
+        }
+        triggerRedraw();
+    };
+    auto search = [this, target, raw, state, show] {
+        auto searcher = Searcher{raw->query(), raw->options()};
+        state->matches.clear();
+        if (!searcher.error().empty()) {
+            raw->status(FString{searcher.error(), Palette::error});
+            showMatches(target->buffer(), {}, 0);
+            triggerRedraw();
+            return;
+        }
+        state->matches = searcher.findAll(target->buffer().text());
+        if (state->matches.empty()) {
+            raw->status(FString{raw->query().empty() ? "" : "no matches",
+                                Palette::comment});
+            showMatches(target->buffer(), {}, 0);
+            triggerRedraw();
+            return;
+        }
+        // From where the search started, as it is typed.
+        state->current = matchFrom(state->matches, state->start, 1, true);
+        show(true);
+    };
+    bar->onChange(search);
+    bar->onStep([this, state, show](int step) {
+        if (state->matches.empty()) {
+            return;
+        }
+        const auto size = state->matches.size();
+        const auto next = (state->current + size + step) % size;
+        if ((step > 0 && next < state->current) ||
+            (step < 0 && next > state->current)) {
+            statusMessage(FString{"search wrapped around"});
+        }
+        state->current = next;
+        show(true);
+    });
+    popup->onClose([this, target, raw] {
+        clearMatches(target->buffer());
+        _lastQuery = raw->query();
+        _lastOptions = raw->options();
+        _nextIsSearch = !_lastQuery.empty();
+        triggerRedraw();
+    });
+    showPopup(popup);
+    if (!query.empty()) {
+        search();
+    }
+}
+
+void MainWindow::findNext(int step) {
+    auto *editor = currentEditor();
+    if (!editor) {
+        return;
+    }
+    if (_lastQuery.empty()) {
+        showFindBar();
+        return;
+    }
+    auto searcher = Searcher{_lastQuery, _lastOptions};
+    const auto matches = searcher.findAll(editor->buffer().text());
+    if (matches.empty()) {
+        statusMessage(FString{"no matches for " + _lastQuery});
+        return;
+    }
+    const auto index = matchFrom(matches, editor->cursor().pos(), step, false);
+    auto &m = matches.at(index);
+    editor->cursor(Cursor{editor->buffer(), m.begin, m.line});
+    editor->fitCursor();
+    _jumpList.updatePosition(editor->shared_from_this());
+    statusMessage(FString{std::to_string(index + 1) + "/" +
+                          std::to_string(matches.size()) + "  " + _lastQuery});
+    triggerRedraw();
+}
+
+void MainWindow::next(int step) {
+    if (_nextIsSearch) {
+        findNext(step);
+    }
+    else {
+        gotoAnnotation(step);
+    }
 }
 
 void MainWindow::askToRestart() {

@@ -14,6 +14,8 @@
 /// closes it if the content does not use it; it closes as well when the
 /// content calls close().
 class Popup : public Window {
+    IView *_anchor = nullptr;
+
 public:
     Popup(IWindow *parent, FString title = {});
     ~Popup() override;
@@ -41,6 +43,15 @@ public:
     }
     size_t maxHeight() const {
         return _maxHeight;
+    }
+
+    /// Placed in the top right corner of `view` (the find bar over an
+    /// editor) instead of centered; null for centered.
+    void anchor(IView *view) {
+        _anchor = view;
+    }
+    IView *anchor() const {
+        return _anchor;
     }
 
     /// Called once when the popup closes.
