@@ -176,9 +176,7 @@ generate vim tests from real vim
       its own, in parallel, output in order (ctest uses it: 0.9 s instead of
       14 s); --case runs one exact test; -l and --test work again
     - [x] A per-test timeout with -j (--timeout, default 60 s)
-    - [ ] Before pushing: medit's gitlink says 08dfde2, but the submodule's
-          master now has the same commits as 024f643 (rebuilt there);
-          record that one, and push it first
+    - [x] test/mls-unit-test: 024f643 pushed and recorded
 - [x] Run targets: a file's tests first in select_target (listing the
       suites when the list opens is fine now that -l does not run the tests)
 - [x] Settings window: long expanded values are cut in the note column; show
