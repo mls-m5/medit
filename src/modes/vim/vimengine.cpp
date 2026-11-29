@@ -12,8 +12,8 @@
 #include "text/utf8caseconversion.h"
 #include "views/editor.h"
 #include <algorithm>
-#include <limits>
 #include <cctype>
+#include <limits>
 
 namespace vim {
 
@@ -280,6 +280,48 @@ std::optional<Position> paragraph(const Text &text,
         }
     }
     return Position{0, static_cast<size_t>(y)};
+}
+
+/// %: the first bracket at or after `p` on its line, and the one that
+/// matches it (with nesting, over lines).
+std::optional<Position> matchingBracket(const Text &text, Position p) {
+    static constexpr auto pairs = std::array<std::pair<char32_t, char32_t>, 3>{
+        {{'(', ')'}, {'[', ']'}, {'{', '}'}}};
+    auto x = p.x();
+    const auto len = text.len(p.y());
+    for (; x < len; ++x) {
+        const auto c = text.at({x, p.y()});
+        if (std::any_of(pairs.begin(), pairs.end(), [c](auto &pair) {
+                return pair.first == c || pair.second == c;
+            })) {
+            break;
+        }
+    }
+    if (x >= len) {
+        return std::nullopt;
+    }
+    const auto c = text.at({x, p.y()});
+    for (auto [open, close] : pairs) {
+        if (c != open && c != close) {
+            continue;
+        }
+        const auto forward = c == open;
+        auto depth = 0;
+        auto at = std::optional<Position>{Position{x, p.y()}};
+        while ((at = forward ? text.next(*at) : text.prev(*at))) {
+            const auto d = text.at(*at);
+            if (d == c) {
+                ++depth;
+            }
+            else if (d == (forward ? close : open)) {
+                if (depth == 0) {
+                    return at;
+                }
+                --depth;
+            }
+        }
+    }
+    return std::nullopt;
 }
 
 int countOr(const Parsed &command, int value) {
@@ -649,7 +691,8 @@ void startInsert(Editor &editor,
                  State &state,
                  const Parsed &command,
                  Position p) {
-    editor.mode(createVimInsertMode());
+    // The change and its insert are one undo step.
+    editor.mode(createVimInsertMode(), false);
     editor.cursor(at(editor.buffer(), p));
     state.insertCount = command.count > 1 ? command.count : 0;
     state.insertKeys.clear();
@@ -873,11 +916,7 @@ std::optional<Position> motionTarget(Editor &editor,
                 1;
             return Position{text.firstNonBlank(line), line};
         }
-        auto matching = findMatching(at(editor.buffer(), from)).pos();
-        if (matching == from) {
-            return std::nullopt;
-        }
-        return matching;
+        return matchingBracket(text, from);
     }
     if (m == "}" || m == "{") {
         return paragraph(text, from, count, m == "}");

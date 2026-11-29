@@ -263,7 +263,7 @@ void Editor::selection(CursorRange range) {
     cursor(range.end());
 }
 
-void Editor::mode(std::shared_ptr<IMode> mode) {
+void Editor::mode(std::shared_ptr<IMode> mode, bool endsUndoStep) {
     // This seems silly, but it is required when for example switching from
     // normal mode so that the virtual cursor position matches up with the
     // actual cursor position
@@ -273,7 +273,9 @@ void Editor::mode(std::shared_ptr<IMode> mode) {
         _mode->exit(*this);
     }
     _mode = std::move(mode);
-    buffer().history().markMajor();
+    if (endsUndoStep) {
+        buffer().history().markMajor();
+    }
     _mode->start(*this);
 }
 

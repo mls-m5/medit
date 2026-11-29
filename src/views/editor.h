@@ -76,7 +76,11 @@ public:
     //! If you just want to move the cursor, use cursor(...) instead
     void selection(CursorRange range);
 
-    void mode(std::shared_ptr<IMode> mode);
+    /// Switches to `mode`. A switch ends an undo step, unless a change goes on
+
+    /// in the new mode (cw: the delete and the insert are one step).
+
+    void mode(std::shared_ptr<IMode> mode, bool endsUndoStep = true);
 
     IMode &mode();
 
