@@ -63,16 +63,25 @@ size_t FindBar::rightColumns() const {
 }
 
 void FindBar::place() {
+    // A field given its text before it had a width scrolled to keep the
+    // cursor in sight: from the start again, as much as fits.
+    auto resize = [](Editor &field, size_t width) {
+        if (field.width() != width) {
+            field.width(width);
+            field.bufferView().xScroll(0);
+            field.fitCursor();
+        }
+    };
     const auto right = std::min(rightColumns(), width());
     _field->x(x());
     _field->y(y());
-    _field->width(width() - right);
+    resize(*_field, width() - right);
     _field->height(height() ? 1 : 0);
     if (_filesField) {
         const auto label = _secondLabel.size() + 2;
         _filesField->x(x() + label);
         _filesField->y(y() + 1);
-        _filesField->width(width() > label ? width() - label : 0);
+        resize(*_filesField, width() > label ? width() - label : 0);
         _filesField->height(height() > 1 ? 1 : 0);
     }
 }

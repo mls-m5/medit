@@ -968,11 +968,17 @@ void MainWindow::showFindBar(bool replace) {
         }
     }
     // A selection on one line is the query.
+    // As find in project: the selection, else the word the cursor is on,
+    // else the last search.
     auto query = _lastQuery;
     if (auto selection = target->selection();
         !selection.empty() && selection.begin().y() == selection.end().y() &&
         !vimDirection) {
         query = toString(selection);
+    }
+    else if (auto word = wordUnderCursor(*target);
+             !word.empty() && !vimDirection) {
+        query = std::move(word);
     }
     if (vimDirection) {
         query.clear(); // As vim's /: earlier ones with Alt+Up.

@@ -4,6 +4,7 @@
 #include "script/standardcommands.h"
 #include "text/buffer.h"
 #include "views/editor.h"
+#include "views/findbar.h"
 #include <string>
 
 namespace editing_keys_test {
@@ -150,6 +151,50 @@ TEST_CASE("Makefiles are indented with tabs") {
     EXPECT_FALSE(isIndentedWithTabs(buffer)); // As many: spaces
     buffer.text(std::string{"\ta\n\tb\n  c\n"});
     EXPECT_TRUE(isIndentedWithTabs(buffer));
+}
+
+TEST_CASE("find in project from the palette shows the whole word under the "
+          "cursor") {
+    editing_keys_test::Fixture f{"#include <a>\n"};
+    f.type("fl"); // In the middle of "include"
+    f.typePalette("find_in_project");
+    f.key({Key::Text, '\n'});
+    ASSERT_NE(f.window.popup(), nullptr);
+    auto *bar = dynamic_cast<FindBar *>(f.window.popup()->content());
+    ASSERT_NE(bar, nullptr);
+    EXPECT_EQ(bar->query(), "include");
+
+    // Drawn from its start, not scrolled to where the cursor was before
+    // the field had a width.
+    auto drawn = std::vector<std::string>{};
+    f.screen.mock_draw_3.nice();
+    f.screen.mock_cursorStyle_1.nice();
+    f.screen.mock_draw_3.onCall([&](size_t, size_t y, FStringView text) {
+        if (y == bar->y()) {
+            drawn.push_back(static_cast<std::string>(FString{text}));
+        }
+    });
+    f.window.draw(f.screen);
+    EXPECT_TRUE(std::find(drawn.begin(), drawn.end(), "include") !=
+                drawn.end());
+}
+
+TEST_CASE("Ctrl+F starts with the word under the cursor, vim's / empty") {
+    editing_keys_test::Fixture f{"call draw_line(x);\n"};
+    f.editor.cursor(Cursor{f.editor.buffer(), 7, 0});
+    f.key({Key::KeyCombination, 'F', Modifiers::Ctrl});
+    ASSERT_NE(f.window.popup(), nullptr);
+    auto *bar = dynamic_cast<FindBar *>(f.window.popup()->content());
+    ASSERT_NE(bar, nullptr);
+    EXPECT_EQ(bar->query(), "draw_line");
+    f.key({Key::Escape});
+
+    f.key({Key::Text, '/'});
+    ASSERT_NE(f.window.popup(), nullptr);
+    bar = dynamic_cast<FindBar *>(f.window.popup()->content());
+    ASSERT_NE(bar, nullptr);
+    EXPECT_EQ(bar->query(), "");
+    f.key({Key::Escape});
 }
 
 TEST_SUIT_END
