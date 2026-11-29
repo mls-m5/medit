@@ -394,4 +394,26 @@ TEST_CASE("CMake presets are configurations with their build directory") {
               (file.directory / "out" / "dbg").string());
 }
 
+TEST_CASE("a settings file that cannot be read still gives the root") {
+    using namespace settings_schema_test;
+    auto home = TemporaryHome{};
+    auto file = TemporaryFile{R"({"build": "make",, })"};
+    auto settings = ProjectSettings{};
+    EXPECT_EQ(settings.load(file.path), false);
+    EXPECT_EQ(settings.root, file.directory);
+    auto error = std::string{};
+    EXPECT_EQ(settings.vars().expand("${SOURCE_DIR}", error),
+              file.directory.string());
+}
+
+TEST_CASE("without a root the variables are from the current directory") {
+    auto settings = ProjectSettings{};
+    auto error = std::string{};
+    const auto vars = settings.vars();
+    EXPECT_EQ(vars.expand("${SOURCE_DIR}", error),
+              std::filesystem::current_path().string());
+    EXPECT_EQ(vars.expand("${BUILD_DIR}", error),
+              (std::filesystem::current_path() / "build" / "default").string());
+}
+
 TEST_SUIT_END

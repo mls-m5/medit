@@ -83,6 +83,10 @@ bool ProjectSettings::load(std::filesystem::path projectFile) {
     }
     catch (Json::ParsingError &error) {
         logStatusMessage(projectFile.string(), ": ", error.what());
+        // Still the project in that directory: commands need its root.
+        if (root.empty()) {
+            root = std::filesystem::absolute(projectFile).parent_path();
+        }
         return false;
     }
 
@@ -360,7 +364,11 @@ Variables ProjectSettings::vars() const {
     for (auto &[name, value] : userVariables) {
         ret.set(name, value);
     }
-    ret.set("PROJECT_DIR", root.string());
+    // Without a project root (no settings file read): where medit runs.
+    auto error = std::error_code{};
+    ret.set(
+        "PROJECT_DIR",
+        (root.empty() ? std::filesystem::current_path(error) : root).string());
     ret.set("CONFIGURATION", configuration);
     ret.set("BUILD_TYPE", buildType.empty() ? "Debug" : buildType);
     ret.set("JOBS", std::to_string(buildJobs ? buildJobs : defaultJobs()));
@@ -372,7 +380,8 @@ Variables ProjectSettings::vars() const {
                          const char *defaultValue) {
         ret.set(name, value.empty() ? defaultValue : value);
         auto error = std::string{};
-        auto path = ret.expandPath(ret.raw(name), root, error);
+        auto path =
+            ret.expandPath(ret.raw(name), ret.raw("PROJECT_DIR"), error);
         if (error.empty() && !path.empty()) {
             ret.set(name, path.string());
         }
