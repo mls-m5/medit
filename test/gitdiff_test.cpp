@@ -1,6 +1,7 @@
 #include "core/icommandrunner.h"
 #include "files/gitstatus.h"
 #include "mls-unit-test/unittest.h"
+#include "script/gitblame.h"
 #include "script/gitchanges.h"
 #include "script/gitdiff.h"
 #include "syntax/palette.h"
@@ -246,6 +247,72 @@ TEST_CASE("the changed lines of a file in a repository") {
     EXPECT_TRUE((changes.at(1) == LineChange{LineChange::Added, 4}));
     // Not in a repository: nothing.
     EXPECT_EQ(gitLineChanges(*runner, "/").size(), 0u);
+}
+
+TEST_SUIT_END
+
+TEST_SUIT_BEGIN(GitBlame)
+
+TEST_CASE("git blame --porcelain gives who changed each line") {
+    const auto hash = std::string(40, 'a');
+    const auto zero = std::string(40, '0');
+    const auto lines = parseBlame(hash +
+                                  " 1 1 2\n"
+                                  "author Ann\n"
+                                  "author-time 1764000000\n"
+                                  "author-tz +0100\n"
+                                  "summary First\n"
+                                  "filename a.txt\n"
+                                  "\tone\n" +
+                                  hash + " 2 2\n" + "\ttwo\n" + zero +
+                                  " 3 3 1\n"
+                                  "author Not Committed Yet\n"
+                                  "summary Version of a.txt\n"
+                                  "\tthree\n");
+    ASSERT_EQ(lines.size(), 3u);
+    EXPECT_EQ(lines.at(0).author, "Ann");
+    EXPECT_EQ(lines.at(0).timeZone, 60);
+    EXPECT_TRUE(lines.at(1) == lines.at(0)); // Said once for its commit
+    EXPECT_FALSE(lines.at(2).isCommitted());
+    // 2025-11-24 16:00 UTC, 17:00 in +0100.
+    EXPECT_EQ(formatBlame(lines.at(0)), "Ann, 2025-11-24: First");
+    EXPECT_EQ(formatBlame(lines.at(2)), "not committed yet");
+}
+
+TEST_CASE("the date of a blame is the author's own") {
+    auto line = BlameLine{};
+    line.hash = std::string(40, 'b');
+    line.author = "Bo";
+    line.summary = "Late";
+    line.time = 1764028800; // 2025-11-25 00:00 UTC
+    line.timeZone = -60;
+    EXPECT_EQ(formatBlame(line), "Bo, 2025-11-24: Late");
+}
+
+TEST_CASE("the blame of a file in a repository") {
+    git_diff_test::Repository repo;
+    repo.write("a.txt", "1\n2\n");
+    repo.git({"add", "a.txt"});
+    repo.git({"commit", "-q", "-m", "base"});
+    repo.write("a.txt", "1\nTWO\n3\n");
+    auto runner = createCommandRunner();
+    const auto lines = gitBlame(*runner, repo.path / "a.txt");
+    ASSERT_EQ(lines.size(), 3u);
+    EXPECT_EQ(lines.at(0).author, "Test");
+    EXPECT_EQ(lines.at(0).summary, "base");
+    EXPECT_FALSE(lines.at(1).isCommitted());
+    EXPECT_FALSE(lines.at(2).isCommitted());
+    // Not in a repository: nothing.
+    EXPECT_EQ(gitBlame(*runner, "/").size(), 0u);
+}
+
+TEST_CASE("status text is cut by characters to the room there is") {
+    EXPECT_EQ(fitStatusText("short", 30).value(), "short");
+    EXPECT_EQ(fitStatusText("abcdefghijklmnopqrstuvwxyz", 20).value(),
+              "abcdefghijklmnopqrs…");
+    EXPECT_EQ(fitStatusText("åäöåäöåäöåäöåäöåäöåäöåäö", 20).value(),
+              "åäöåäöåäöåäöåäöåäöå…");
+    EXPECT_FALSE(fitStatusText("anything", 19).has_value());
 }
 
 TEST_SUIT_END

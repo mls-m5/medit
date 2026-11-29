@@ -1,6 +1,7 @@
 #include "script/browsefileinteraction.cpp"
 #include "script/commandvariables.cpp"
 #include "script/findinproject.cpp"
+#include "script/gitblame.cpp"
 #include "script/gitchanges.cpp"
 #include "script/gitdiff.cpp"
 #include "script/gitlog.cpp"

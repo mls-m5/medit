@@ -88,6 +88,8 @@ struct MainWindow : public Window {
     /// The settings' values last applied, to apply only changes.
     std::optional<size_t> _appliedTabWidth;
     std::optional<std::string> _appliedVerticalMovement;
+    std::optional<std::string> _appliedGitBlame;
+    bool _gitBlame = false; ///< In the status line (git_blame)
 
     /// A drag that started on a divider.
     enum class Drag {
@@ -332,11 +334,18 @@ struct MainWindow : public Window {
     /// Applies the project's editor settings (tab width, how j/k keep the
     /// column) to the editors and the console, when they changed.
     void applyEditorSettings();
+    /// Writes `key` to the global settings for the next start; what to add
+    /// to a status message if it could not, or the project sets it.
+    std::string keepGlobalSetting(std::string_view key,
+                                  const std::string &value);
     void applyEditorSettings(Editor &);
     /// Switches j/k between keeping the screen column and the character
     /// position, until the setting changes. Not saved (TODO: global
     /// settings).
     void toggleVerticalMovement();
+    /// Shows who changed the cursor's line in the status line, or not; kept
+    /// in the global settings ("git_blame").
+    void toggleGitBlame();
 
     /// close_split (close_editor): closes the current split; the others get
     /// its room. @return false if it is the only one

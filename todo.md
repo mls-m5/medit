@@ -269,6 +269,8 @@ generate vim tests from real vim
 - [x] Autosave ("autosave": "on"), and failed saves shown in the status line
 - [ ] Autocreate settings file with default settings to help user
 - [ ] When using git blame. Copy the formatting from the original document to the blamed document
+- [x] git blame of the cursor's line in the status line ("git_blame",
+      toggle_git_blame), where the window is wide enough
 - [x] Create interaction for open previous projects
     - [ ] Save information about window layout, zoom and other things in the project. The project should be saved somewhere in the home folder.
 - [x] "List-tool" that creates lists, then checklists and then checks the list (ctrl+l or just space in normal mode in markdown files)

@@ -280,6 +280,22 @@ std::vector<SettingInfo> createSchema() {
     };
     ret.push_back(std::move(signs));
 
+    auto blame = SettingInfo{};
+    blame.key = "git_blame";
+    blame.section = "Display";
+    blame.type = SettingInfo::Type::Choice;
+    blame.defaultValue = "off";
+    blame.choices = {"off", "on"};
+    blame.description = "Who last changed the cursor's line, when and why "
+                        "(git blame), right in the status line where the "
+                        "window is wide enough. Also toggle_git_blame.";
+    blame.global = true;
+    blame.set = [](ProjectSettings &settings, const std::string &value) {
+        settings.gitBlame = value;
+        return std::string{};
+    };
+    ret.push_back(std::move(blame));
+
     return ret;
 }
 

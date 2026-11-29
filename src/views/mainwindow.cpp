@@ -19,6 +19,7 @@
 #include "navigation/inavigation.h"
 #include "screen/iscreen.h"
 #include "script/findinproject.h"
+#include "script/gitblame.h"
 #include "script/gitchanges.h"
 #include "script/gitdiff.h"
 #include "script/localenvironment.h"
@@ -114,6 +115,8 @@ StaticCommandRegister MainWindowReg{{
     {"goto_definition", [](auto &&env) { env->mainWindow().gotoDefinition(); }},
     {"auto_complete", [](auto &&env) { env->mainWindow().autoComplete(); }},
     {"toggle_sidebar", [](auto &&env) { env->mainWindow().toggleSidebar(); }},
+    {"toggle_git_blame",
+     [](auto &&env) { env->mainWindow().toggleGitBlame(); }},
     {"resize_panels",
      [](auto &&env) { env->mainWindow().startResizingPanels(); }},
     {"toggle_vertical_movement",
@@ -171,6 +174,7 @@ MainWindow::MainWindow(CoreEnvironment &core,
         [this](const std::filesystem::path &path) {
             refreshGitDiffs(_env, path);
             refreshLineChangesFor(_env, path);
+            forgetBlameFor(path);
         });
     _projectFiles = _env->core().project().subscribeToFiles([this] {
         applyEditorSettings();
@@ -1426,6 +1430,19 @@ void MainWindow::draw(IScreen &screen) {
                             cursorMessage;
         }
 
+        // Who changed the cursor's line, where there is room for it.
+        if (_gitBlame) {
+            if (auto blame = blameForLine(
+                    _env, editor->buffer(), editor->cursor().y())) {
+                const auto used = statusMessage.size() + cursorMessage.size();
+                const auto room = width() > used + 6 ? width() - used - 6 : 0;
+                if (auto text = fitStatusText(formatBlame(*blame), room)) {
+                    cursorMessage = FString{*text, Palette::comment} +
+                                    FString{"  "} + cursorMessage;
+                }
+            }
+        }
+
         if (cursorMessage.size() < width())
             _screen.draw(width() - cursorMessage.size() - 1,
                          height() - 1,
@@ -1981,6 +1998,10 @@ void MainWindow::applyEditorSettings() {
         }
         _verticalByColumn = value != "character";
     }
+    if (!_appliedGitBlame || *_appliedGitBlame != settings.gitBlame) {
+        _appliedGitBlame = settings.gitBlame;
+        _gitBlame = settings.gitBlame == "on";
+    }
     ctrlShortcutsFirst = settings.ctrlKeys != "vim";
     for (auto &editor : _editors) {
         applyEditorSettings(*editor);
@@ -1997,31 +2018,19 @@ void MainWindow::applyEditorSettings(Editor &editor) {
     }
 }
 
-void MainWindow::toggleVerticalMovement() {
-    _verticalByColumn = !_verticalByColumn;
-    for (auto &editor : _editors) {
-        applyEditorSettings(*editor);
-    }
-    applyEditorSettings(*_console);
-    auto message =
-        std::string{_verticalByColumn ? "j/k keep the screen column"
-                                      : "j/k keep the character position"};
-    // Kept for the next start: in the global settings.
+std::string MainWindow::keepGlobalSetting(std::string_view key,
+                                          const std::string &value) {
     for (auto &setting : settingsSchema()) {
-        if (setting.key != "vertical_movement") {
+        if (setting.key != key) {
             continue;
         }
         const auto path = globalSettingsPath();
-        auto error =
-            path.empty()
-                ? std::string{"no home directory"}
-                : writeSetting(path.string(),
-                               setting,
-                               _verticalByColumn ? "column" : "character");
+        auto error = path.empty() ? std::string{"no home directory"}
+                                  : writeSetting(path.string(), setting, value);
         if (!error.empty()) {
-            message += " (not saved: " + error + ")";
+            return " (not saved: " + error + ")";
         }
-        else if (!_env->core().project().settings().settingsPath.empty()) {
+        if (!_env->core().project().settings().settingsPath.empty()) {
             // The project's own value goes first when it is read again.
             auto json = Json{};
             try {
@@ -2031,10 +2040,32 @@ void MainWindow::toggleVerticalMovement() {
             catch (...) {
             }
             if (settingValue(json, setting)) {
-                message += " (the project sets vertical_movement itself)";
+                return " (the project sets " + std::string{key} + " itself)";
             }
         }
     }
+    return {};
+}
+
+void MainWindow::toggleGitBlame() {
+    _gitBlame = !_gitBlame;
+    auto message = std::string{_gitBlame ? "git blame in the status line"
+                                         : "no git blame in the status line"};
+    message += keepGlobalSetting("git_blame", _gitBlame ? "on" : "off");
+    statusMessage(FString{message});
+}
+
+void MainWindow::toggleVerticalMovement() {
+    _verticalByColumn = !_verticalByColumn;
+    for (auto &editor : _editors) {
+        applyEditorSettings(*editor);
+    }
+    applyEditorSettings(*_console);
+    auto message =
+        std::string{_verticalByColumn ? "j/k keep the screen column"
+                                      : "j/k keep the character position"};
+    message += keepGlobalSetting("vertical_movement",
+                                 _verticalByColumn ? "column" : "character");
     statusMessage(FString{message});
 }
 

@@ -10,6 +10,7 @@
 #include "main.h"
 #include "mls-unit-test/unittest.h"
 #include "mock/screen/mockscreen.h"
+#include "modes/imode.h"
 #include "plugin/build.h"
 #include "plugin/run.h"
 #include "script/findinproject.h"
@@ -19,7 +20,6 @@
 #include "script/standardcommands.h"
 #include "text/buffer.h"
 #include "text/cursorops.h"
-#include "modes/imode.h"
 #include "views/commandpalette.h"
 #include "views/editor.h"
 #include "views/findbar.h"
@@ -607,8 +607,8 @@ TEST_CASE("global settings apply where the project does not set them") {
     auto *form = dynamic_cast<SettingsForm *>(window.popup()->content());
     ASSERT_NE(form, nullptr);
     // Editor and its three global settings, Paths and build_jobs, Files and
-    // the two autosave settings, Display, wheel_lines and signs.
-    EXPECT_EQ(form->rows(), 12u);
+    // the two autosave settings, Display, wheel_lines, signs and git_blame.
+    EXPECT_EQ(form->rows(), 13u);
 
     key({Key::Text, 'l'});
     key({Key::Text, 'l'}); // tab_width 6, created with its directory.
@@ -1958,6 +1958,67 @@ TEST_CASE("the lines changed since HEAD get signs, also after a save") {
     EXPECT_TRUE(f.runUntil([&] {
         return signs("git-added").empty() && signs("git-modified").empty();
     }));
+}
+
+TEST_CASE("git blame of the cursor's line in the status line, if it fits") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    auto runner = createCommandRunner();
+    auto git = [&](std::vector<std::string> arguments) {
+        arguments.insert(arguments.begin(), "git");
+        if (runner->run({arguments, f.project}).exitCode) {
+            throw std::runtime_error("git failed");
+        }
+    };
+    git({"init", "-q"});
+    git({"config", "user.name", "Test"});
+    git({"config", "user.email", "test@example.com"});
+    git({"config", "commit.gpgsign", "false"});
+    file_watch_test::write(f.project / "a.txt", "1\n2\n");
+    git({"add", "a.txt"});
+    git({"commit", "-q", "-m", "the base"});
+    window.open(f.project / "a.txt");
+
+    auto status = std::string{};
+    screen.mock_cursorStyle_1.nice();
+    screen.mock_cursor_2.nice();
+    screen.mock_draw_3.nice();
+    screen.mock_draw_3.onCall([&](size_t, size_t y, FStringView text) {
+        if (y == window.height() - 1) {
+            status += static_cast<std::string>(FString{text});
+        }
+    });
+    auto draw = [&] {
+        status.clear();
+        window._statusMessage = {};
+        window.draw(screen);
+        return status;
+    };
+    window.resize(100, 20);
+    EXPECT_EQ(draw().find("the base"), std::string::npos); // Off by default
+
+    StandardCommands::get().namedCommands.at("toggle_git_blame").f(window._env);
+    EXPECT_TRUE(f.runUntil([&] {
+        return draw().find("Test, ") != std::string::npos &&
+               status.find(": the base") != std::string::npos;
+    }));
+
+    // Changed and not saved: the lines would not match.
+    insert(window.currentEditor()->buffer().begin(), FString{"x"});
+    EXPECT_EQ(draw().find("the base"), std::string::npos);
+
+    // Too narrow: not shown.
+    window.currentEditor()->buffer().save();
+    window.resize(30, 20);
+    f.runFor(std::chrono::milliseconds{300});
+    EXPECT_EQ(draw().find("Test, "), std::string::npos);
+    window.resize(100, 20);
+    EXPECT_TRUE(f.runUntil(
+        [&] { return draw().find("not committed yet") != std::string::npos; }));
 }
 
 TEST_CASE("Alt+B sets bookmarks, Alt+N and Alt+P go through them") {

@@ -70,6 +70,9 @@ struct ProjectSettings {
     /// "wheel_lines": lines a step of the mouse wheel scrolls; 0 for the
     /// default (3).
     size_t wheelLines = 0;
+    /// "git_blame": "on" shows who changed the cursor's line in the status
+    /// line where there is room; "off" (or unset, the default) does not.
+    std::string gitBlame;
     /// "autosave_delay": seconds; 0 for the default.
     size_t autosaveDelay = 0;
 
