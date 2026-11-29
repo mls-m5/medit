@@ -55,6 +55,8 @@ public:
 
     void undo();
     void redo();
+    /// Redoes the edits of one major step, as undoMajor undid them.
+    void redoMajor();
 
     //! If you do not want changes to go back any longer
     //! example for when loading a file

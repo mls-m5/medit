@@ -4,3 +4,5 @@
 #include "modes/parentmode.cpp"
 #include "modes/visualmode.cpp"
 #include "modes/vim/vimparser.cpp"
+#include "modes/vim/vimengine.cpp"
+#include "modes/vim/vimmodes.cpp"

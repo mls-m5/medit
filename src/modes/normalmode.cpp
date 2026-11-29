@@ -4,6 +4,7 @@
 #include "keys/bufferkeymap.h"
 #include "modes/mode.h"
 #include "modes/parentmode.h"
+#include "modes/vim/vimmodes.h"
 #include "script/ienvironment.h"
 #include "script/standardcommands.h"
 #include "script/vimcommands.h"
@@ -12,6 +13,13 @@
 #include <memory>
 
 std::shared_ptr<IMode> createNormalMode() {
+    // Vim's normal mode on the parser and the engine (docs/vim-review.md).
+    return vim::createVimNormalMode();
+}
+
+/// The normal mode before the vim engine; kept until the engine has all of
+/// it (visual mode still uses parts of the same code).
+[[maybe_unused]] static std::shared_ptr<IMode> createOldNormalMode() {
     using Ptr = StandardCommands::EnvPtrT;
     auto &sc = StandardCommands::get();
 

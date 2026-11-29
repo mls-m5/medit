@@ -1,0 +1,182 @@
+#include "modes/vim/vimmodes.h"
+#include "modes/insertmode.h"
+#include "modes/mode.h"
+#include "modes/parentmode.h"
+#include "modes/vim/vimengine.h"
+#include "modes/vim/vimstate.h"
+#include "modes/visualmode.h"
+#include "script/ienvironment.h"
+#include "text/buffer.h"
+#include "text/cursorops.h"
+#include "text/fstring.h"
+#include "views/editor.h"
+
+namespace vim {
+
+namespace {
+
+/// Normal mode: keys go to medit's shortcuts first (the parent mode), then
+/// to the parser; a complete command runs on the engine.
+class NormalMode : public IMode {
+public:
+    bool keyPress(std::shared_ptr<IEnvironment> env) override {
+        const auto key = env->key();
+        auto &editor = env->editor();
+        auto &state = editor.vimState();
+        const auto isCtrl = (static_cast<int>(key.modifiers) &
+                             static_cast<int>(Modifiers::Ctrl)) != 0;
+        // Vim's own Ctrl commands first only if ctrl_keys says so.
+        const auto vimFirst = isCtrl && !ctrlShortcutsFirst;
+        if (!vimFirst && _parent->keyPress(env)) {
+            return true;
+        }
+        const auto status = state.parser.key(key);
+        _pending = FString{state.parser.pending()};
+        if (status == Parser::Status::Done) {
+            run(env, state.parser.result());
+            return true;
+        }
+        if (status == Parser::Status::Invalid && vimFirst) {
+            return _parent->keyPress(env);
+        }
+        return status != Parser::Status::Invalid || key.key == Key::Text;
+    }
+
+    std::string_view name() const override {
+        return "normal";
+    }
+    void start(Editor &editor) override {
+        editor.vimState().parser.mode(ParseMode::Normal);
+    }
+    void exit(Editor &) override {}
+    CursorStyle cursorStyle() const override {
+        return CursorStyle::Block;
+    }
+    bool isBlockSelection() const override {
+        return false;
+    }
+    FStringView buffer() const override {
+        return _pending;
+    }
+    int repetitions() const override {
+        return 1;
+    }
+    bool shouldSelectPlusOne() const override {
+        return false;
+    }
+    bool isEverythingMajor() const override {
+        return true; // Each command is one undo step.
+    }
+
+private:
+    std::shared_ptr<IMode> _parent = createParentMode();
+    FString _pending;
+};
+
+/// Insert mode as medit's, recording what is typed for `.` and counts.
+class InsertMode : public IMode {
+public:
+    bool keyPress(std::shared_ptr<IEnvironment> env) override {
+        const auto key = env->key();
+        auto &editor = env->editor();
+        if (key.key == Key::Escape) {
+            finishInsert(editor);
+            return true;
+        }
+        auto &state = editor.vimState();
+        if (state.isRecording) {
+            state.lastInsert.push_back(key);
+        }
+        if (state.insertCount > 1) {
+            state.insertKeys.push_back(key);
+        }
+        return _inner->keyPress(env);
+    }
+
+    std::string_view name() const override {
+        return "insert";
+    }
+    void start(Editor &) override {}
+    void exit(Editor &) override {}
+    CursorStyle cursorStyle() const override {
+        return CursorStyle::Beam;
+    }
+    bool isBlockSelection() const override {
+        return false;
+    }
+    FStringView buffer() const override {
+        return {};
+    }
+    int repetitions() const override {
+        return 1;
+    }
+    bool shouldSelectPlusOne() const override {
+        return true;
+    }
+    bool isEverythingMajor() const override {
+        return false; // The insert is one step, ended by Escape.
+    }
+
+private:
+    std::shared_ptr<IMode> _inner = createInsertMode();
+};
+
+} // namespace
+
+std::shared_ptr<IMode> createVimNormalMode() {
+    return std::make_shared<NormalMode>();
+}
+
+std::shared_ptr<IMode> createVimInsertMode() {
+    return std::make_shared<InsertMode>();
+}
+
+std::shared_ptr<IMode> createVimVisualMode(bool linewise) {
+    return createVisualMode(linewise); // Not on the engine yet.
+}
+
+void typeInInsert(Editor &editor, const KeyEvent &key) {
+    auto cursor = editor.cursor();
+    if (key.key == Key::Backspace) {
+        editor.cursor(erase(cursor));
+        return;
+    }
+    if (key.key == Key::Delete) {
+        if (cursor.x() < cursor.buffer().lineAt(cursor.y()).size() ||
+            cursor.y() + 1 < cursor.buffer().lines().size()) {
+            editor.cursor(erase(right(cursor)));
+        }
+        return;
+    }
+    if (key.key != Key::Text) {
+        return;
+    }
+    if (key.symbol == '\n') {
+        editor.cursor(copyIndentation(split(cursor)));
+        return;
+    }
+    editor.cursor(insert(key.symbol, cursor));
+}
+
+void finishInsert(Editor &editor) {
+    auto &state = editor.vimState();
+    // 2iX<esc>: the text once more for each count after the first.
+    if (state.insertCount > 1) {
+        const auto keys = state.insertKeys;
+        for (int i = 1; i < state.insertCount; ++i) {
+            for (auto &key : keys) {
+                typeInInsert(editor, key);
+            }
+        }
+    }
+    state.insertCount = 0;
+    state.insertKeys.clear();
+    state.isRecording = false;
+    editor.cursor(left(editor.cursor(), false));
+    editor.mode(createVimNormalMode());
+    state.wantedColumn = editor.cursor().x();
+    state.wantsEnd = false;
+    state.wantedAt = editor.cursor().pos();
+}
+
+} // namespace vim

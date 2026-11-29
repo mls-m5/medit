@@ -33,7 +33,7 @@ constexpr auto argumentCommands =
     std::array<std::string_view, 3>{"r", "m", "@"};
 /// Commands after g.
 constexpr auto gCommands =
-    std::array<std::string_view, 5>{"gv", "gJ", "gi", "gp", "gP"};
+    std::array<std::string_view, 6>{"gv", "gJ", "gi", "gp", "gP", "gd"};
 
 /// In visual mode these act on the selection at once.
 constexpr auto visualCommands = std::array<std::string_view, 17>{"x",
@@ -93,6 +93,10 @@ std::string specialName(const KeyEvent &key) {
         default:
             break;
         }
+    }
+    if (key.key == Key::Text && key.modifiers == Modifiers::None &&
+        key.symbol == '\n') {
+        return "<cr>";
     }
     if (key.key == Key::KeyCombination && key.modifiers == Modifiers::Ctrl) {
         switch (static_cast<char>(static_cast<uint32_t>(key.symbol))) {
@@ -222,6 +226,10 @@ Parser::Status Parser::motionOrCommand(const std::string &name) {
         return Status::NeedMore;
     }
 
+    if (inOp && name == "<cr>") {
+        _building.motion = "+"; // d<cr> is d+
+        return done();
+    }
     if (contains(motions, name) || contains(gMotions, name) ||
         contains(screenMotions, name)) {
         _building.motion = name;
@@ -255,7 +263,7 @@ Parser::Status Parser::motionOrCommand(const std::string &name) {
     }
 
     if (contains(commands, name) || contains(gCommands, name) || name == "v" ||
-        name == "V" || name == "<C-q>" || name == "<C-r>") {
+        name == "V" || name == "<C-q>" || name == "<C-r>" || name == "<cr>") {
         _building.command = name;
         return done();
     }

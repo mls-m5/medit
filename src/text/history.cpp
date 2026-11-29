@@ -100,6 +100,16 @@ void History::redo() {
     ++_revision;
 }
 
+void History::redoMajor() {
+    // The edits of one major step: up to the one that was marked major.
+    while (!_redo.empty()) {
+        redo();
+        if (auto *item = lastEdit(); item && item->isMajor) {
+            break;
+        }
+    }
+}
+
 void History::clear() {
     _history.clear();
     _redo.clear();

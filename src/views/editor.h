@@ -9,6 +9,10 @@
 #include "text/formattype.h"
 #include "views/bufferview.h"
 #include <filesystem>
+
+namespace vim {
+struct State;
+}
 #include <memory>
 #include <optional>
 #include <vector>
@@ -85,6 +89,9 @@ public:
     /// `root`, or a view's title), shown only when the buffer has one: an
     /// unnamed buffer shows none.
     void showHeader(bool value, std::filesystem::path root = {});
+
+    /// What vim keeps for this editor across commands and modes.
+    vim::State &vimState();
 
     /// The buffers this editor has shown, the current one first, then the
     /// most recent ones (for Ctrl+Tab).
@@ -185,6 +192,7 @@ private:
     /// The column j and k keep, for the position they left the cursor at.
     std::optional<std::pair<Position, size_t>> _wantedColumn;
     std::shared_ptr<IMode> _mode;
+    std::shared_ptr<vim::State> _vimState;
     FormatType _background = 1;
 
     std::vector<SavedState> _openedBuffers;

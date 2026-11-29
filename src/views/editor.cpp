@@ -3,6 +3,7 @@
 #include "files/unsavablefile.h"
 #include "modes/imode.h"
 #include "modes/normalmode.h"
+#include "modes/vim/vimstate.h"
 #include "screen/draw.h"
 #include "screen/iscreen.h"
 #include "script/ienvironment.h"
@@ -46,6 +47,13 @@ void Editor::load() {
 
 void Editor::undo() {
     buffer().history().undo();
+}
+
+vim::State &Editor::vimState() {
+    if (!_vimState) {
+        _vimState = std::make_shared<vim::State>();
+    }
+    return *_vimState;
 }
 
 void Editor::undoMajor() {
