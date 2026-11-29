@@ -1,12 +1,15 @@
 #pragma once
 
 #include "text/position.h"
+#include "text/trackedposition.h"
 #include "views/editor.h"
 #include <filesystem>
 #include <memory>
 #include <optional>
 #include <vector>
 
+/// Where the cursor has been, for back and forward. The positions follow
+/// edits of their buffers (see TrackedPosition) while the buffers are open.
 struct JumpList {
     JumpList() = default;
     ~JumpList() = default;
@@ -15,6 +18,7 @@ struct JumpList {
     JumpList &operator=(const JumpList &) = delete;
     JumpList &operator=(JumpList &&) = delete;
 
+    /// A place to go back or forward to.
     struct JumpPosition {
         std::weak_ptr<Editor> editor;
         std::filesystem::path path;
@@ -26,26 +30,27 @@ struct JumpList {
             auto &p = currentPosition();
 
             auto cursorY = currentEditor->cursor().y();
-            if (p.path == currentEditor->path() && p.pos.y() <= cursorY + 1 &&
-                p.pos.y() + 1 >= cursorY) {
-                p.pos = currentEditor->cursor().pos();
+            const auto y = p.pos.pos().y();
+            if (p.path == currentEditor->path() && y <= cursorY + 1 &&
+                y + 1 >= cursorY) {
+                track(p, *currentEditor);
                 return;
             }
         }
 
         ++_currentIndex;
 
-        auto p = JumpPosition{
+        auto p = Entry{
             .editor = currentEditor,
             .path = currentEditor->path(),
-            .pos = currentEditor->cursor().pos(),
         };
+        track(p, *currentEditor);
 
         if (_currentIndex < _positions.size()) {
-            _positions.at(_currentIndex) = p;
+            _positions.at(_currentIndex) = std::move(p);
         }
         else {
-            _positions.push_back(p);
+            _positions.push_back(std::move(p));
 
             while (_positions.size() > maxLength) {
                 _positions.erase(_positions.begin());
@@ -67,21 +72,37 @@ struct JumpList {
 
         --_currentIndex;
 
-        return _positions.at(_currentIndex);
+        return at(_currentIndex);
     }
 
     std::optional<JumpPosition> forward() {
-        if (_currentIndex >= _positions.size() - 1) {
+        if (_positions.empty() || _currentIndex >= _positions.size() - 1) {
             return std::nullopt;
         }
 
         ++_currentIndex;
 
-        return _positions.at(_currentIndex);
+        return at(_currentIndex);
     }
 
 private:
-    JumpPosition &currentPosition() {
+    struct Entry {
+        std::weak_ptr<Editor> editor;
+        std::filesystem::path path;
+        TrackedPosition pos; ///< Follows edits while its buffer exists
+    };
+
+    /// `entry` at the cursor of `editor`, in its buffer.
+    static void track(Entry &entry, Editor &editor) {
+        entry.pos = TrackedPosition{editor.buffer(), editor.cursor().pos()};
+    }
+
+    JumpPosition at(size_t index) const {
+        auto &entry = _positions.at(index);
+        return {entry.editor, entry.path, entry.pos.pos()};
+    }
+
+    Entry &currentPosition() {
         if (_positions.empty()) {
             return _positions.emplace_back();
         }
@@ -93,7 +114,7 @@ private:
         return _positions.at(_currentIndex);
     }
 
-    std::vector<JumpPosition> _positions;
+    std::vector<Entry> _positions;
     size_t _currentIndex = 0;
     static constexpr size_t maxLength = 100;
 };

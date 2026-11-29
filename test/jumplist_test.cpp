@@ -3,6 +3,7 @@
 #include "mls-unit-test/unittest.h"
 #include "script/jumplist.h"
 #include "text/cursor.h"
+#include "text/cursorops.h"
 #include "text/cursorrangeops.h"
 #include "text/position.h"
 #include "views/editor.h"
@@ -98,6 +99,25 @@ dody
     // Cannot go past last position
     fixture.goForward();
     EXPECT_EQ(fixture.cursor(), Position(0, 4));
+}
+
+TEST_CASE("positions follow lines inserted and removed above them") {
+    auto fixture = Fixture{"a\nb\nc\nd\n"};
+    fixture.moveTo({0, 0});
+    fixture.moveTo({0, 3}); // "d"
+    fixture.moveTo({0, 0});
+
+    // Two lines above "d".
+    insert(Cursor{fixture.editor->buffer(), 0, 1}, "x\ny\n");
+    fixture.goBack();
+    EXPECT_EQ(fixture.cursor(), Position(0, 5));
+
+    // Removed again.
+    erase(CursorRange{Cursor{fixture.editor->buffer(), 0, 1},
+                      Cursor{fixture.editor->buffer(), 0, 3}});
+    fixture.goBack();
+    fixture.goForward();
+    EXPECT_EQ(fixture.cursor(), Position(0, 3));
 }
 
 TEST_SUIT_END
