@@ -113,9 +113,12 @@ public:
         signNote,
         signBreakpoint,
         signRunning,
-        runningLine, ///< Where the debugger stopped: the whole line
+        runningLine,   ///< Where the debugger stopped: the whole line
         searchMatch,   ///< A match of the find bar
         searchCurrent, ///< The match the cursor is at
+        signAdded,     ///< Lines added since HEAD
+        signModified,  ///< Lines changed since HEAD
+        signRemoved,   ///< Lines removed since HEAD
 
         /// Styles from here on are free for other uses.
         firstFree = 32,

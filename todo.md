@@ -139,8 +139,8 @@ generate vim tests from real vim
     - [x] Positions that follow edits (moved with the buffer's edits, until
           their source publishes them again); a breakpoint's sign moves too,
           gdb keeps its line until the next build and run
-    - [ ] Use registered kinds: git changes, bookmarks, search hits,
-          coverage
+    - [x] Git changes (+ ~ - since HEAD), search hits
+    - [ ] More kinds: bookmarks, coverage
 - [x] Search, as in docs/search-design.md (approved: keys Ctrl+F, Alt+F,
       F12, F8/Shift+F8; every match shown through annotation kinds; PCRE2
       for regex, a new dependency: docs/build.md, CI, container; case

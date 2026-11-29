@@ -1,6 +1,7 @@
 #include "core/icommandrunner.h"
 #include "files/gitstatus.h"
 #include "mls-unit-test/unittest.h"
+#include "script/gitchanges.h"
 #include "script/gitdiff.h"
 #include "syntax/palette.h"
 #include <cstdlib>
@@ -210,6 +211,41 @@ TEST_CASE("paths of files that are gone are made canonical without throwing") {
     const auto lock = repo.path / ".git" / "index.lock";
     EXPECT_EQ(canonicalPath(lock), lock);
     EXPECT_EQ(canonicalPath(repo.path / "gone" / "x"), repo.path / "gone/x");
+}
+
+TEST_CASE("git diff -U0 gives the added, changed and removed lines") {
+    const auto changes = parseLineChanges("diff --git a/x b/x\n"
+                                          "--- a/x\n"
+                                          "+++ b/x\n"
+                                          "@@ -2 +2 @@\n" // Changed
+                                          "-b\n"
+                                          "+B\n"
+                                          "@@ -4,0 +5,2 @@\n" // Added
+                                          "+new\n"
+                                          "+new\n"
+                                          "@@ -8,2 +9,0 @@\n" // Removed
+                                          "-gone\n"
+                                          "-gone\n");
+    ASSERT_EQ(changes.size(), 4u);
+    EXPECT_TRUE((changes.at(0) == LineChange{LineChange::Modified, 1}));
+    EXPECT_TRUE((changes.at(1) == LineChange{LineChange::Added, 4}));
+    EXPECT_TRUE((changes.at(2) == LineChange{LineChange::Added, 5}));
+    EXPECT_TRUE((changes.at(3) == LineChange{LineChange::Removed, 9}));
+}
+
+TEST_CASE("the changed lines of a file in a repository") {
+    git_diff_test::Repository repo;
+    repo.write("a.txt", "1\n2\n3\n4\n");
+    repo.git({"add", "a.txt"});
+    repo.git({"commit", "-q", "-m", "base"});
+    repo.write("a.txt", "1\nTWO\n3\n4\nfive\n");
+    auto runner = createCommandRunner();
+    const auto changes = gitLineChanges(*runner, repo.path / "a.txt");
+    ASSERT_EQ(changes.size(), 2u);
+    EXPECT_TRUE((changes.at(0) == LineChange{LineChange::Modified, 1}));
+    EXPECT_TRUE((changes.at(1) == LineChange{LineChange::Added, 4}));
+    // Not in a repository: nothing.
+    EXPECT_EQ(gitLineChanges(*runner, "/").size(), 0u);
 }
 
 TEST_SUIT_END

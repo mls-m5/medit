@@ -1908,4 +1908,54 @@ TEST_CASE("Alt+Up and Alt+Down in the find bar go through earlier queries") {
     key({Key::Escape});
 }
 
+TEST_CASE("the lines changed since HEAD get signs, also after a save") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    auto runner = createCommandRunner();
+    auto git = [&](std::vector<std::string> arguments) {
+        arguments.insert(arguments.begin(), "git");
+        if (runner->run({arguments, f.project}).exitCode) {
+            throw std::runtime_error("git failed");
+        }
+    };
+    git({"init", "-q"});
+    git({"config", "user.name", "Test"});
+    git({"config", "user.email", "test@example.com"});
+    git({"config", "commit.gpgsign", "false"});
+    file_watch_test::write(f.project / "a.txt", "1\n2\n3\n");
+    git({"add", "a.txt"});
+    git({"commit", "-q", "-m", "base"});
+    file_watch_test::write(f.project / "a.txt", "1\nTWO\n3\n");
+
+    window.open(f.project / "a.txt");
+    auto &buffer = window.currentEditor()->buffer();
+    auto signs = [&](std::string_view source) {
+        auto lines = std::vector<size_t>{};
+        for (auto &d : buffer.diagnostics().list()) {
+            if (d.source == source) {
+                lines.push_back(static_cast<size_t>(d.range.begin.y()));
+            }
+        }
+        return lines;
+    };
+    EXPECT_TRUE(f.runUntil([&] { return signs("git-modified").size() == 1; }));
+    EXPECT_EQ(signs("git-modified").at(0), 1u);
+
+    // Typed and saved: a line added at the end.
+    insert(buffer.end(), FString{"four\n"});
+    ASSERT_EQ(buffer.save(), true);
+    EXPECT_TRUE(f.runUntil([&] { return signs("git-added").size() == 1; }));
+    EXPECT_EQ(signs("git-added").at(0), 3u);
+
+    // Committed: no signs.
+    git({"commit", "-q", "-am", "next"});
+    EXPECT_TRUE(f.runUntil([&] {
+        return signs("git-added").empty() && signs("git-modified").empty();
+    }));
+}
+
 TEST_SUIT_END

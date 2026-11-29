@@ -143,6 +143,9 @@ bool Palette::update(IScreen &screen) {
         fixFormat("running-line", BasicPalette::runningLine);
         fixFormat("search-match", BasicPalette::searchMatch);
         fixFormat("search-current", BasicPalette::searchCurrent);
+        fixFormat("sign-added", BasicPalette::signAdded);
+        fixFormat("sign-modified", BasicPalette::signModified);
+        fixFormat("sign-removed", BasicPalette::signRemoved);
 
         auto standardStyle = _styles[standardFormatName];
         screen.addStyle(standardStyle.color, standardStyle.background, 0);

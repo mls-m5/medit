@@ -50,6 +50,9 @@
   ,"sign-running":{"foreground":"butter1" ,"background":"#black"}
   ,"running-line":{"background":"chocolate3"}
   ,"search-current":{"foreground":"aluminium7" ,"background":"butter2"}
+  ,"sign-added":{"foreground":"chameleon1" ,"background":"#black"}
+  ,"sign-modified":{"foreground":"skyblue1" ,"background":"#black"}
+  ,"sign-removed":{"foreground":"scarletred1" ,"background":"#black"}
   ,"draw-spaces"                 :{"foreground":"aluminium4"}
   ,"background-pattern"          :{"background":"aluminium6-5-blend"}
 

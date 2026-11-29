@@ -18,6 +18,7 @@
 #include "navigation/inavigation.h"
 #include "screen/iscreen.h"
 #include "script/findinproject.h"
+#include "script/gitchanges.h"
 #include "script/gitdiff.h"
 #include "script/localenvironment.h"
 #include "script/searchresults.h"
@@ -157,6 +158,7 @@ MainWindow::MainWindow(CoreEnvironment &core,
     _fileChanges = _env->core().project().subscribeToFileChanges(
         [this](const std::filesystem::path &path) {
             refreshGitDiffs(_env, path);
+            refreshLineChangesFor(_env, path);
         });
     _projectFiles = _env->core().project().subscribeToFiles([this] {
         applyEditorSettings();
@@ -178,6 +180,11 @@ MainWindow::MainWindow(CoreEnvironment &core,
             }
             else if (event.type == BufferEvent::Open && event.buffer) {
                 updateTitle(); // A renamed buffer gets a new path.
+                // The lines that differ from HEAD, in the sign column.
+                if (event.buffer->file() &&
+                    !event.buffer->file()->isReadOnly()) {
+                    refreshLineChanges(_env, event.buffer->path());
+                }
             }
         },
         nullptr,
