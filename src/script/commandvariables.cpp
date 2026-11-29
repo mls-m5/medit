@@ -8,5 +8,12 @@ Variables commandVariables(IEnvironment &env) {
     if (auto path = env.editor().path(); !path.empty()) {
         vars.set("FILE", path.string());
     }
+    if (auto *target = env.project().currentTarget()) {
+        vars.set("TARGET", target->name);
+        vars.set("TARGET_PATH", target->command.front());
+        if (!target->test.empty()) {
+            vars.set("TEST", target->test);
+        }
+    }
     return vars;
 }

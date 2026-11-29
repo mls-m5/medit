@@ -18,3 +18,7 @@ void configure(std::shared_ptr<IEnvironment> env,
 
 /// Runs the project's test command in the console.
 void test(std::shared_ptr<IEnvironment> env);
+
+/// Runs the current run target if it is a test: a ctest test through
+/// ctest, a suite or a case as its program with arguments. Not built first.
+void testCurrent(std::shared_ptr<IEnvironment> env);

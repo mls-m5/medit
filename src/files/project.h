@@ -4,6 +4,7 @@
 #include "core/threadvalidation.h"
 #include "files/filesource.h"
 #include "files/filewatcher.h"
+#include "files/runtargets.h"
 #include "meditfwd.h"
 #include "projectsettings.h"
 #include <filesystem>
@@ -97,6 +98,20 @@ public:
     /// ProjectSettings::storedState), and reads the settings again.
     /// @return An error message, or empty.
     std::string selectConfiguration(const std::string &name);
+
+    /// The tests and executables of the current build directory.
+    RunTargets &runTargets() {
+        return *_runTargets;
+    }
+    /// Reads them again, e.g. after a build.
+    void refreshRunTargets();
+
+    /// The current run target (F5, run, test_current), chosen per user;
+    /// null if none is chosen or it is not there.
+    const RunTarget *currentTarget() const;
+    /// Makes the target `id` the current one, for this user.
+    /// @return An error message, or empty.
+    std::string selectTarget(const std::string &id);
 
     /// The current snapshot.
     const ProjectFiles &projectFiles() const {
@@ -219,6 +234,11 @@ private:
 
     /// Expires with this object; queued tasks check it before using `this`.
     std::shared_ptr<int> _alive = std::make_shared<int>();
+
+    std::unique_ptr<RunTargets> _runTargets;
+    /// The build directory and type the run targets were read for.
+    std::pair<std::filesystem::path, std::string> _runTargetsFor;
+    std::string _currentTarget; ///< Its id
 
     /// Last, so that it stops first when the project is destroyed.
     std::unique_ptr<FileWatcher> _watcher;

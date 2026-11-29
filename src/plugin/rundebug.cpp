@@ -1,6 +1,8 @@
 #include "rundebug.h"
 #include "core/coreenvironment.h"
 #include "core/ijobqueue.h"
+#include "files/cmakemodel.h"
+#include "files/project.h"
 #include "plugin/build.h"
 #include "plugin/idebugger.h"
 #include "script/ienvironment.h"
@@ -9,6 +11,7 @@
 #include "text/fstring.h"
 #include "views/editor.h"
 #include "views/mainwindow.h"
+#include <atomic>
 #include <filesystem>
 #include <string>
 #include <string_view>
@@ -18,7 +21,14 @@ namespace {
 // Used to remove cursor when program exits
 std::filesystem::path lastRunningPosition = {};
 
+/// Set from the debugger's thread.
+std::atomic<bool> debugging = false;
+
 } // namespace
+
+bool isDebugging() {
+    return debugging;
+}
 
 void debug(std::shared_ptr<IEnvironment> env) {
     auto debugger = env->core().debugger();
@@ -54,6 +64,7 @@ void debug(std::shared_ptr<IEnvironment> env) {
     static constexpr auto runningDebuggerName = "running-debugger-name";
 
     auto stateCallback = [wenv = env->weak_from_this()](DebuggerState state) {
+        debugging = state.state != DebuggerState::Stopped;
         auto env = wenv.lock();
         if (state.state == DebuggerState::Running) {
             return;
@@ -125,10 +136,17 @@ void debug(std::shared_ptr<IEnvironment> env) {
         const auto &settings = env->project().settings();
         const auto vars = commandVariables(*env);
         auto error = std::string{};
-        auto command = vars.expand(settings.debug.command, error);
+        // The current run target, unless debug.command is set.
+        const auto *target = env->project().currentTarget();
+        const auto fromTarget = settings.debug.command.empty() && target;
+        auto command = fromTarget ? shellCommandLine(target->command)
+                                  : vars.expand(settings.debug.command, error);
         auto directory = std::filesystem::path{};
         if (error.empty()) {
-            directory = settings.debugWorkingDirectory(vars, error);
+            directory = fromTarget && settings.debug.workingDir.empty() &&
+                                !target->workingDirectory.empty()
+                            ? target->workingDirectory
+                            : settings.debugWorkingDirectory(vars, error);
         }
         if (!error.empty()) {
             print("debug: " + error);

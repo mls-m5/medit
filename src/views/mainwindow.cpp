@@ -54,6 +54,7 @@ StaticCommandRegister MainWindowReg{{
     {"settings", [](auto &&env) { showSettings(env); }},
     {"select_configuration",
      [](auto &&env) { env->mainWindow().selectConfiguration(); }},
+    {"select_target", [](auto &&env) { env->mainWindow().selectTarget(); }},
     {"command_palette",
      [](auto &&env) { env->mainWindow().showCommandPalette(); }},
     {"focus_sidebar", [](auto &&env) { env->mainWindow().focusSidebar(); }},
@@ -1036,12 +1037,89 @@ void MainWindow::closeListPopup() {
 }
 
 std::string MainWindow::buildStatus() const {
-    const auto &settings = _env->core().project().settings();
+    auto &project = _env->core().project();
+    const auto &settings = project.settings();
     auto ret = std::string{};
     if (settings.configurations.size() > 1) {
         ret = settings.configuration;
     }
+    if (auto *target = project.currentTarget()) {
+        ret += (ret.empty() ? "" : " · ") + target->name;
+    }
     return ret;
+}
+
+void MainWindow::selectTarget() {
+    auto &project = _env->core().project();
+    auto &targets = project.runTargets();
+    // A test program's suites and cases, listed in the background.
+    for (auto &target : targets.targets()) {
+        if (target.kind == RunTarget::Test) {
+            targets.listSuites(target.id);
+        }
+    }
+    _targetsChanged = targets.subscribe([this] { updateChoice(); });
+    const auto file =
+        currentEditor() ? currentEditor()->path() : std::filesystem::path{};
+    showChoice(
+        FString{"Run target"},
+        [&project, file] {
+            auto items = std::vector<QuickListItem>{};
+            const auto *current = project.currentTarget();
+            auto &targets = project.runTargets();
+            for (auto &target : targets.targets()) {
+                auto indent = std::string{};
+                auto kind = std::string{};
+                switch (target.kind) {
+                case RunTarget::Executable:
+                    kind = "program";
+                    break;
+                case RunTarget::Test:
+                    kind = targets.isListing(target.id) ? "test, listing..."
+                                                        : "test";
+                    break;
+                case RunTarget::TestSuite:
+                    indent = "  ";
+                    kind = "suite";
+                    break;
+                case RunTarget::TestCase:
+                    indent = "    ";
+                    kind = "case";
+                    break;
+                }
+                if (std::find(target.sources.begin(),
+                              target.sources.end(),
+                              file) != target.sources.end()) {
+                    kind += ", this file";
+                }
+                if (current && current->id == target.id) {
+                    kind += ", current";
+                }
+                items.push_back({
+                    .text = FString{indent + target.name},
+                    .value = target.id,
+                    .emphasisStart = indent.size(),
+                    .hint = FString{kind, Palette::comment},
+                });
+            }
+            if (items.empty()) {
+                const auto &error = targets.error();
+                items.push_back({
+                    .text = FString{error.empty() ? "No targets" : error,
+                                    Palette::comment},
+                    .value = "",
+                });
+            }
+            return items;
+        },
+        [this, &project](std::string id) {
+            _targetsChanged.reset();
+            if (auto error = project.selectTarget(id); !error.empty()) {
+                statusMessage(FString{error});
+                return;
+            }
+            statusMessage(FString{"run target: " + id});
+        });
 }
 
 void MainWindow::selectConfiguration() {

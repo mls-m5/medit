@@ -1,4 +1,5 @@
 #include "run.h"
+#include "files/cmakemodel.h"
 #include "files/project.h"
 #include "plugin/build.h"
 #include "syntax/palette.h"
@@ -10,17 +11,29 @@ void run(std::shared_ptr<IEnvironment> env, bool clearConsole) {
 #ifndef __EMSCRIPTEN__
     auto &project = env->project();
 
-    if (project.settings().runCommand.empty()) {
-        env->statusMessage(FString{"no run command specified..."});
+    const auto &settings = project.settings();
+    const auto *target = project.currentTarget();
+    if (settings.runCommand.empty() && !target) {
+        env->statusMessage(
+            FString{"no run command, and no run target (select_target)"});
         return;
     }
 
     const auto vars = commandVariables(*env);
     auto error = std::string{};
-    auto runCommand = vars.expand(project.settings().runCommand, error);
+    auto runCommand = std::string{};
     auto directory = std::filesystem::path{};
+    if (!settings.runCommand.empty()) {
+        runCommand = vars.expand(settings.runCommand, error);
+    }
+    else {
+        runCommand = shellCommandLine(target->command);
+    }
     if (error.empty()) {
-        directory = project.settings().runDirectory(vars, error);
+        directory = settings.runCommand.empty() && target &&
+                            !target->workingDirectory.empty()
+                        ? target->workingDirectory
+                        : settings.runDirectory(vars, error);
     }
     if (!error.empty()) {
         env->console().buffer().pushBack("run: " + error);

@@ -19,6 +19,7 @@ std::shared_ptr<IMode> createParentMode() {
         named(KeyEvent{Key::F2}, sc.f("goto_definition"), "goto_definition"),
         named(KeyEvent{Key::F4}, sc.switch_header, "switch_header"),
         named(KeyEvent{Key::F5}, sc.debug_run, "debug_run"),
+        named(KeyEvent{Key::F5, {}, Modifiers::Ctrl}, sc.run, "run"),
         named(KeyEvent{Key::F9},
               sc.debug_toggle_breakpoint,
               "debug_toggle_breakpoint"),

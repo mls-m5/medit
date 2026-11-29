@@ -33,6 +33,8 @@ struct MainWindow : public Window {
     std::weak_ptr<Popup> _listPopup;
     /// The list of showChoice(), kept until the next one.
     std::shared_ptr<QuickList> _choice;
+    /// While the target list is shown: updates it when the targets change.
+    std::shared_ptr<void> _targetsChanged;
     SideBar _sidebar{this};
     MainWindowLayout _layout;
     bool _sidebarRequested = false;
@@ -129,6 +131,10 @@ struct MainWindow : public Window {
 
     /// In the status line: the configuration, if there are several.
     std::string buildStatus() const;
+
+    /// select_target: the program or test that F5 debugs, Ctrl+F5 runs and
+    /// test_current tests.
+    void selectTarget();
 
     /// select_configuration: which of the project's configurations is used.
     void selectConfiguration();

@@ -1,4 +1,5 @@
 #include "plugin/build.h"
+#include "files/cmakemodel.h"
 #include "files/project.h"
 #include "script/ienvironment.h"
 #include "syntax/palette.h"
@@ -60,12 +61,29 @@ void runBuild(std::shared_ptr<IEnvironment> env,
                  settings.buildCommand,
                  settings.root,
                  clear,
-                 [then](bool succeeded) {
+                 [then, weak = std::weak_ptr{env}](bool succeeded) {
                      isBuilding = false;
+                     if (auto env = weak.lock()) {
+                         // A new test or program may be there.
+                         env->project().refreshRunTargets();
+                     }
                      if (then) {
                          then(succeeded);
                      }
                  });
+}
+
+/// The File API query for the targets, before CMake configures.
+void queryTargets(IEnvironment &env) {
+    auto error = std::string{};
+    const auto &settings = env.project().settings();
+    const auto buildDir =
+        commandVariables(env).expandPath("${BUILD_DIR}", settings.root, error);
+    if (error.empty() && !buildDir.empty()) {
+        if (auto e = writeCMakeQuery(buildDir); !e.empty()) {
+            env.console().buffer().pushBack(e);
+        }
+    }
 }
 
 } // namespace
@@ -96,6 +114,7 @@ void build(std::shared_ptr<IEnvironment> env, std::function<void(bool)> then) {
     if (!settings.configureCommand.empty() && error.empty() &&
         !std::filesystem::exists(buildDir / "CMakeCache.txt", code)) {
         auto weak = std::weak_ptr{env};
+        queryTargets(*env);
         runInConsole(env,
                      "configuring",
                      settings.configureCommand,
@@ -131,13 +150,17 @@ void configure(std::shared_ptr<IEnvironment> env,
         return;
     }
     isBuilding = true;
+    queryTargets(*env);
     runInConsole(env,
                  "configuring",
                  settings.configureCommand,
                  settings.root,
                  true,
-                 [then](bool succeeded) {
+                 [then, weak = std::weak_ptr{env}](bool succeeded) {
                      isBuilding = false;
+                     if (auto env = weak.lock()) {
+                         env->project().refreshRunTargets();
+                     }
                      if (then) {
                          then(succeeded);
                      }
@@ -153,5 +176,63 @@ void test(std::shared_ptr<IEnvironment> env) {
         return;
     }
     runInConsole(env, "testing", settings.testCommand, settings.root, true, {});
+#endif
+}
+
+namespace {
+
+/// `text` matched literally in a ctest -R regular expression.
+std::string regexEscaped(const std::string &text) {
+    auto ret = std::string{};
+    for (char c : text) {
+        if (std::string_view{".[]()*+?^$|\\{}"}.find(c) !=
+            std::string_view::npos) {
+            ret += '\\';
+        }
+        ret += c;
+    }
+    return ret;
+}
+
+} // namespace
+
+void testCurrent(std::shared_ptr<IEnvironment> env) {
+#ifndef __EMSCRIPTEN__
+    auto &project = env->project();
+    const auto *target = project.currentTarget();
+    if (!target || target->kind == RunTarget::Executable) {
+        env->statusMessage(FString{"no test selected (select_target)"});
+        return;
+    }
+    const auto &settings = project.settings();
+    if (target->kind == RunTarget::Test) {
+        // Through ctest, so that the test's properties apply.
+        auto command =
+            std::string{"ctest --test-dir \"${BUILD_DIR}\" "
+                        "--output-on-failure -R "} +
+            shellCommandLine({"^" + regexEscaped(target->test) + "$"});
+        runInConsole(env, "testing", command, settings.root, true, {});
+        return;
+    }
+    // A suite or a case: the program itself, with its arguments.
+    auto error = std::string{};
+    auto directory = target->workingDirectory;
+    if (directory.empty()) {
+        directory = settings.workingDirectory(commandVariables(*env), error);
+    }
+    if (!error.empty()) {
+        env->console().buffer().pushBack("test: " + error);
+        return;
+    }
+    // Escaped, so that the program's arguments are not expanded.
+    auto command = shellCommandLine(target->command);
+    auto escaped = std::string{};
+    for (size_t i = 0; i < command.size(); ++i) {
+        if (command.compare(i, 2, "${") == 0) {
+            escaped += '$';
+        }
+        escaped += command[i];
+    }
+    runInConsole(env, "testing", escaped, directory, true, {});
 #endif
 }

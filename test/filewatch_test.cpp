@@ -1146,4 +1146,62 @@ TEST_CASE("the configuration tab writes the current configuration") {
     key({Key::Escape});
 }
 
+TEST_CASE("a run target is chosen in a list, and run in its directory") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    auto key = [&](KeyEvent event) {
+        window._env->key(event);
+        window.keyPress(window._env);
+    };
+    // A configured build directory with the File API reply CMake writes.
+    const auto build = f.project / "build" / "default";
+    const auto reply = build / ".cmake/api/v1/reply";
+    std::filesystem::create_directories(reply);
+    file_watch_test::write(build / "CMakeCache.txt", "");
+    file_watch_test::write(
+        reply / "index-1.json",
+        R"({"objects": [{"kind": "codemodel", "jsonFile": "cm.json"}]})");
+    file_watch_test::write(reply / "cm.json",
+                           R"({"configurations": [{"name": "Debug",
+        "targets": [{"name": "app", "jsonFile": "app.json"}]}]})");
+    file_watch_test::write(reply / "app.json",
+                           R"({"name": "app", "type": "EXECUTABLE",
+        "artifacts": [{"path": "app"}]})");
+    file_watch_test::write(build / "app", "#!/bin/sh\npwd > ran.txt\n");
+    std::filesystem::permissions(build / "app",
+                                 std::filesystem::perms::owner_all);
+
+    auto &project = f.core.project();
+    project.refreshRunTargets();
+    EXPECT_TRUE(f.runUntil([&] { return project.runTargets().find("app"); }));
+    EXPECT_EQ(project.currentTarget(), nullptr);
+
+    StandardCommands::get().namedCommands.at("select_target").f(window._env);
+    ASSERT_NE(window.popup(), nullptr);
+    key({Key::Text, '\n'});
+    EXPECT_EQ(window.popup(), nullptr);
+    ASSERT_NE(project.currentTarget(), nullptr);
+    EXPECT_EQ(project.currentTarget()->id, "app");
+    EXPECT_EQ(window.buildStatus(), "app");
+    // For this user, also after a restart.
+    EXPECT_EQ(ProjectSettings::storedState(project.settings().root, "target"),
+              "app");
+
+    // Ctrl+F5: build (nothing to build here), then run it in ${WORKING_DIR}.
+    key({Key::F5, {}, Modifiers::Ctrl});
+    auto read = [](const std::filesystem::path &path) {
+        auto file = std::ifstream{path};
+        auto line = std::string{};
+        std::getline(file, line);
+        return line;
+    };
+    EXPECT_TRUE(f.runUntil([&] { return !read(build / "ran.txt").empty(); }));
+    EXPECT_EQ(std::filesystem::path{read(build / "ran.txt")}, build);
+    window._env->consoleCommands().stopAll();
+}
+
 TEST_SUIT_END

@@ -16,6 +16,7 @@ namespace {
 struct KeyTranslation {
     Key key;
     Utf8Char text{};
+    Modifiers modifiers = Modifiers::None;
 };
 
 //! Keys that starts with ^
@@ -44,6 +45,7 @@ const auto keytranslations = std::map<int, KeyTranslation>{
     {KEY_F(3), {Key::F3}},
     {KEY_F(4), {Key::F4}},
     {KEY_F(5), {Key::F5}},
+    {KEY_F(29), {Key::F5, {}, Modifiers::Ctrl}}, // Ctrl+F5 in xterm
     {KEY_F(6), {Key::F6}},
     {KEY_F(7), {Key::F7}},
     {KEY_F(8), {Key::F8}},
@@ -333,7 +335,7 @@ Event NCursesScreen::getInput() {
     else if (auto f = keytranslations.find(c);
              f != keytranslations.end() &&
              (result == KEY_CODE_YES || c < 128)) {
-        return KeyEvent{f->second.key, f->second.text};
+        return KeyEvent{f->second.key, f->second.text, f->second.modifiers};
     }
     else if (c < 27) { // ctrl-characters
         // ctrl+backspace -> 8

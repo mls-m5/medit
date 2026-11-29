@@ -27,7 +27,8 @@ Project::Project(std::filesystem::path projectPath,
     , _tv{"Project"}
     , _jobQueue{&jobQueue}
     , _guiQueue{&guiQueue}
-    , _timer{&timer} {
+    , _timer{&timer}
+    , _runTargets{std::make_unique<RunTargets>(runner, jobQueue, guiQueue)} {
     auto projectFile = ProjectSettings::findProject(projectPath, true);
     _settings.load(projectFile);
     _watcher = createFileWatcher(
@@ -155,6 +156,28 @@ void Project::watchFiles() {
         }
     }
     _watched = std::move(directories);
+}
+
+void Project::refreshRunTargets() {
+    _tv();
+    auto error = std::string{};
+    auto vars = _settings.vars();
+    _runTargetsFor = {vars.expandPath("${BUILD_DIR}", _settings.root, error),
+                      vars.value("BUILD_TYPE", error)};
+    _runTargets->refresh(_runTargetsFor.first, _runTargetsFor.second);
+}
+
+const RunTarget *Project::currentTarget() const {
+    return _currentTarget.empty() ? nullptr : _runTargets->find(_currentTarget);
+}
+
+std::string Project::selectTarget(const std::string &id) {
+    _tv();
+    auto error = ProjectSettings::storeState(_settings.root, "target", id);
+    if (error.empty()) {
+        _currentTarget = id;
+    }
+    return error;
 }
 
 std::string Project::selectConfiguration(const std::string &name) {
@@ -286,6 +309,18 @@ std::shared_ptr<void> Project::subscribeToFiles(
 void Project::apply(ProjectFiles files) {
     _tv();
     guessCommands();
+    _currentTarget = ProjectSettings::storedState(_settings.root, "target");
+    {
+        // The run targets follow the build directory.
+        auto error = std::string{};
+        auto vars = _settings.vars();
+        auto now =
+            std::pair{vars.expandPath("${BUILD_DIR}", _settings.root, error),
+                      vars.value("BUILD_TYPE", error)};
+        if (now != _runTargetsFor) {
+            refreshRunTargets();
+        }
+    }
     if (files.fellBack && !_files.fellBack) {
         if (_sourceKind == FileSourceKind::Changed) {
             logStatusMessage("Not a Git repository: no changed files");

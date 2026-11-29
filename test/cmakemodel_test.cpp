@@ -1,4 +1,7 @@
+#include "core/icommandrunner.h"
+#include "core/ijobqueue.h"
 #include "files/cmakemodel.h"
+#include "files/runtargets.h"
 #include "mls-unit-test/unittest.h"
 #include <cstdlib>
 #include <filesystem>
@@ -29,6 +32,46 @@ struct Directory {
     void write(const std::filesystem::path &name, const std::string &text) {
         std::filesystem::create_directories((path / name).parent_path());
         std::ofstream{path / name} << text;
+    }
+};
+
+/// Runs each task at once.
+class ImmediateQueue : public IJobQueue {
+public:
+    void addTask(std::function<void()> f) override {
+        f();
+    }
+    void work(bool, std::function<void()>) override {}
+    void start() override {}
+    void stop() override {}
+};
+
+/// Answers ctest and "-l" with fixed output, and counts the runs.
+class FakeRunner : public ICommandRunner {
+public:
+    std::string ctest;
+    std::string list;
+    std::vector<Command> commands;
+
+    CommandResult run(const Command &command, const CommandOutput &) override {
+        commands.push_back(command);
+        auto result = CommandResult{};
+        result.exitCode = 0;
+        if (command.arguments.front() == "ctest") {
+            result.output = ctest;
+        }
+        else if (command.arguments.back() == "-l") {
+            result.output = list;
+        }
+        else {
+            result.exitCode = 1;
+        }
+        return result;
+    }
+    std::unique_ptr<RunningCommand> start(Command,
+                                          CommandOutput,
+                                          DoneT) override {
+        return nullptr;
     }
 };
 
@@ -201,6 +244,63 @@ TEST_CASE("command lines quote what the shell would split") {
                   {"/b/medit_tests", "Variables", "--test", "it's a case"}),
               "/b/medit_tests Variables --test 'it'\\''s a case'");
     EXPECT_EQ(shellCommandLine({"a", ""}), "a ''");
+}
+
+TEST_CASE("run targets: tests with their suites, then other programs") {
+    using namespace cmake_model_test;
+    auto dir = Directory{};
+    const auto build = dir.path / "build";
+    const auto reply = std::filesystem::path{"build/.cmake/api/v1/reply"};
+    dir.write("build/CMakeCache.txt", "");
+    dir.write(reply / "index-1.json",
+              R"({"objects": [{"kind": "codemodel", "jsonFile": "cm.json"}]})");
+    dir.write(reply / "cm.json", R"({"configurations": [{"name": "Debug",
+        "targets": [{"name": "app", "jsonFile": "app.json"},
+                    {"name": "tests", "jsonFile": "tests.json"}]}]})");
+    dir.write(reply / "app.json", R"({"name": "app", "type": "EXECUTABLE",
+        "artifacts": [{"path": "app"}]})");
+    dir.write(reply / "tests.json", R"({"name": "tests", "type": "EXECUTABLE",
+        "artifacts": [{"path": "tests"}], "sources": [{"path": "/s/t.cpp"}]})");
+
+    auto runner = FakeRunner{};
+    runner.ctest = R"({"tests": [{"name": "unit", "command": [")" +
+                   (build / "tests").string() + R"("]}]})";
+    runner.list = "available tests:\nTest Suit: A\n    one\n";
+    auto queue = ImmediateQueue{};
+    auto targets = RunTargets{runner, queue, queue};
+    auto changes = 0;
+    auto handle = targets.subscribe([&] { ++changes; });
+
+    targets.refresh(build, "Debug");
+    EXPECT_EQ(changes, 1);
+    ASSERT_EQ(targets.targets().size(), 2u);
+    EXPECT_EQ(targets.targets().at(0).id, "unit"); // The test, with sources
+    EXPECT_EQ(targets.targets().at(0).sources.size(), 1u);
+    EXPECT_EQ(targets.targets().at(1).id, "app"); // tests is the test
+    // The query for the next configure.
+    EXPECT_TRUE(std::filesystem::exists(
+        build / ".cmake/api/v1/query/client-medit/query.json"));
+
+    targets.listSuites("unit");
+    EXPECT_EQ(changes, 2);
+    ASSERT_EQ(targets.targets().size(), 4u);
+    EXPECT_EQ(targets.targets().at(1).id, "unit/A");
+    EXPECT_EQ(targets.targets().at(2).id, "unit/A/one");
+    EXPECT_EQ(targets.targets().at(3).id, "app");
+    ASSERT_NE(targets.find("unit/A/one"), nullptr);
+    EXPECT_EQ(targets.find("unit/A/one")->kind, RunTarget::TestCase);
+
+    // Listed once; the same result again changes nothing.
+    const auto runs = runner.commands.size();
+    targets.listSuites("unit");
+    targets.refresh(build, "Debug");
+    EXPECT_EQ(changes, 2);
+    EXPECT_EQ(runner.commands.size(), runs + 1); // Only ctest again
+
+    // Not built: no targets, and why.
+    targets.refresh(dir.path / "other", "Debug");
+    EXPECT_EQ(targets.targets().size(), 0u);
+    EXPECT_NE(targets.error(), "");
 }
 
 TEST_SUIT_END

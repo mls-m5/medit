@@ -581,6 +581,14 @@ StandardCommands create() {
     DEF(test) {
         ::test(env);
     };
+    DEF(test_current) {
+        // Build first: the test should run what was just edited.
+        ::build(env, [weakEnv = std::weak_ptr{env}](bool succeeded) {
+            if (auto env = weakEnv.lock(); env && succeeded) {
+                ::testCurrent(env);
+            }
+        });
+    };
     DEF(run) {
         // Run only after a successful build. A weak reference, so a build in
         // progress does not keep a closed window alive.
@@ -747,7 +755,23 @@ StandardCommands create() {
     };
 
     DEF(debug_run) {
-        debug(env);
+        if (isDebugging()) {
+            debug(env); // Continues.
+            return;
+        }
+        // Build first, like run; debug only what built.
+        ::build(env, [weakEnv = std::weak_ptr{env}](bool succeeded) {
+            auto env = weakEnv.lock();
+            if (!env) {
+                return;
+            }
+            if (succeeded) {
+                debug(env);
+            }
+            else {
+                env->statusMessage(FString{"build failed, not debugging"});
+            }
+        });
     };
     //    MAP_DEBUG(debug_run, run);
     MAP_DEBUG(debug_pause, pause);
