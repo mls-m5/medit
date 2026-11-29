@@ -199,12 +199,19 @@ Cursor Buffer::apply(BufferEdit edit) {
 }
 
 Cursor Buffer::applyRaw(BufferEdit edit) {
-    if (_anchors.empty()) {
+    auto &annotations = _diagnostics.list();
+    if (_anchors.empty() && annotations.empty()) {
         return _raw.apply(std::move(edit));
     }
     edit.trim();
     for (auto &anchor : _anchors) {
         anchor.position = movePosition(anchor.position, edit);
+    }
+    // Annotations follow the lines they are on (until their source
+    // publishes them again).
+    for (auto &annotation : annotations) {
+        annotation.range.begin = movePosition(annotation.range.begin, edit);
+        annotation.range.end = movePosition(annotation.range.end, edit);
     }
     return _raw.apply(std::move(edit));
 }

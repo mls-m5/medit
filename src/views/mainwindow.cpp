@@ -992,6 +992,15 @@ void MainWindow::showFindInProject() {
     showPopup(popup);
 }
 
+void MainWindow::openResultAt(ResultsFile &file, size_t index) {
+    // Where it is now: it has followed edits if its file was open.
+    const auto position = file.position(index);
+    open(file.results().at(index).path,
+         static_cast<int>(position.x()),
+         static_cast<int>(position.y()));
+    file.track(*_env); // Its file is open now: follow it from here.
+}
+
 bool MainWindow::openResult(Editor &view, size_t line) {
     auto *file = resultsFile(view.buffer());
     if (!file) {
@@ -1004,10 +1013,7 @@ bool MainWindow::openResult(Editor &view, size_t line) {
     file->current = *index;
     _lastResults = view.buffer().weak_from_this();
     _nextKind = NextKind::Results;
-    auto &result = file->results().at(*index);
-    open(result.path,
-         static_cast<int>(result.begin),
-         static_cast<int>(result.line));
+    openResultAt(*file, *index);
     return true;
 }
 
@@ -1047,9 +1053,7 @@ void MainWindow::gotoResult(int step) {
             size;
     file->current = index;
     auto &result = file->results().at(index);
-    open(result.path,
-         static_cast<int>(result.begin),
-         static_cast<int>(result.line));
+    openResultAt(*file, index);
     statusMessage(FString{std::to_string(index + 1) + "/" +
                           std::to_string(size) + "  " +
                           result.path.filename().string()});

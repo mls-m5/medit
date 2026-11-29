@@ -136,8 +136,9 @@ generate vim tests from real vim
       the scrollbar, a click in the sign column toggles a breakpoint,
       show_annotations, F8/Shift+F8, "signs": "ascii", kinds registered by
       source
-    - [ ] Positions that follow edits (TrackedPosition); breakpoints: keep
-          gdb's lines in mind (the binary has the old line numbers)
+    - [x] Positions that follow edits (moved with the buffer's edits, until
+          their source publishes them again); a breakpoint's sign moves too,
+          gdb keeps its line until the next build and run
     - [ ] Use registered kinds: git changes, bookmarks, search hits,
           coverage
 - [x] Search, as in docs/search-design.md (approved: keys Ctrl+F, Alt+F,
@@ -151,8 +152,8 @@ generate vim tests from real vim
     - [x] Results view (Enter/F2 to open, F8/Shift+F8 next/previous)
     - [x] Find in project (Alt+F; file filter with globs, job thread, open
           buffers' unsaved text, binary and large files skipped)
-    - [ ] Results stream in as files are searched (now shown when done);
-          results' positions follow edits
+    - [ ] Results stream in as files are searched (now shown when done)
+    - [x] Results' positions follow edits of open files
     - [x] Find references (F12, LSP textDocument/references; without a
           language server a whole-word find in project); not tried with a
           real clangd yet (none in the sandbox)

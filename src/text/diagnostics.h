@@ -41,6 +41,11 @@ public:
         return _list;
     }
 
+    /// For moving them with edits (see Buffer::applyRaw).
+    std::vector<Diagnostic> &list() {
+        return _list;
+    }
+
 private:
     std::vector<Diagnostic> _list;
 };

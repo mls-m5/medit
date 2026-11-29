@@ -3,6 +3,7 @@
 #include "files/unsavablefile.h"
 #include "script/ienvironment.h"
 #include "text/fstring.h"
+#include "text/trackedposition.h"
 #include <filesystem>
 #include <optional>
 #include <string>
@@ -49,9 +50,16 @@ public:
     /// The result last opened from the view (for next/previous result).
     std::optional<size_t> current;
 
+    /// Where result `index` is now: it follows edits of its file once the
+    /// file is open (see track).
+    Position position(size_t index) const;
+    /// Starts following the results in the files open in `env`.
+    void track(IEnvironment &env);
+
 private:
     std::vector<SearchResult> _results;
-    std::vector<size_t> _lineOf; ///< By result
+    std::vector<size_t> _lineOf;             ///< By result
+    std::vector<TrackedPosition> _positions; ///< By result, once open
 };
 
 /// Shows `results` in a read-only view named `title` (one view per title,

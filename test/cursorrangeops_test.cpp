@@ -249,4 +249,20 @@ TEST_CASE("inner(..., '\"', '\"')") {
     }
 }
 
+TEST_CASE("annotations follow lines inserted and removed above them") {
+    auto buffer = std::make_shared<Buffer>(FString{"a\nb\nc\n"});
+    buffer->diagnostics().push({
+        .type = DiagnosticType::Breakpoint,
+        .source = "test",
+        .message = "",
+        .range = {{0, 2}, {0, 2}},
+    });
+    insert(Cursor{*buffer, 0, 0}, FString{"x\ny\n"});
+    EXPECT_EQ(buffer->diagnostics().list().at(0).range.begin.y(), 4);
+    EXPECT_EQ(std::string{buffer->lineAt(4)}, "c");
+    erase(CursorRange{Cursor{*buffer, 0, 0}, Cursor{*buffer, 0, 3}});
+    EXPECT_EQ(buffer->diagnostics().list().at(0).range.begin.y(), 1);
+    EXPECT_EQ(std::string{buffer->lineAt(1)}, "c");
+}
+
 TEST_SUIT_END

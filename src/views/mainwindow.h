@@ -196,6 +196,8 @@ struct MainWindow : public Window {
     /// find_references (F12): the usages of the symbol under the cursor from
     /// the language server, else the word in the project.
     void findReferences();
+    /// Opens result `index` where it is now.
+    void openResultAt(class ResultsFile &file, size_t index);
     /// next_result / previous_result: the next or previous result of the
     /// last results view.
     void gotoResult(int step);

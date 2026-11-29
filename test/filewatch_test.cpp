@@ -1637,6 +1637,14 @@ TEST_CASE("find in project lists the matches, Enter opens one, F8 the next") {
     EXPECT_EQ(window.currentEditor()->cursor().pos(), Position(4, 1));
     key({Key::F8, {}, Modifiers::Shift});
     EXPECT_EQ(window.currentEditor()->cursor().pos(), Position(0, 0));
+
+    // A line added above a result: the result moves with it.
+    auto a = f.core.files().find(f.project / "a.txt");
+    ASSERT_NE(a, nullptr);
+    insert(Cursor{*a, 0, 0}, FString{"new\n"});
+    key({Key::F8, {}, Modifiers::Shift}); // Back to a.txt's result
+    EXPECT_EQ(window.currentEditor()->path(), f.project / "a.txt");
+    EXPECT_EQ(window.currentEditor()->cursor().pos(), Position(0, 2));
 }
 
 TEST_CASE("F12 without a language server finds the word in the project") {

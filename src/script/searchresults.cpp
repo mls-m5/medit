@@ -57,6 +57,27 @@ ResultsFile::ResultsFile(std::string title,
     , _results{std::move(results)}
     , _lineOf{std::move(lineOf)} {}
 
+Position ResultsFile::position(size_t index) const {
+    if (index < _positions.size() && _positions[index].buffer()) {
+        return _positions[index].pos();
+    }
+    auto &result = _results.at(index);
+    return {result.begin, result.line};
+}
+
+void ResultsFile::track(IEnvironment &env) {
+    _positions.resize(_results.size());
+    for (size_t i = 0; i < _results.size(); ++i) {
+        if (_positions[i].buffer()) {
+            continue;
+        }
+        if (auto buffer = env.core().files().find(_results[i].path)) {
+            _positions[i] =
+                TrackedPosition{*buffer, {_results[i].begin, _results[i].line}};
+        }
+    }
+}
+
 std::optional<size_t> ResultsFile::resultAt(size_t line) const {
     auto it = std::find(_lineOf.begin(), _lineOf.end(), line);
     if (it == _lineOf.end()) {
@@ -84,6 +105,7 @@ void showResults(std::shared_ptr<IEnvironment> env,
     // On the first result.
     if (auto *file = resultsFile(env->editor().buffer());
         file && !file->results().empty()) {
+        file->track(*env);
         env->editor().cursor(
             Cursor{env->editor().buffer(), 0, file->lineOf(0)});
     }
