@@ -160,9 +160,8 @@ generate vim tests from real vim
 - [x] Test framework (mls-unit-test): -j runs each test in a process of
       its own, in parallel, output in order (ctest uses it: 0.9 s instead of
       14 s); --case runs one exact test; -l and --test work again
-    - [ ] Maybe: a per-test timeout in -j, so that a hanging test fails
-          instead of stopping the run
-    - [ ] Before pushing: push test/mls-unit-test commit 8fc11db first
+    - [x] A per-test timeout with -j (--timeout, default 60 s)
+    - [ ] Before pushing: push test/mls-unit-test commit 08dfde2 first
 - [ ] Run targets: a file's tests first in select_target (now only marked
       "this file"); list suites when a test is expanded instead of when the
       list opens
