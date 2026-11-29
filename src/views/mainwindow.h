@@ -48,6 +48,7 @@ struct MainWindow : public Window {
         Results, ///< Of the last results view
     } _nextKind = NextKind::Annotations;
     std::string _lastFiles; ///< The last find in project's file filter
+    std::string _lastReplacement;
     std::weak_ptr<Buffer> _lastResults;
     std::weak_ptr<class BufferSwitcher> _bufferSwitcher;
     size_t _switchTimer = 0;
@@ -179,8 +180,9 @@ struct MainWindow : public Window {
     /// ends.
     void gotoAnnotation(int step);
 
-    /// find (Ctrl+F): the find bar over the current editor.
-    void showFindBar();
+    /// find (Ctrl+F): the find bar over the current editor; replace
+    /// (Ctrl+H) with a row for the replacement.
+    void showFindBar(bool replace = false);
     /// find_next / find_previous: the next or previous match of the last
     /// query from the cursor, around the ends; the find bar if there is none.
     void findNext(int step);
@@ -196,6 +198,8 @@ struct MainWindow : public Window {
     /// find_references (F12): the usages of the symbol under the cursor from
     /// the language server, else the word in the project.
     void findReferences();
+    /// replace in a results view: asks what to replace its results with.
+    void showReplaceResults(class ResultsFile &results);
     /// Opens result `index` where it is now.
     void openResultAt(class ResultsFile &file, size_t index);
     /// next_result / previous_result: the next or previous result of the
@@ -215,6 +219,11 @@ struct MainWindow : public Window {
 
     /// In the status line: the configuration, if there are several.
     std::string buildStatus() const;
+
+    /// The editors of the window (not the console).
+    const std::vector<std::shared_ptr<Editor>> &editors() const {
+        return _editors;
+    }
 
     /// select_target: the program or test that F5 debugs, Ctrl+F5 runs and
     /// test_current tests.

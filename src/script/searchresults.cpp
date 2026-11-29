@@ -5,11 +5,14 @@
 #include "syntax/palette.h"
 #include "text/buffer.h"
 #include "text/cursorops.h"
+#include "text/cursorrangeops.h"
 #include "views/editor.h"
 #include "views/mainwindow.h"
 #include <algorithm>
 #include <cctype>
 #include <fstream>
+#include <map>
+#include <tuple>
 
 FString formatResults(const std::string &header,
                       const std::vector<SearchResult> &results,
@@ -135,7 +138,7 @@ void updateResults(std::shared_ptr<IEnvironment> env,
     auto lineOf = std::vector<size_t>{};
     auto text = formatResults(header, results, root, lineOf);
     // The cursors of the editors showing it stay on their lines.
-    auto &editors = env->mainWindow()._editors;
+    auto &editors = env->mainWindow().editors();
     auto lines = std::vector<size_t>{};
     for (auto &editor : editors) {
         lines.push_back(&editor->buffer() == buffer.get() ? editor->cursor().y()
@@ -162,6 +165,67 @@ void updateResults(std::shared_ptr<IEnvironment> env,
             editor.cursor(Cursor{*buffer, 0, y});
         }
     }
+}
+
+std::pair<size_t, size_t> replaceResults(IEnvironment &env,
+                                         ResultsFile &file,
+                                         const std::string &replacement) {
+    auto searcher = file.search ? std::make_optional<Searcher>(
+                                      file.search->first, file.search->second)
+                                : std::nullopt;
+    // Every result at its place now (they follow edits once open).
+    file.track(env);
+    struct Place {
+        size_t index;
+        Position position;
+    };
+    auto byPath = std::map<std::filesystem::path, std::vector<Place>>{};
+    for (size_t i = 0; i < file.results().size(); ++i) {
+        byPath[file.results()[i].path].push_back({i, file.position(i)});
+    }
+    auto replaced = size_t{0};
+    auto files = size_t{0};
+    for (auto &[path, places] : byPath) {
+        auto buffer = env.core().files().open(path);
+        if (!buffer || (buffer->file() && buffer->file()->isReadOnly())) {
+            continue;
+        }
+        // From the end of the file, so that the earlier places stay right.
+        std::sort(places.begin(), places.end(), [](auto &a, auto &b) {
+            return std::pair{a.position.y(), a.position.x()} >
+                   std::pair{b.position.y(), b.position.x()};
+        });
+        auto inFile = size_t{0};
+        for (auto &place : places) {
+            auto &result = file.results()[place.index];
+            const auto length = result.end - result.begin;
+            const auto y = place.position.y();
+            if (y >= buffer->lines().size()) {
+                continue;
+            }
+            const auto line = FString{buffer->lineAt(y)};
+            const auto x = place.position.x();
+            const auto was = std::string{
+                FString{FString{result.text}.substr(result.begin, length)}};
+            if (x + length > line.size() ||
+                std::string{FString{line.substr(x, length)}} != was) {
+                continue; // Changed since the search.
+            }
+            auto text = replacement;
+            if (searcher) {
+                const auto lineText = std::string{line};
+                text = searcher->replacement(
+                    lineText, SearchMatch{y, x, x + length}, replacement);
+            }
+            ::replace(CursorRange{Cursor{*buffer, x, y},
+                                  Cursor{*buffer, x + length, y}},
+                      text);
+            ++inFile;
+        }
+        replaced += inFile;
+        files += inFile > 0;
+    }
+    return {replaced, files};
 }
 
 std::string wordUnderCursor(Editor &editor) {

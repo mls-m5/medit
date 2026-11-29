@@ -239,7 +239,7 @@ void replaceShownText(std::shared_ptr<IEnvironment> env,
                       FString text) {
     auto &window = env->mainWindow();
     auto positions = std::vector<std::pair<Editor *, Position>>{};
-    for (auto &editor : window._editors) {
+    for (auto &editor : window.editors()) {
         if (&editor->buffer() == &buffer) {
             positions.push_back({editor.get(), editor->cursor().pos()});
         }

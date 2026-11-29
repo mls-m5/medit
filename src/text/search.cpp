@@ -271,6 +271,75 @@ void Searcher::findInLine(std::string_view line,
 #endif
 }
 
+std::string Searcher::replacement(std::string_view line,
+                                  const SearchMatch &match,
+                                  std::string_view replacement) const {
+    if (!_regex) {
+        return std::string{replacement};
+    }
+    auto codePoints = std::u32string{};
+    auto starts = std::vector<size_t>{};
+    decodeUtf8(line, codePoints, starts);
+    const auto begin = starts.at(std::min(match.begin, starts.size() - 1));
+    // The groups of the match, as byte ranges in `line`.
+    auto groups = std::vector<std::string_view>{};
+#ifdef MEDIT_HAS_PCRE2
+    const auto result = pcre2_match(_regex->code,
+                                    reinterpret_cast<PCRE2_SPTR>(line.data()),
+                                    line.size(),
+                                    begin,
+                                    PCRE2_ANCHORED,
+                                    _regex->data,
+                                    nullptr);
+    if (result > 0) {
+        const auto *vector = pcre2_get_ovector_pointer(_regex->data);
+        for (int i = 0; i < result; ++i) {
+            if (vector[2 * i] == PCRE2_UNSET) {
+                groups.emplace_back();
+                continue;
+            }
+            groups.push_back(
+                line.substr(vector[2 * i], vector[2 * i + 1] - vector[2 * i]));
+        }
+    }
+#else
+    const auto text = std::string{line};
+    auto found = std::smatch{};
+    if (std::regex_search(text.begin() + static_cast<long>(begin),
+                          text.end(),
+                          found,
+                          _regex->regex,
+                          std::regex_constants::match_continuous)) {
+        for (size_t i = 0; i < found.size(); ++i) {
+            const auto at = static_cast<size_t>(found[i].first - text.begin());
+            groups.push_back(line.substr(at, found[i].length()));
+        }
+    }
+#endif
+    auto ret = std::string{};
+    for (size_t i = 0; i < replacement.size(); ++i) {
+        const auto c = replacement[i];
+        if (c == '$' && i + 1 < replacement.size()) {
+            const auto next = replacement[i + 1];
+            if (next == '$') {
+                ret += '$';
+                ++i;
+                continue;
+            }
+            if (next >= '0' && next <= '9') {
+                const auto group = static_cast<size_t>(next - '0');
+                if (group < groups.size()) {
+                    ret += groups[group];
+                }
+                ++i;
+                continue;
+            }
+        }
+        ret += c;
+    }
+    return ret;
+}
+
 std::vector<SearchMatch> Searcher::findAll(std::string_view text,
                                            size_t limit) const {
     auto ret = std::vector<SearchMatch>{};

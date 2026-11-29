@@ -34,7 +34,8 @@ FindBar::FindBar(std::string query, SearchOptions options)
 
 FindBar::~FindBar() = default;
 
-void FindBar::filesField(std::string files) {
+void FindBar::secondField(std::string label, std::string files) {
+    _secondLabel = std::move(label);
     _filesField =
         std::make_shared<Editor>(nullptr, std::make_shared<Buffer>(true));
     _filesField->mode(createInsertMode());
@@ -46,7 +47,7 @@ void FindBar::filesField(std::string files) {
     place();
 }
 
-std::string FindBar::files() const {
+std::string FindBar::second() const {
     return _filesField ? _filesField->buffer().text() : std::string{};
 }
 
@@ -55,7 +56,7 @@ std::string FindBar::query() const {
 }
 
 size_t FindBar::rightColumns() const {
-    return 3 * 4 + 1 + textColumns(_status);
+    return (_showToggles ? 3 * 4 : 0) + 1 + textColumns(_status);
 }
 
 void FindBar::place() {
@@ -65,7 +66,7 @@ void FindBar::place() {
     _field->width(width() - right);
     _field->height(height() ? 1 : 0);
     if (_filesField) {
-        constexpr auto label = size_t{7}; // "files  "
+        const auto label = _secondLabel.size() + 2;
         _filesField->x(x() + label);
         _filesField->y(y() + 1);
         _filesField->width(width() > label ? width() - label : 0);
@@ -83,20 +84,28 @@ void FindBar::draw(IScreen &screen) {
     }
     place(); // The status' width may have changed.
     _field->draw(screen);
-    auto right = toggle("Aa", _options.matchCase) +
-                 toggle("ab", _options.wholeWord) +
-                 toggle(".*", _options.regex) + FString{" "} + _status;
+    auto right = _showToggles ? toggle("Aa", _options.matchCase) +
+                                    toggle("ab", _options.wholeWord) +
+                                    toggle(".*", _options.regex)
+                              : FString{};
+    right += FString{" "} + _status;
     const auto columns = std::min(textColumns(right), width());
     screen.draw(
         x() + width() - columns, y(), visibleColumns(right, 0, columns));
     if (_filesField && height() > 1) {
-        screen.draw(x(), y() + 1, FString{"files  ", Palette::comment});
+        screen.draw(
+            x(), y() + 1, FString{_secondLabel + "  ", Palette::comment});
         _filesField->draw(screen);
     }
 }
 
 bool FindBar::keyPress(std::shared_ptr<IEnvironment> env) {
     const auto key = env->key();
+    // Enter on the replacement: replace this match and go to the next.
+    if (_replace && _onFiles && key.key == Key::Text && key.symbol == '\n') {
+        _replace(false);
+        return true;
+    }
     if ((key.key == Key::Text && key.symbol == '\n') ||
         key == KeyEvent{Key::Down}) {
         if (_step) {
@@ -110,7 +119,8 @@ bool FindBar::keyPress(std::shared_ptr<IEnvironment> env) {
         }
         return true;
     }
-    if (key.key == Key::KeyCombination && key.modifiers == Modifiers::Alt) {
+    if (_showToggles && key.key == Key::KeyCombination &&
+        key.modifiers == Modifiers::Alt) {
         auto *option = key.symbol == 'C'   ? &_options.matchCase
                        : key.symbol == 'W' ? &_options.wholeWord
                        : key.symbol == 'R' ? &_options.regex
@@ -130,9 +140,14 @@ bool FindBar::keyPress(std::shared_ptr<IEnvironment> env) {
         _onFiles = !_onFiles;
         return true;
     }
+    if (_replace && key.key == Key::KeyCombination &&
+        key.modifiers == Modifiers::Alt && key.symbol == 'A') {
+        _replace(true);
+        return true;
+    }
     if (_onFiles && _filesField) {
         _filesField->keyPress(env);
-        auto text = files();
+        auto text = second();
         if (text.find('\n') != std::string::npos) {
             text.erase(std::remove(text.begin(), text.end(), '\n'), text.end());
             _filesField->buffer().text(text);

@@ -16,6 +16,16 @@ constexpr size_t maxResults = 10000;
 /// Increases with each search: an older one stops and is not shown.
 std::atomic<size_t> searchGeneration = 0;
 
+/// The query of the view's results, for replacing with regex groups.
+void rememberSearch(IEnvironment &env, const ProjectSearch &search) {
+    if (auto buffer =
+            env.core().files().findReadOnly("Find: " + search.query)) {
+        if (auto *file = resultsFile(*buffer)) {
+            file->search = std::pair{search.query, search.options};
+        }
+    }
+}
+
 std::vector<std::string> splitFilter(const std::string &filter) {
     auto ret = std::vector<std::string>{};
     auto current = std::string{};
@@ -243,6 +253,7 @@ void findInProject(std::shared_ptr<IEnvironment> env, ProjectSearch search) {
                                       " matches so far...",
                                   std::move(sofar),
                                   root);
+                    rememberSearch(*env, search);
                 });
             };
             auto results = searchFiles(
@@ -307,6 +318,7 @@ void findInProject(std::shared_ptr<IEnvironment> env, ProjectSearch search) {
                               header,
                               std::move(results),
                               root);
+                rememberSearch(*env, search);
                 env->statusMessage(
                     FString{shown ? std::to_string(shown) + " matches"
                                   : "no matches for " + search.query});

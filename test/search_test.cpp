@@ -97,4 +97,18 @@ TEST_CASE("an empty regex match moves on, and the limit is kept") {
     EXPECT_EQ(search_test::find("abc", "").size(), 0u);
 }
 
+TEST_CASE("a replacement fills in the regex's groups") {
+    auto options = SearchOptions{};
+    options.regex = true;
+    const auto searcher = Searcher{"(\\w+)=(\\d+)", options};
+    const auto line = std::string{"å a=1, bb=22"};
+    const auto matches = searcher.findAll(line);
+    ASSERT_EQ(matches.size(), 2u);
+    EXPECT_EQ(searcher.replacement(line, matches.at(1), "$2:$1 ($0) $$"),
+              "22:bb (bb=22) $");
+    // Plain text is replaced as it is.
+    const auto plain = Searcher{"a", {}};
+    EXPECT_EQ(plain.replacement("a", {0, 0, 1}, "$1"), "$1");
+}
+
 TEST_SUIT_END

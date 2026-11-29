@@ -67,6 +67,7 @@ StaticCommandRegister MainWindowReg{{
      [](auto &&env) { env->mainWindow().selectConfiguration(); }},
     {"select_target", [](auto &&env) { env->mainWindow().selectTarget(); }},
     {"find", [](auto &&env) { env->mainWindow().showFindBar(); }},
+    {"replace", [](auto &&env) { env->mainWindow().showFindBar(true); }},
     {"find_in_project",
      [](auto &&env) { env->mainWindow().showFindInProject(); }},
     {"find_references", [](auto &&env) { env->mainWindow().findReferences(); }},
@@ -831,10 +832,17 @@ size_t matchFrom(const std::vector<SearchMatch> &matches,
 
 } // namespace
 
-void MainWindow::showFindBar() {
+void MainWindow::showFindBar(bool replace) {
     auto *target = currentEditor();
     if (!target) {
         return;
+    }
+    // Replace in a results view: in the files of its results.
+    if (replace) {
+        if (auto *results = resultsFile(target->buffer())) {
+            showReplaceResults(*results);
+            return;
+        }
     }
     // A selection on one line is the query.
     auto query = _lastQuery;
@@ -843,10 +851,14 @@ void MainWindow::showFindBar() {
         query = toString(selection);
     }
     auto bar = std::make_shared<FindBar>(query, _lastOptions);
-    auto popup = std::make_shared<Popup>(this, FString{"Find"});
+    auto popup =
+        std::make_shared<Popup>(this, FString{replace ? "Replace" : "Find"});
     popup->content(bar);
     popup->anchor(&target->bufferView());
-    popup->maxSize(56, 3);
+    popup->maxSize(56, replace ? 4 : 3);
+    if (replace) {
+        bar->secondField("with", _lastReplacement);
+    }
 
     struct State {
         std::vector<SearchMatch> matches;
@@ -907,6 +919,43 @@ void MainWindow::showFindBar() {
         state->current = next;
         show(true);
     });
+    if (replace) {
+        bar->onReplace([this, target, raw, state, search](bool all) {
+            if (state->matches.empty() ||
+                (target->file() && target->file()->isReadOnly())) {
+                return;
+            }
+            _lastReplacement = raw->second();
+            auto searcher = Searcher{raw->query(), raw->options()};
+            auto &buffer = target->buffer();
+            auto replaceAt = [&](const SearchMatch &m) {
+                const auto line = std::string{buffer.lineAt(m.line)};
+                const auto text = searcher.replacement(line, m, raw->second());
+                ::replace(CursorRange{Cursor{buffer, m.begin, m.line},
+                                      Cursor{buffer, m.end, m.line}},
+                          text);
+                return text;
+            };
+            if (all) {
+                // From the end, so that the earlier positions stay right.
+                const auto count = state->matches.size();
+                for (auto it = state->matches.rbegin();
+                     it != state->matches.rend();
+                     ++it) {
+                    replaceAt(*it);
+                }
+                statusMessage(FString{"replaced " + std::to_string(count)});
+                state->start = target->cursor().pos();
+            }
+            else {
+                const auto m = state->matches.at(state->current);
+                const auto text = replaceAt(m);
+                // On from after what it was replaced with.
+                state->start = {m.begin + FString{text}.size(), m.line};
+            }
+            search();
+        });
+    }
     popup->onClose([this, target, raw] {
         clearMatches(target->buffer());
         _lastQuery = raw->query();
@@ -920,6 +969,40 @@ void MainWindow::showFindBar() {
     if (!query.empty()) {
         search();
     }
+}
+
+void MainWindow::showReplaceResults(ResultsFile &results) {
+    const auto count = results.results().size();
+    if (!count) {
+        statusMessage(FString{"no results to replace"});
+        return;
+    }
+    auto bar = std::make_shared<FindBar>(_lastReplacement);
+    bar->showToggles(false);
+    bar->status(FString{"Enter", Palette::comment});
+    auto popup = std::make_shared<Popup>(
+        this, FString{"Replace " + std::to_string(count) + " results with"});
+    popup->content(bar);
+    popup->maxSize(70, 3);
+    auto *raw = bar.get();
+    auto weakPopup = std::weak_ptr{popup};
+    auto view = currentEditor()->buffer().weak_from_this();
+    bar->onStep([this, raw, weakPopup, view](int) {
+        _lastReplacement = raw->query();
+        if (auto popup = weakPopup.lock()) {
+            popup->close(); // Dropped after this key.
+        }
+        auto buffer = view.lock();
+        auto *results = buffer ? resultsFile(*buffer) : nullptr;
+        if (!results) {
+            return;
+        }
+        const auto [replaced, files] =
+            replaceResults(*_env, *results, _lastReplacement);
+        statusMessage(FString{"replaced " + std::to_string(replaced) + " in " +
+                              std::to_string(files) + " files"});
+    });
+    showPopup(popup);
 }
 
 void MainWindow::findNext(int step) {
@@ -971,7 +1054,7 @@ void MainWindow::showFindInProject() {
         }
     }
     auto bar = std::make_shared<FindBar>(query, _lastOptions);
-    bar->filesField(_lastFiles);
+    bar->secondField("files", _lastFiles);
     bar->status(FString{"Enter", Palette::comment});
     auto popup = std::make_shared<Popup>(this, FString{"Find in project"});
     popup->content(bar);
@@ -981,7 +1064,7 @@ void MainWindow::showFindInProject() {
     bar->onStep([this, raw, weakPopup](int) {
         _lastQuery = raw->query();
         _lastOptions = raw->options();
-        _lastFiles = raw->files();
+        _lastFiles = raw->second();
         // Closed: dropped after this key (this function belongs to it).
         if (auto popup = weakPopup.lock()) {
             popup->close();

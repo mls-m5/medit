@@ -48,6 +48,13 @@ public:
                     std::vector<SearchMatch> &out,
                     size_t limit) const;
 
+    /// What `match` in `line` is replaced with: `replacement` as it is, or
+    /// for a regex with $0 (the match) and $1-$9 (its groups) filled in;
+    /// "$$" is a "$".
+    std::string replacement(std::string_view line,
+                            const SearchMatch &match,
+                            std::string_view replacement) const;
+
     /// The matches in `text` (lines separated by '\n'), at most `limit`.
     std::vector<SearchMatch> findAll(std::string_view text,
                                      size_t limit = 100000) const;

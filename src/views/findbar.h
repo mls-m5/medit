@@ -20,11 +20,22 @@ class FindBar : public View, public IControl {
 public:
     explicit FindBar(std::string query = {}, SearchOptions options = {});
 
-    /// A second row with a file filter (find in project); Tab moves between
-    /// the rows.
-    void filesField(std::string files);
-    /// The file filter, empty without the row.
-    std::string files() const;
+    /// A second row (the file filter of find in project, the replacement)
+    /// named `label`; Tab moves between the rows.
+    void secondField(std::string label, std::string text);
+    /// The second row's text, empty without the row.
+    std::string second() const;
+
+    /// Without the toggles (only text, e.g. a replacement).
+    void showToggles(bool value) {
+        _showToggles = value;
+    }
+
+    /// Replacing: Enter on the second row replaces the current match (with
+    /// false), Alt+A every match (with true).
+    void onReplace(std::function<void(bool all)> f) {
+        _replace = std::move(f);
+    }
     ~FindBar() override;
 
     std::string query() const;
@@ -64,8 +75,11 @@ private:
     void place();
 
     std::shared_ptr<Editor> _field;
-    std::shared_ptr<Editor> _filesField; ///< Null without the row
-    bool _onFiles = false;               ///< Typing goes to the filter
+    std::shared_ptr<Editor> _filesField; ///< The second row, or null
+    std::string _secondLabel;
+    bool _showToggles = true;
+    std::function<void(bool)> _replace;
+    bool _onFiles = false; ///< Typing goes to the filter
     Editor &active() {
         return _onFiles && _filesField ? *_filesField : *_field;
     }

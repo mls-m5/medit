@@ -12,6 +12,7 @@
 #include "mock/screen/mockscreen.h"
 #include "plugin/build.h"
 #include "plugin/run.h"
+#include "script/findinproject.h"
 #include "script/gitdiff.h"
 #include "script/gitlog.h"
 #include "script/searchresults.h"
@@ -1767,6 +1768,97 @@ TEST_CASE("results that come in later keep the cursor where it is") {
     EXPECT_EQ(resultsFile(editor->buffer())->results().size(), 3u);
     EXPECT_EQ(editor->cursor().y(), file->lineOf(1)); // Still there
     EXPECT_EQ(std::string{editor->buffer().lineAt(0)}, "done");
+}
+
+TEST_CASE("replace: Enter one at a time, Alt+A all, with regex groups") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    window.resize(80, 20);
+    auto key = [&](KeyEvent event) {
+        window._env->key(event);
+        window.keyPress(window._env);
+    };
+    auto type = [&](std::string_view text) {
+        for (char c : text) {
+            key({Key::Text, c});
+        }
+    };
+    file_watch_test::write(f.project / "a.txt", "a a\na\n");
+    window.open(f.project / "a.txt");
+    auto &buffer = window.currentEditor()->buffer();
+
+    StandardCommands::get().namedCommands.at("replace").f(window._env);
+    ASSERT_NE(window.popup(), nullptr);
+    type("a");
+    key({Key::Tab}); // The replacement
+    type("bb");
+    key({Key::Text, '\n'}); // One
+    EXPECT_EQ(buffer.text(), "bb a\na\n");
+    key({Key::Text, '\n'}); // The next one
+    EXPECT_EQ(buffer.text(), "bb bb\na\n");
+    key({Key::KeyCombination, 'A', Modifiers::Alt}); // The rest
+    EXPECT_EQ(buffer.text(), "bb bb\nbb\n");
+    key({Key::Escape});
+
+    // A regex with groups.
+    buffer.text(std::string{"x=1, y=22\n"});
+    StandardCommands::get().namedCommands.at("replace").f(window._env);
+    // The last query and replacement are there: empty them.
+    for (int i = 0; i < 4; ++i) {
+        key({Key::Backspace});
+    }
+    key({Key::KeyCombination, 'R', Modifiers::Alt});
+    type("(\\w)=(\\d+)");
+    key({Key::Tab});
+    for (int i = 0; i < 4; ++i) {
+        key({Key::Backspace});
+    }
+    type("$2:$1");
+    key({Key::KeyCombination, 'A', Modifiers::Alt});
+    EXPECT_EQ(buffer.text(), "1:x, 22:y\n");
+    key({Key::Escape});
+}
+
+TEST_CASE("replace in a results view replaces in the files of the results") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    auto key = [&](KeyEvent event) {
+        window._env->key(event);
+        window.keyPress(window._env);
+    };
+    auto type = [&](std::string_view text) {
+        for (char c : text) {
+            key({Key::Text, c});
+        }
+    };
+    file_watch_test::write(f.project / "a.txt", "x=1\n");
+    file_watch_test::write(f.project / "b.txt", "y=2 z=3\n");
+    f.core.project().refreshNow();
+    auto options = SearchOptions{};
+    options.regex = true;
+    findInProject(window._env, ProjectSearch{"(\\w)=(\\d)", options, {}});
+    EXPECT_TRUE(f.runUntil([&] {
+        auto *file = resultsFile(window.currentEditor()->buffer());
+        return file && file->results().size() == 3;
+    }));
+
+    StandardCommands::get().namedCommands.at("replace").f(window._env);
+    ASSERT_NE(window.popup(), nullptr);
+    type("$2$1");
+    key({Key::Text, '\n'});
+    EXPECT_EQ(window.popup(), nullptr);
+    EXPECT_EQ(f.core.files().find(f.project / "a.txt")->text(), "1x\n");
+    EXPECT_EQ(f.core.files().find(f.project / "b.txt")->text(), "2y 3z\n");
+    EXPECT_NE(std::string{window._statusMessage}.find("replaced 3 in 2 files"),
+              std::string::npos);
 }
 
 TEST_SUIT_END

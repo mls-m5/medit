@@ -157,7 +157,10 @@ generate vim tests from real vim
     - [x] Find references (F12, LSP textDocument/references; without a
           language server a whole-word find in project); not tried with a
           real clangd yet (none in the sandbox)
-    - [ ] Later: replace, search history
+    - [x] Replace: Ctrl+H (the palette's replace in the terminal, which
+          sends Ctrl+H as Backspace), Enter one, Alt+A all, $1-$9 for regex
+          groups; in a results view it replaces the results in their files
+    - [ ] Search history
 - [x] Scrolling with the mouse wheel, also in the terminal: 3 lines per
       step in the editor, the tree or the console under the mouse; the
       cursor stays while it is visible (the GUI used PageUp/PageDown)
@@ -177,6 +180,9 @@ generate vim tests from real vim
 - [x] Opening a diff still runs git on the GUI thread
 - [x] End key in tmux arrives as ESC "[4~": Home and End sequences that
       terminfo does not list are defined
+- [ ] MainWindow's members (_editors, _env, ...) are public: make them
+      private; the tests use about 160 of them, so they need accessors or a
+      test friend first
 - [ ] Indentation per buffer
 - [ ] Indented wrapped rows (needs approval: BufferView)
 - [ ] The GUI window that lost its frame (cause unknown)

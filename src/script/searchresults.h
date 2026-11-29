@@ -3,6 +3,7 @@
 #include "files/unsavablefile.h"
 #include "script/ienvironment.h"
 #include "text/fstring.h"
+#include "text/search.h"
 #include "text/trackedposition.h"
 #include <filesystem>
 #include <optional>
@@ -53,6 +54,10 @@ public:
     /// The result last opened from the view (for next/previous result).
     std::optional<size_t> current;
 
+    /// The query the results are of (find in project), for replacing with
+    /// regex groups; none for references.
+    std::optional<std::pair<std::string, SearchOptions>> search;
+
     /// Where result `index` is now: it follows edits of its file once the
     /// file is open (see track).
     Position position(size_t index) const;
@@ -81,6 +86,13 @@ void updateResults(std::shared_ptr<IEnvironment> env,
                    const std::string &header,
                    std::vector<SearchResult> results,
                    const std::filesystem::path &root);
+
+/// Replaces each result of `file` with `replacement` ($1... for a regex's
+/// groups) in its file's buffer, opened if it is not; a result whose text
+/// changed since is left. @return how many were replaced, in how many files
+std::pair<size_t, size_t> replaceResults(IEnvironment &env,
+                                         ResultsFile &file,
+                                         const std::string &replacement);
 
 /// The word (letters, digits, _) at the cursor of `editor`, or empty.
 std::string wordUnderCursor(class Editor &editor);
