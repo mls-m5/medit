@@ -165,10 +165,13 @@ generate vim tests from real vim
 - [x] Scrolling with the mouse wheel, also in the terminal: 3 lines per
       step in the editor, the tree or the console under the mouse; the
       cursor stays while it is visible (the GUI used PageUp/PageDown)
-    - [ ] Smooth scrolling in the GUI (pixels, not lines), the wheel in
-          popups' lists, a setting for the lines per step
-- [ ] Flaky: "an unchanged buffer follows its file, also in a subdirectory"
-      failed once in about ten full runs (passes alone); cause not found
+    - [x] The wheel in popups' lists, "wheel_lines"
+    - [ ] Smooth scrolling in the GUI (pixels, not lines): the GUI draws
+          cells, so this needs a drawing change that I cannot try here
+- [x] Flaky: "an unchanged buffer follows its file, also in a subdirectory":
+      Timer marked itself running only once its thread got going, so a
+      timeout set right after start() was dropped (and a stop() right after
+      start() hung); its waits could also miss a notify
 - [x] Test framework (mls-unit-test): -j runs each test in a process of
       its own, in parallel, output in order (ctest uses it: 0.9 s instead of
       14 s); --case runs one exact test; -l and --test work again

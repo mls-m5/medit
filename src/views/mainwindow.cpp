@@ -598,34 +598,33 @@ void MainWindow::switchBuffer(int step) {
 void MainWindow::restartSwitchTimer() {
     auto &timer = _env->core().context().timer();
     timer.cancel(_switchTimer);
-    using namespace std::chrono_literals;
     // A terminal cannot tell when Ctrl is let go: the choice is taken when
-    // no switch key came for a moment.
-    _switchTimer =
-        timer.setTimeout(_switchDelay,
-                         [gui = &_env->context().guiQueue(),
-                          alive = std::weak_ptr{_alive},
-                          this] {
-                             gui->addTask([alive, this] {
-                                 if (alive.expired()) {
-                                     return;
-                                 }
-                                 _switchTimer = 0;
-                                 if (auto switcher = _bufferSwitcher.lock()) {
-                                     finishSwitch(switcher->chosen());
-                                     if (_popup) {
-                                         _popup->close();
-                                     }
-                                     if (dropClosedPopup()) {
-                                         triggerRedraw();
-                                     }
-                                 }
-                             });
-                         });
+    // no switch key came for a moment. A newer key restarts it, and a task
+    // an older timer queued meanwhile is stale.
+    const auto generation = ++_switchGeneration;
+    auto taken = [alive = std::weak_ptr{_alive}, generation, this] {
+        if (alive.expired() || generation != _switchGeneration) {
+            return;
+        }
+        _switchTimer = 0;
+        if (auto switcher = _bufferSwitcher.lock()) {
+            finishSwitch(switcher->chosen());
+            if (_popup) {
+                _popup->close();
+            }
+            if (dropClosedPopup()) {
+                triggerRedraw();
+            }
+        }
+    };
+    _switchTimer = timer.setTimeout(
+        _switchDelay,
+        [gui = &_env->context().guiQueue(), taken] { gui->addTask(taken); });
 }
 
 void MainWindow::finishSwitch(std::shared_ptr<Buffer> buffer) {
     _env->core().context().timer().cancel(_switchTimer);
+    ++_switchGeneration; // A timer's task still queued is stale now.
     _switchTimer = 0;
     _bufferSwitcher.reset();
     auto *editor = currentEditor();
@@ -1697,10 +1696,21 @@ bool MainWindow::mouseDown(int x, int y) {
     return false;
 }
 
-void MainWindow::mouseWheel(int x, int y, int lines) {
+void MainWindow::mouseWheel(int x, int y, int steps) {
     if (_popup) {
-        return; // Lists in popups move with the keys.
+        // A list in the popup: its selection moves, one row a step.
+        const auto saved = _env->key();
+        for (int i = 0; i < std::abs(steps); ++i) {
+            _env->key(KeyEvent{steps > 0 ? Key::Up : Key::Down});
+            _popup->keyPress(_env);
+        }
+        _env->key(saved);
+        triggerRedraw();
+        return;
     }
+    const auto &settings = _env->core().project().settings();
+    const auto lines =
+        steps * static_cast<int>(settings.wheelLines ? settings.wheelLines : 3);
     if (_sidebar.visible() && _sidebar.contains(x, y)) {
         _sidebar.scrollLines(lines);
         triggerRedraw();

@@ -46,6 +46,9 @@ private:
     std::thread _thread;
     std::condition_variable _cv;
     std::vector<Trigger> _triggers;
-    bool _isRunning = false;
+    bool _isRunning = false; ///< Behind _mutex
     size_t nextRef = 0;
+    /// Increases with every change of _triggers or _isRunning, so that the
+    /// loop sees a change it was not waiting for yet.
+    size_t _changes = 0;
 };

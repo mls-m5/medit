@@ -55,6 +55,7 @@ struct MainWindow : public Window {
     std::weak_ptr<Buffer> _lastResults;
     std::weak_ptr<class BufferSwitcher> _bufferSwitcher;
     size_t _switchTimer = 0;
+    size_t _switchGeneration = 0;
     /// How long after the last Ctrl+Tab the choice is taken.
     std::chrono::milliseconds _switchDelay{1000};
     /// Instead of autosave_delay when set (for tests, which cannot wait
@@ -260,9 +261,10 @@ struct MainWindow : public Window {
     /// A move with the button held, after mouseDown.
     bool mouseMove(int x, int y);
     bool mouseUp(int x, int y);
-    /// The mouse wheel at (x, y): scrolls the editor, the tree or the
-    /// console under it.
-    void mouseWheel(int x, int y, int lines);
+    /// The mouse wheel at (x, y), `steps` up (positive) or down: scrolls the
+    /// editor, the tree or the console under it ("wheel_lines" a step), or
+    /// moves the selection of a popup's list.
+    void mouseWheel(int x, int y, int steps);
 
     /// Lets the arrow keys resize the tree (left, right) and the console
     /// (up, down) until Enter or Escape.

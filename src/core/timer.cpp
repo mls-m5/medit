@@ -5,28 +5,31 @@
 #include <thread>
 
 Timer::~Timer() {
-    _isRunning = false;
+    stop();
     if (_thread.joinable()) {
         _thread.join();
     }
 }
 
 size_t Timer::setTimeout(Timer::DurationT duration, std::function<void()> f) {
-    if (!_isRunning) {
-        return 0;
-    }
+    auto ref = size_t{};
     {
         auto lock = std::scoped_lock{_mutex};
+        if (!_isRunning) {
+            return 0;
+        }
+        ++_changes;
 
         auto time = std::chrono::system_clock::now() + duration;
 
         // Insert in order
-        auto trigger = Trigger{time, f, ++nextRef};
+        ref = ++nextRef;
+        auto trigger = Trigger{time, f, ref};
         auto it = std::upper_bound(_triggers.begin(), _triggers.end(), trigger);
         _triggers.insert(it, std::move(trigger));
     }
     _cv.notify_one();
-    return nextRef;
+    return ref;
 }
 
 void Timer::cancel(size_t ref) {
@@ -40,6 +43,7 @@ void Timer::cancel(size_t ref) {
                                        _triggers.end(),
                                        [ref](auto &t) { return ref == t.ref; }),
                         _triggers.end());
+        ++_changes;
     }
     _cv.notify_one();
 }
@@ -49,50 +53,46 @@ void Timer::stop() {
 
     _triggers.clear();
     _isRunning = false;
+    ++_changes;
     _cv.notify_one();
 }
 
 void Timer::loop() {
-    //    auto duration = ProfileDuration{};
     setThreadName("timer");
-    _isRunning = true;
+    auto lock = std::unique_lock{_mutex};
     while (_isRunning) {
-        {
-            _mutex.lock();
-            while (!_triggers.empty()) {
-                auto duration = ProfileDuration{"Timer-task"};
-                auto nextTime = _triggers.front().time;
-                if (nextTime < std::chrono::system_clock::now()) {
-                    auto next = std::move(_triggers.front());
-                    _triggers.erase(_triggers.begin());
-                    // Make sure that it is not a deadlock if a timer
-                    // callback tries to add a new callback
-                    _mutex.unlock();
-                    next.f();
-                    _mutex.lock();
-                }
-                else {
-                    break;
-                }
-            }
-
-            _mutex.unlock();
+        // The triggers that are due, without the lock: a callback may set
+        // a new timeout.
+        while (!_triggers.empty() &&
+               _triggers.front().time <= std::chrono::system_clock::now()) {
+            auto duration = ProfileDuration{"Timer-task"};
+            auto next = std::move(_triggers.front());
+            _triggers.erase(_triggers.begin());
+            lock.unlock();
+            next.f();
+            lock.lock();
         }
-
-        using namespace std::literals;
-
-        auto lock = std::unique_lock{_mutex};
-        if (!_triggers.empty()) {
-            _cv.wait_for(lock,
-                         _triggers.front().time -
-                             std::chrono::system_clock::now());
+        if (!_isRunning) {
+            break;
+        }
+        // Until the next trigger, a new one (maybe earlier) or stop(). With
+        // a condition: a notify that came before the wait is not missed.
+        const auto changed = _changes;
+        auto woken = [&] { return !_isRunning || _changes != changed; };
+        if (_triggers.empty()) {
+            _cv.wait(lock, woken);
         }
         else {
-            _cv.wait(lock);
+            _cv.wait_until(lock, _triggers.front().time, woken);
         }
     }
 }
 
 void Timer::start() {
+    // Before the thread runs: a stop() right after start() must stop it.
+    {
+        auto lock = std::scoped_lock{_mutex};
+        _isRunning = true;
+    }
     _thread = std::thread([this] { loop(); });
 }

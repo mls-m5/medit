@@ -45,6 +45,7 @@
 #include "popup_test.cpp"
 // After popup_test.cpp: uses its grid.
 #include "form_test.cpp"
+#include "timer_test.cpp"
 #include "trackedposition_test.cpp"
 #include "utf8char_test.cpp"
 #include "variables_test.cpp"
