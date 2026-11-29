@@ -1026,4 +1026,38 @@ TEST_CASE("a CMake project gets the CMake commands") {
     EXPECT_EQ(settings.testCommand, "mine");
 }
 
+TEST_CASE("back and forward reach views without files, and skip deleted "
+          "files") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    file_watch_test::write(f.project / "a.txt", "a\n");
+    file_watch_test::write(f.project / "b.txt", "b\n");
+    file_watch_test::write(f.project / "gone.txt", "gone\n");
+    auto &commands = StandardCommands::get().namedCommands;
+    auto text = [&] { return window.currentEditor()->buffer().text(); };
+
+    window.open(f.project / "a.txt");
+    showReadOnly(window._env, "a view", FString{"view\n"});
+    // Recorded as a key in it would.
+    window._jumpList.updatePosition(window.currentEditor()->shared_from_this());
+    window.open(f.project / "gone.txt");
+    window.open(f.project / "b.txt");
+    // gone.txt is deleted, and its buffer closed.
+    std::filesystem::remove(f.project / "gone.txt");
+    f.core.files().close(f.core.files().find(f.project / "gone.txt"));
+
+    commands.at("back").f(window._env); // Over gone.txt
+    EXPECT_EQ(text(), "view\n");
+    commands.at("back").f(window._env);
+    EXPECT_EQ(text(), "a\n");
+    commands.at("forward").f(window._env);
+    EXPECT_EQ(text(), "view\n");
+    commands.at("forward").f(window._env); // Over gone.txt
+    EXPECT_EQ(text(), "b\n");
+}
+
 TEST_SUIT_END

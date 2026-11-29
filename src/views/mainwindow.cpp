@@ -599,15 +599,27 @@ bool MainWindow::open(std::filesystem::path path,
         return false;
     }
 
-    path = std::filesystem::absolute(path);
-
-    if (!std::filesystem::is_regular_file(path)) {
-        statusMessage(
-            FString{"trying to open non existing path " + path.string()});
-        return false;
+    // A buffer open with this path: also a view without a file on disk,
+    // such as a diff ("tmp:/..."), or a file deleted since it was opened.
+    auto buffer = std::shared_ptr<Buffer>{};
+    for (auto &open : _env->core().files().buffers()) {
+        if (open->path() == path) {
+            buffer = open;
+            break;
+        }
     }
 
-    editor->buffer(_env->core().files().open(path));
+    if (!buffer) {
+        path = std::filesystem::absolute(path);
+        if (!std::filesystem::is_regular_file(path)) {
+            statusMessage(
+                FString{"trying to open non existing path " + path.string()});
+            return false;
+        }
+        buffer = _env->core().files().open(path);
+    }
+
+    editor->buffer(buffer);
 
     {
         auto cur = editor->cursor();
