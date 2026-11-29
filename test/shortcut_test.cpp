@@ -86,4 +86,16 @@ TEST_CASE(
     EXPECT_EQ(ran, "medit vim x ");
 }
 
+TEST_CASE("a key can be bound to a command that is added later") {
+    auto &sc = StandardCommands::get();
+    const auto name = std::string{"shortcut_test_later"};
+    auto bound = sc.f(name); // As parentmode binds a plugin's command.
+    auto calls = 0;
+    sc.addCommand(
+        name, [&calls](auto &&) { ++calls; }, nullptr);
+    bound(nullptr);
+    ASSERT_EQ(calls, 1);
+    sc.namedCommands.erase(name);
+}
+
 TEST_SUIT_END

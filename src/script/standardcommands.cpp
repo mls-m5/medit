@@ -811,15 +811,15 @@ StandardCommands &StandardCommands::get() {
     return sc;
 }
 
-const std::function<void(StandardCommands::EnvPtrT)> &StandardCommands::f(
+std::function<void(StandardCommands::EnvPtrT)> StandardCommands::f(
     const std::string &name) {
-    if (auto f = namedCommands.find(name); f != namedCommands.end()) {
-        return f->second.f;
-    }
-
-    std::cerr << "could not bind to non existing command " << name << std::endl;
-
-    return doNothing;
+    return [this, name](EnvPtrT env) {
+        if (auto f = namedCommands.find(name); f != namedCommands.end()) {
+            f->second.f(env);
+            return;
+        }
+        env->statusMessage(FString{"no command " + name});
+    };
 }
 
 void StandardCommands::shortcut(const std::string &name, KeyEvent key) {

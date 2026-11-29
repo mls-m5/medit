@@ -126,7 +126,10 @@ struct StandardCommands {
     // TODO: Handle commands not loaded in some better way
     static inline const std::function<void(EnvPtrT)> doNothing = [](EnvPtrT) {};
 
-    const std::function<void(EnvPtrT)> &f(const std::string &name);
+    /// The command `name`, looked up when it runs: a key can be bound to a
+    /// command a plugin adds later (or that is missing in the tests). A
+    /// command that does not exist then says so.
+    std::function<void(EnvPtrT)> f(const std::string &name);
 
     /// Combine several standard commands into one single function
     template <typename... Args>
