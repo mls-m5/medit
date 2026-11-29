@@ -2,6 +2,7 @@
 #include "files/config.h"
 #include "files/project.h"
 #include "files/projectsettings.h"
+#include "script/commandvariables.h"
 #include "script/ienvironment.h"
 #include "syntax/palette.h"
 #include "views/controls/controls.h"
@@ -60,20 +61,30 @@ std::string shortPath(const std::filesystem::path &path) {
 
 SettingsForm::SettingsForm(SettingsScope scope,
                            std::filesystem::path projectPath,
-                           std::filesystem::path globalPath)
+                           std::filesystem::path globalPath,
+                           std::string configuration)
     : _scope{scope}
     , _projectPath{std::move(projectPath)}
-    , _globalPath{std::move(globalPath)} {
-    help(FString{scope == SettingsScope::Project
-                     ? "↑↓ move  ←→ change  Enter edit  d default  "
-                       "Tab global  Esc close"
-                     : "↑↓ move  ←→ change  Enter edit  d default  "
-                       "Tab project  Esc close",
+    , _globalPath{std::move(globalPath)}
+    , _configuration{std::move(configuration)} {
+    help(FString{"↑↓ move  ←→ change  Enter edit  d default  Tab next  "
+                 "Esc close",
                  Palette::comment});
     auto section = std::string{};
     for (auto &setting : settingsSchema()) {
         if (scope == SettingsScope::Global && !setting.global) {
             continue; // Belongs to a project.
+        }
+        if (scope == SettingsScope::Configuration &&
+            !setting.perConfiguration) {
+            continue; // The same in every configuration.
+        }
+        const auto *written = &setting;
+        if (scope == SettingsScope::Configuration) {
+            auto copy = setting;
+            copy.key = "configurations." + _configuration + "." + setting.key;
+            _configurationSettings.push_back(std::move(copy));
+            written = &_configurationSettings.back();
         }
         if (setting.section != section) {
             section = setting.section;
@@ -82,7 +93,7 @@ SettingsForm::SettingsForm(SettingsScope scope,
         auto control = createControl(setting);
         auto row =
             add(FString{setting.key}, control, FString{setting.description});
-        _settings.push_back({&setting, row, control});
+        _settings.push_back({written, &setting, row, control});
     }
     readFiles();
     for (size_t i = 0; i < _settings.size(); ++i) {
@@ -102,24 +113,40 @@ void SettingsForm::readFiles() {
     if (!error.empty()) {
         status(error);
     }
-    const auto &own = _scope == SettingsScope::Project ? project : global;
-    const auto &other = _scope == SettingsScope::Project ? global : project;
     for (auto &row : _settings) {
-        show(row,
-             settingValue(own, *row.setting),
-             row.setting->global ? settingValue(other, *row.setting)
-                                 : std::nullopt);
+        const auto &base = *row.base;
+        const auto projectValue = settingValue(project, base);
+        const auto globalValue =
+            base.global ? settingValue(global, base) : std::nullopt;
+        switch (_scope) {
+        case SettingsScope::Project:
+            show(row, projectValue, globalValue, "global", "");
+            break;
+        case SettingsScope::Global:
+            show(row,
+                 globalValue,
+                 std::nullopt,
+                 "",
+                 projectValue ? "(project: " + *projectValue + ")" : "");
+            break;
+        case SettingsScope::Configuration:
+            show(row,
+                 settingValue(project, *row.setting),
+                 projectValue ? projectValue : globalValue,
+                 projectValue ? "project" : "global",
+                 "");
+            break;
+        }
     }
 }
 
 void SettingsForm::show(SettingRow &row,
                         const std::optional<std::string> &own,
-                        const std::optional<std::string> &other) {
+                        const std::optional<std::string> &inherited,
+                        const std::string &from,
+                        const std::string &extra) {
     _showing = true;
-    const auto &setting = *row.setting;
-    // A project without its own value has the global one; the global
-    // settings show their own value, or the default.
-    auto inherited = _scope == SettingsScope::Project ? other : std::nullopt;
+    const auto &setting = *row.base;
     const auto value = own ? own : inherited;
     const auto shown = value.value_or(setting.defaultValue);
 
@@ -134,15 +161,20 @@ void SettingsForm::show(SettingRow &row,
         text->value(value.value_or(""));
     }
 
-    auto note = std::string{};
-    if (_scope == SettingsScope::Project) {
-        note = own ? "project" : inherited ? "global" : "default";
+    auto note =
+        std::string{own         ? (_scope == SettingsScope::Project  ? "project"
+                                   : _scope == SettingsScope::Global ? "global"
+                                                                     : "configuration")
+                    : inherited ? from
+                                : "default"};
+    if (!extra.empty()) {
+        note += "  " + extra;
     }
-    else {
-        note = own ? "global" : "default";
-        if (other) {
-            note += "  (project: " + *other + ")";
-        }
+    // What a command or path with variables runs as.
+    if (_expand && value && value->find("${") != std::string::npos) {
+        auto error = std::string{};
+        auto expanded = _expand(*value, error);
+        note += error.empty() ? "  → " + expanded : "  " + error;
     }
     this->note(row.row, FString{note});
     _showing = false;
@@ -231,17 +263,22 @@ void showSettings(std::shared_ptr<IEnvironment> env) {
         }
     }
 
+    const auto &configuration = project.settings().configuration;
     auto forms = std::array{
         std::make_shared<SettingsForm>(
             SettingsScope::Project, projectPath, globalPath),
         std::make_shared<SettingsForm>(
             SettingsScope::Global, projectPath, globalPath),
+        std::make_shared<SettingsForm>(SettingsScope::Configuration,
+                                       projectPath,
+                                       globalPath,
+                                       configuration),
     };
     const auto titles = std::array{
         FString{"Project settings: " + projectTitle},
         FString{"Global settings: " + shortPath(globalPath)},
+        FString{"Configuration: " + configuration + " in " + projectTitle},
     };
-
     auto popup =
         std::make_shared<Popup>(&env->mainWindow(), FString{titles.at(0)});
     auto weakPopup = std::weak_ptr{popup};
@@ -260,10 +297,24 @@ void showSettings(std::shared_ptr<IEnvironment> env) {
                 env->project().refresh();
             }
         });
-        // Each form holds the other for Tab; the popup's onClose below
+        // Each form holds the next for Tab; the popup's onClose below
         // breaks that cycle.
+        form->onExpand([weak](const std::string &text, std::string &error) {
+            auto env = weak.lock();
+            if (!env) {
+                return text;
+            }
+            const auto vars = commandVariables(*env);
+            auto unknown = vars.unknownNames(text);
+            auto ret = vars.expand(text, error);
+            if (error.empty() && !unknown.empty()) {
+                error = "unknown: ${" + unknown.front() + "}";
+            }
+            return ret;
+        });
+        const auto next = (i + 1) % forms.size();
         form->onSwitch(
-            [weakPopup, next = forms.at(1 - i), title = titles.at(1 - i)] {
+            [weakPopup, next = forms.at(next), title = titles.at(next)] {
                 auto popup = weakPopup.lock();
                 if (!popup) {
                     return;

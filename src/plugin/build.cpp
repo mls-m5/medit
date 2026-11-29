@@ -70,14 +70,6 @@ void runBuild(std::shared_ptr<IEnvironment> env,
 
 } // namespace
 
-Variables commandVariables(IEnvironment &env) {
-    auto vars = env.project().settings().vars();
-    if (auto path = env.editor().path(); !path.empty()) {
-        vars.set("FILE", path.string());
-    }
-    return vars;
-}
-
 void build(std::shared_ptr<IEnvironment> env, std::function<void(bool)> then) {
 #ifndef __EMSCRIPTEN__
     if (isBuilding) {

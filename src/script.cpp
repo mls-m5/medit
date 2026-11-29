@@ -1,4 +1,5 @@
 #include "script/browsefileinteraction.cpp"
+#include "script/commandvariables.cpp"
 #include "script/gitdiff.cpp"
 #include "script/gitlog.cpp"
 #include "script/indent.cpp"

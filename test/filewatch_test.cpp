@@ -610,7 +610,8 @@ TEST_CASE("global settings apply where the project does not set them") {
         f.runUntil([&] { return editor->bufferView().tabWidth() == 6; }));
 
     // The project's own value goes first.
-    key({Key::Tab}); // Back to the project.
+    key({Key::Tab}); // The configuration,
+    key({Key::Tab}); // and back to the project.
     EXPECT_EQ(static_cast<std::string>(window.popup()->title()),
               "Project settings: .medit.json");
     key({Key::Text, 'h'}); // From the global 6 to 5.
@@ -626,6 +627,7 @@ TEST_CASE("global settings apply where the project does not set them") {
     EXPECT_NE(rows.find("global  (project: 5)"), std::string::npos);
 
     // Without the project's value, the global one again.
+    key({Key::Tab});
     key({Key::Tab});
     key({Key::Text, 'd'});
     EXPECT_TRUE(
@@ -1090,6 +1092,58 @@ TEST_CASE("select_configuration switches configuration, for this user") {
     auto file = std::ifstream{f.project / ".medit.json"};
     auto content = std::string{std::istreambuf_iterator<char>{file}, {}};
     EXPECT_EQ(content.find("\"configuration\""), std::string::npos);
+}
+
+TEST_CASE("the configuration tab writes the current configuration") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    auto key = [&](KeyEvent event) {
+        window._env->key(event);
+        window.keyPress(window._env);
+    };
+    file_watch_test::write(f.project / ".medit.json", R"({
+        "build": "make",
+        "run": "./app ${BUILD_DIR}",
+        "configurations": {"default": {}, "release": {}}
+    })");
+    auto &project = f.core.project();
+    project.refreshNow();
+    ASSERT_EQ(project.selectConfiguration("release"), "");
+    project.refreshNow();
+    ASSERT_EQ(project.settings().configuration, "release");
+
+    StandardCommands::get().namedCommands.at("settings").f(window._env);
+    key({Key::Tab});
+    key({Key::Tab});
+    EXPECT_EQ(static_cast<std::string>(window.popup()->title()),
+              "Configuration: release in .medit.json");
+    auto rows = std::string{};
+    screen.mock_draw_3.nice();
+    screen.mock_draw_3.onCall([&](size_t, size_t, FStringView text) {
+        rows += static_cast<std::string>(FString{text}) + "\n";
+    });
+    window.popup()->draw(screen);
+    // Inherited from the project, and expanded (cut where the row ends).
+    EXPECT_NE(rows.find("project  → ./app " + f.project.string().substr(0, 5)),
+              std::string::npos);
+
+    key({Key::Down}); // configure -> build
+    key({Key::Text, '\n'});
+    // The field starts from the project's value.
+    for (char c : std::string_view{" -j8"}) {
+        key({Key::Text, c});
+    }
+    key({Key::Text, '\n'});
+    auto json = Json::LoadFile((f.project / ".medit.json").string());
+    EXPECT_EQ(json["configurations"]["release"]["build"].string(), "make -j8");
+    EXPECT_EQ(json["build"].string(), "make");
+    EXPECT_TRUE(f.runUntil(
+        [&] { return project.settings().buildCommand == "make -j8"; }));
+    key({Key::Escape});
 }
 
 TEST_SUIT_END

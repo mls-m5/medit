@@ -1,13 +1,9 @@
 #pragma once
 
-#include "files/variables.h"
+#include "script/commandvariables.h"
 #include "script/ienvironment.h"
 
 #include <functional>
-
-/// The project's variables (ProjectSettings::vars()) with the ones that
-/// depend on the window: ${FILE}, the current editor's file.
-Variables commandVariables(IEnvironment &env);
 
 /// Runs the project's build command in the console, after the configure
 /// command if ${BUILD_DIR} has no CMakeCache.txt yet. `then` is called on the
