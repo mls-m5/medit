@@ -6,6 +6,7 @@
 #include "modes/vim/vimstate.h"
 #include "modes/visualmode.h"
 #include "script/ienvironment.h"
+#include "script/indent.h"
 #include "text/buffer.h"
 #include "text/cursorops.h"
 #include "text/cursorrangeops.h"
@@ -118,10 +119,13 @@ public:
         if (state.insertCount > 1) {
             state.insertKeys.push_back(key);
         }
-        if (key.key == Key::Text && key.symbol == '\n' &&
-            key.modifiers == Modifiers::None) {
-            typeInInsert(editor, key); // As vim's autoindent
-            return true;
+        if ((key.key == Key::Text && key.symbol == '\n') ||
+            key.key == Key::Tab) {
+            if (key.modifiers == Modifiers::None) {
+                // As vim's autoindent; a tab or spaces as the file has.
+                typeInInsert(editor, key);
+                return true;
+            }
         }
         return _inner->keyPress(env);
     }
@@ -258,6 +262,10 @@ void typeInInsert(Editor &editor, const KeyEvent &key) {
             cursor.y() + 1 < cursor.buffer().lines().size()) {
             editor.cursor(erase(right(cursor)));
         }
+        return;
+    }
+    if (key.key == Key::Tab) {
+        insertTab(editor);
         return;
     }
     if (key.key != Key::Text) {

@@ -15,6 +15,17 @@ void deindent(std::shared_ptr<IEnvironment> env);
 /// GNUmakefile, *.mk).
 bool wantsTabs(const std::filesystem::path &path);
 
-/// One step of indentation for `editor`'s file: a tab where it must be
-/// (wantsTabs), else tab_width spaces.
+/// Most of the indented lines (of the first thousand) start with a tab.
+bool isIndentedWithTabs(const Buffer &buffer);
+
+/// Indentation with tabs in `editor`'s file: where it must be (wantsTabs)
+/// or the file is indented so (isIndentedWithTabs); else spaces.
+bool usesTabs(Editor &editor);
+
+/// One step of indentation for `editor`'s file: a tab (usesTabs) or
+/// tab_width spaces.
 std::string indentUnit(Editor &editor);
+
+/// Tab typed in insert mode: a tab (usesTabs), or spaces to the next
+/// tab_width stop.
+void insertTab(Editor &editor);

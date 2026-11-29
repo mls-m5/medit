@@ -106,12 +106,50 @@ TEST_CASE("the selection stays on its text when Tab moves it") {
     EXPECT_EQ(f.text(), "  abc f\nghi\n");
 }
 
+TEST_CASE("Tab in insert mode gives spaces to the next tab stop") {
+    editing_keys_test::Fixture f{"ab\n"};
+    f.editor.bufferView().tabWidth(4);
+    f.type("A");
+    f.key({Key::Tab, "\t"});
+    f.type("c");
+    f.key({Key::Tab, "\t"});
+    f.key({Key::Escape});
+    EXPECT_EQ(f.text(), "ab  c   \n");
+    // Repeated with . as typed.
+    f.editor.buffer().text(std::string{"ab  c   \nxy\n"});
+    f.editor.cursor(Cursor{f.editor.buffer(), 1, 1});
+    f.type(".");
+    EXPECT_EQ(f.text(), "ab  c   \nxy  c   \n");
+}
+
+TEST_CASE("Tab gives a tab in a file indented with tabs") {
+    editing_keys_test::Fixture f{"a\n\tb\n\tc\n    d\n"};
+    f.editor.bufferView().tabWidth(4);
+    f.type("I");
+    f.key({Key::Tab, "\t"});
+    f.key({Key::Escape});
+    EXPECT_EQ(f.text(), "\ta\n\tb\n\tc\n    d\n");
+    f.type("jjjV");
+    f.key({Key::Tab, "\t"}); // A selection too
+    EXPECT_EQ(f.text(), "\ta\n\tb\n\tc\n\t    d\n");
+}
+
 TEST_CASE("Makefiles are indented with tabs") {
     EXPECT_TRUE(wantsTabs("Makefile"));
     EXPECT_TRUE(wantsTabs("/x/GNUmakefile"));
     EXPECT_TRUE(wantsTabs("rules.mk"));
     EXPECT_FALSE(wantsTabs("main.cpp"));
     EXPECT_FALSE(wantsTabs("CMakeLists.txt"));
+
+    // Others by what they have; spaces if nothing tells.
+    auto buffer = Buffer{};
+    EXPECT_FALSE(isIndentedWithTabs(buffer));
+    buffer.text(std::string{"a\nb\n"});
+    EXPECT_FALSE(isIndentedWithTabs(buffer));
+    buffer.text(std::string{"\ta\n  b\n"});
+    EXPECT_FALSE(isIndentedWithTabs(buffer)); // As many: spaces
+    buffer.text(std::string{"\ta\n\tb\n  c\n"});
+    EXPECT_TRUE(isIndentedWithTabs(buffer));
 }
 
 TEST_SUIT_END
