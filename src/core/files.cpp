@@ -352,10 +352,6 @@ void Files::updateHighlighting() {
         }
     };
 
-#ifdef __EMSCRIPTEN__
-    return; // Todo: find reason for crash
-#endif      //__EMSCRIPTEN__
-
     auto &timer = _core.context().timer();
 
     if (_updateTimeHandle) {

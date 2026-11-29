@@ -113,8 +113,9 @@ bool shouldIgnoreTextInput(char c) {
     }
 }
 
-Modifiers getModState() {
-    auto modState = sdl::modState();
+/// Ctrl and Alt in `modState`: the key event's own, as it was pressed (the
+/// state now may differ: in a browser events are read once a frame).
+Modifiers getModState(Uint16 modState) {
 
     bool ctrl = modState & (KMOD_LCTRL | KMOD_RCTRL);
     bool alt = modState & (KMOD_LALT | KMOD_RALT);
@@ -714,7 +715,7 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
                 }
             }
 
-            keyEvent.modifiers = getModState();
+            keyEvent.modifiers = getModState(mod);
 
             // Sometimes the alt-tab (switching windows) goes through to the
             // window. This is to ignore that event
@@ -725,22 +726,20 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
             //            }
 
             // Shift+F8 (the previous annotation).
-            if (keyEvent.key == Key::F8 && (sdl::modState() & KMOD_SHIFT)) {
+            if (keyEvent.key == Key::F8 && (mod & KMOD_SHIFT)) {
                 keyEvent.modifiers = static_cast<Modifiers>(
                     static_cast<int>(keyEvent.modifiers) |
                     static_cast<int>(Modifiers::Shift));
             }
             // Shift+Tab (indents back a selection).
             if (keyEvent.key == Key::Tab &&
-                keyEvent.modifiers == Modifiers::None &&
-                (sdl::modState() & KMOD_SHIFT)) {
+                keyEvent.modifiers == Modifiers::None && (mod & KMOD_SHIFT)) {
                 keyEvent.modifiers = Modifiers::Shift;
             }
             // Ctrl+Shift+Tab: the one shortcut with Shift (the previous
             // buffer); elsewhere Shift is in the text itself.
             if (keyEvent.key == Key::Tab &&
-                keyEvent.modifiers == Modifiers::Ctrl &&
-                (sdl::modState() & KMOD_SHIFT)) {
+                keyEvent.modifiers == Modifiers::Ctrl && (mod & KMOD_SHIFT)) {
                 keyEvent.modifiers =
                     static_cast<Modifiers>(static_cast<int>(Modifiers::Ctrl) |
                                            static_cast<int>(Modifiers::Shift));

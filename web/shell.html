@@ -39,6 +39,10 @@
         var statusElement = document.getElementById('status');
         var Module = {
             canvas: document.getElementById('canvas'),
+            // The demo project, in emscripten's file system (see
+            // CMakeLists.txt); ?file=/demo/src/main.cpp opens another.
+            arguments: [new URLSearchParams(location.search).get('file') ||
+                        '/demo/welcome.md'],
             print: function (text) { console.log(text); },
             printErr: function (text) { console.error(text); },
             setStatus: function (text) {

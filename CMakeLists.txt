@@ -179,11 +179,20 @@ if (EMSCRIPTEN)
         --shell-file ${CMAKE_SOURCE_DIR}/web/shell.html
         "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/data/UbuntuMono-Regular.ttf@/data/UbuntuMono-Regular.ttf"
         "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/data/oblivion.json@/data/oblivion.json"
+        # A project to try it on (web/shell.html opens welcome.md): the demo
+        # folder and some of medit's own sources.
+        "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/web/demo@/demo"
+        "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/README.md@/demo/README.md"
+        "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/src/main.cpp@/demo/src/main.cpp"
+        "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/src/text/cursorops.h@/demo/src/cursorops.h"
+        "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/src/text/cursorops.cpp@/demo/src/cursorops.cpp"
+        "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/src/modes/vim/vimparser.cpp@/demo/src/vimparser.cpp"
         )
     set_property(
         TARGET medit
         APPEND
-        PROPERTY LINK_DEPENDS ${CMAKE_SOURCE_DIR}/web/shell.html)
+        PROPERTY LINK_DEPENDS ${CMAKE_SOURCE_DIR}/web/shell.html
+                 ${CMAKE_SOURCE_DIR}/web/demo/welcome.md)
 endif()
 
 # === code playback ===================================================
