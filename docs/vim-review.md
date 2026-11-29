@@ -1,7 +1,11 @@
 # Vim in medit: review and plan
 
-Status: review and plan, agreed with the operator (2026-11-29; see
-"Decisions"). Being implemented in the steps below.
+Status: being implemented. Done: the parser (`src/modes/vim/vimparser`),
+the engine (`vimengine`), normal, insert and visual mode on them
+(`vimmodes`), the vim state per editor. Of the 1483 generated cases, 4
+differ now (677 before). Not yet: step 0's modes made once per editor (the
+state already is per editor), `keymap` and the clipboard setting, Ctrl+Q
+blocks, `/` `?`, macros, `=`, the command line.
 
 ## How it works today
 

@@ -169,6 +169,12 @@ generate vim tests from real vim
     - [x] The wheel in popups' lists, "wheel_lines"
     - [ ] Smooth scrolling in the GUI (pixels, not lines), later: the GUI
           draws cells, so this needs a drawing change
+- [ ] Vim (docs/vim-review.md): done the parser, the engine, normal,
+      insert and visual mode (4 of 1483 generated cases differ). Left:
+      modes made once per editor, the "keymap" setting (vim/standard), the
+      clipboard setting, Ctrl+Q blocks, / and ? (needs an input line),
+      macros (q, @), =, Ctrl+Shift+Z redo in the GUI, the last 4 cases,
+      and removing the old normal/visual code
 - [x] Flaky: "an unchanged buffer follows its file, also in a subdirectory":
       Timer marked itself running only once its thread got going, so a
       timeout set right after start() was dropped (and a stop() right after
