@@ -193,6 +193,9 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
 
     Palette _palette;
 
+    /// Pixels in the canvas for each pixel on the page (in a browser).
+    double _pixelRatio = 1;
+
     GuiScreen(const GuiScreen &) = delete;
     GuiScreen(GuiScreen &&) = delete;
     GuiScreen &operator=(const GuiScreen &) = delete;
@@ -275,6 +278,13 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
             return fail(SDL_GetError());
         }
         sdl::startTextInput();
+#ifdef __EMSCRIPTEN__
+        // As many pixels as the screen has (devicePixelRatio): sharp text
+        // on high resolution screens, as large as elsewhere.
+        _pixelRatio = std::max(
+            EM_ASM_DOUBLE({ return window.devicePixelRatio || 1; }), 1.0);
+        fontSize = static_cast<int>(fontSize * _pixelRatio + 0.5);
+#endif
         _screen.emplace(width, height, fontPath(), fontSize);
         _styles.resize(16);
         resizeInternal(width, height);
@@ -324,7 +334,9 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
         if (w <= 0 || h <= 0) {
             return;
         }
-        _window.size(w, h);
+        // The canvas' pixels; the page's style keeps it the window's size.
+        _window.size(static_cast<int>(w * _pixelRatio),
+                     static_cast<int>(h * _pixelRatio));
         simulateWindowResizeEvent();
     }
 #endif
