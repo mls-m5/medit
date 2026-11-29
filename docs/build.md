@@ -54,3 +54,34 @@ clang-tidy before 15 cannot read `std::source_location` from GCC 12's
 library; `profiler.h` works around it, but the test framework's mocks do
 not, so `test/tests.cpp` is only checked with a newer clang-tidy. Checks
 left out on purpose are listed in `.clang-tidy`.
+
+## The browser (emscripten)
+
+medit builds for the browser with emscripten: the GUI screen (SDL) draws on
+a canvas filling the page, with the demo project in `web/demo` and some of
+medit's sources in emscripten's file system (in memory; gone when the page
+closes). The page is `web/shell.html`.
+
+```sh
+git clone https://github.com/emscripten-core/emsdk.git ~/tools/emsdk
+~/tools/emsdk/emsdk install 7.0.1 && ~/tools/emsdk/emsdk activate 7.0.1
+source ~/tools/emsdk/emsdk_env.sh
+emcmake cmake -S . -B build/emscripten -DCMAKE_BUILD_TYPE=Release
+cmake --build build/emscripten --target medit
+tools/web-site.sh build/emscripten build/site
+python3 -m http.server -d build/site 8000   # http://localhost:8000/
+```
+
+`?file=/demo/src/main.cpp` in the address opens another file. The page can be
+embedded with an `<iframe>`.
+
+The GitHub Actions workflow `.github/workflows/emscripten.yml` builds it on
+every push and publishes it on GitHub Pages from `main` (the repository's
+Settings > Pages must have "GitHub Actions" as its source).
+
+In the browser there is one thread and no other processes: the job queue
+and the timer run on the browser's event loop, the screen is stepped from
+`emscripten_set_main_loop`. Left out: the language servers, gdb, building,
+running, git and formatters (anything that runs a program). Saving, search,
+find in project, highlighting, vim and the palette work. Some keys belong to
+the browser (Ctrl+W, Ctrl+T, Ctrl+N); their commands are in the palette.
