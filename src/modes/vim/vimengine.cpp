@@ -8,6 +8,7 @@
 #include "text/buffer.h"
 #include "text/cursorops.h"
 #include "text/cursorrangeops.h"
+#include "text/displaycolumns.h"
 #include "text/search.h"
 #include "text/utf8caseconversion.h"
 #include "views/editor.h"
@@ -41,7 +42,7 @@ struct Text {
         if (p.x() >= line.size()) {
             return '\n';
         }
-        return static_cast<char32_t>(static_cast<uint32_t>(line.at(p.x()).c));
+        return static_cast<char32_t>(codePoint(line.at(p.x()).c));
     }
     bool isEmpty(size_t y) const {
         return len(y) == 0;
@@ -1469,7 +1470,7 @@ bool run(std::shared_ptr<IEnvironment> env, const Parsed &command) {
         }
         auto replacement = FString{};
         for (int i = 0; i < count; ++i) {
-            replacement += FString{std::string{Utf8Char{command.argument}}};
+            replacement += FString{toUtf8(command.argument)};
         }
         replace(CursorRange{at(buffer, cursor), at(buffer, {end, cursor.y()})},
                 replacement);
@@ -1713,9 +1714,8 @@ bool runVisual(std::shared_ptr<IEnvironment> env,
         auto replaced = FString{};
         for (auto p = std::optional<Position>{from}; p && *p != to;
              p = text.next(*p)) {
-            replaced += text.at(*p) == '\n'
-                            ? FString{"\n"}
-                            : FString{std::string{Utf8Char{command.argument}}};
+            replaced += text.at(*p) == '\n' ? FString{"\n"}
+                                            : FString{toUtf8(command.argument)};
         }
         replace(CursorRange{at(buffer, from), at(buffer, to)}, replaced);
         toNormal(range.linewise ? Position{0, begin.y()} : begin, false);

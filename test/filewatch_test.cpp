@@ -2103,6 +2103,19 @@ TEST_CASE("Ctrl+Z in normal mode undoes a command, the cursor shows the mode") {
     key({Key::Text, 'X'});
     EXPECT_TRUE(style() == CursorStyle::Block);
     EXPECT_EQ(buffer.text(), "Xne two\n");
+    // A character beyond ASCII, also with a count.
+    key({Key::Text, '2'});
+    key({Key::Text, 'r'});
+    key({Key::Text, Utf8Char{"å"}});
+    EXPECT_EQ(buffer.text(), "ååe two\n");
+    // f finds it too.
+    key({Key::Text, '0'});
+    key({Key::Text, 'f'});
+    key({Key::Text, Utf8Char{"å"}});
+    EXPECT_EQ(editor->cursor().x(), 1u);
+    key({Key::Text, 'u'});
+    key({Key::Text, '0'});
+    EXPECT_EQ(buffer.text(), "Xne two\n");
 
     // cw...<esc> is one command: Ctrl+Z undoes all of it, as u.
     key({Key::Text, 'w'});

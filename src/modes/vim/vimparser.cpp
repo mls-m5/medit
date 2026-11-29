@@ -1,4 +1,5 @@
 #include "modes/vim/vimparser.h"
+#include "text/displaycolumns.h"
 #include <algorithm>
 #include <array>
 #include <string_view>
@@ -116,10 +117,13 @@ char32_t character(const KeyEvent &key) {
     if (key.key != Key::Text || key.modifiers != Modifiers::None) {
         return 0;
     }
-    return static_cast<char32_t>(static_cast<uint32_t>(key.symbol));
+    // The code point (converting a Utf8Char to a number packs its bytes).
+    return static_cast<char32_t>(codePoint(key.symbol));
 }
 
-std::string utf8(char32_t c) {
+} // namespace
+
+std::string toUtf8(char32_t c) {
     auto ret = std::string{};
     if (c < 0x80) {
         ret += static_cast<char>(c);
@@ -140,6 +144,12 @@ std::string utf8(char32_t c) {
         ret += static_cast<char>(0x80 | (c & 0x3F));
     }
     return ret;
+}
+
+namespace {
+
+std::string utf8(char32_t c) {
+    return toUtf8(c);
 }
 
 } // namespace

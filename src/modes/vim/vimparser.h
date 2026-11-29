@@ -45,6 +45,9 @@ struct Parsed {
     bool operator==(const Parsed &) const = default;
 };
 
+/// `c` as UTF-8.
+std::string toUtf8(char32_t c);
+
 /// What a motion is to an operator.
 enum class MotionKind {
     Exclusive, ///< Up to but not including where it goes (w, b, 0, h, l)
