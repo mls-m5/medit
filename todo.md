@@ -10,29 +10,25 @@ generate vim tests from real vim
 - [x] Resize window
 - [x] Quick-open
 - [ ] Vim
-  - [ ] Rewrite the vim engine (one model for counts, operators and motions
-        instead of key maps per mode)
+  - [x] Rewrite the vim engine (one model for counts, operators and motions
+        instead of key maps per mode): src/modes/vim (parser, engine, modes)
   - [x] Generate test cases from real vim: common commands and combinations
         that can behave differently, written in the format of
         test/res/vim_*.md; list where medit differs (docs/vim-tests.md)
-  - [ ] Fix the commands where medit differs from vim: 677 of 1483 generated
-        cases, listed in test/res/vimgen/known_differences.txt. Missing: W B
-        E ge + - { } T, `.` repeat, counts on inserts (2iX). Different: `>`
-        indents at once (vim needs `>>`), dd/G/J do not go to the first
-        non-blank, the cursor after p/P and undo, `~` and case changes in
-        visual mode, visual mode cannot reach the end of the line ($, l),
-        d% / di( / da( edge cases, cc is bound twice and copies to the
-        clipboard. Also: p and P in visual mode, Ctrl+X in visual mode stays
-        in visual mode (not generated: they use the clipboard)
-  - [ ] Implement a lot of stuff
+  - [x] Fix the commands where medit differs from vim: 677 of 1483 generated
+        cases differed, now 4, kept as known limitations (docs/vim-review.md,
+        test/res/vimgen/known_differences.txt)
+  - [x] Implement a lot of stuff (see docs/vim-review.md for what is left)
   - [x] Multi-letter vim combinations
   - [x] Visual mode
   - [x] Registers
   - [x] Full row visual mode
-  - [ ] Implement all navigation shortcuts for all modes (iw aw 'i{' etc)
-  - [ ] r-command (replace single character)
-  - [ ] Generalized way to handle c, d, y and motion commands
-  - [ ] ctrl+O ctrl+I to navigate back and fourth
+  - [x] Implement all navigation shortcuts for all modes (iw aw 'i{' etc)
+  - [x] r-command (replace single character)
+  - [x] Generalized way to handle c, d, y and motion commands
+  - [x] / and ? on the find bar; n, N, * and #
+  - [ ] ctrl+O ctrl+I to navigate back and fourth (Alt+Left and Alt+Right
+        do it now)
 - [x] Undo/Redo
   - [x] Improve memory usage for undo/redo
 - [x] Multiple open editors
@@ -176,13 +172,12 @@ generate vim tests from real vim
       engine to run a command per cursor in one undo step, and drawing of
       each; think through how it meets vim's visual block (Ctrl+Q)
 - [ ] Vim (docs/vim-review.md): done the parser, the engine, normal,
-      insert and visual mode (4 of 1483 generated cases differ). Left:
-      modes made once per editor, the "keymap" setting (vim/standard), the
-      clipboard setting, Ctrl+Q blocks, / and ? (needs an input line),
-      macros (q, @), =, Ctrl+Shift+Z redo in the GUI, the last 4 cases,
-      and removing the old normal/visual code; Ctrl+Q blocks later
-      (operator, 2026-11-29). The 4 cases that differ from vim are
-      known limitations (docs/vim-review.md)
+      insert and visual mode (4 of 1483 generated cases differ, known
+      limitations), / and ?. Left: modes made once per editor, the "keymap"
+      setting (vim/standard), the clipboard setting, macros (q, @), =,
+      d/foo<cr> (an operator with a search), Ctrl+O/Ctrl+I, Ctrl+Shift+Z
+      redo in the GUI, removing the old normal/visual code; Ctrl+Q blocks
+      later (2026-11-29)
 - [x] Flaky: "an unchanged buffer follows its file, also in a subdirectory":
       Timer marked itself running only once its thread got going, so a
       timeout set right after start() was dropped (and a stop() right after
