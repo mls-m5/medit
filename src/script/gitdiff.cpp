@@ -102,6 +102,15 @@ FString formatGitDiff(std::string_view diff) {
     return FString::join(lines);
 }
 
+std::filesystem::path canonicalPath(const std::filesystem::path &path) {
+    auto error = std::error_code{};
+    auto ret = std::filesystem::weakly_canonical(path, error);
+    if (error) {
+        return std::filesystem::absolute(path, error).lexically_normal();
+    }
+    return ret;
+}
+
 size_t gitDiffFileLine(std::string_view diff, size_t line) {
     auto fileLine = size_t{0};
     auto inHunk = false;
@@ -137,7 +146,7 @@ size_t gitDiffFileLine(std::string_view diff, size_t line) {
 
 GitDiff gitDiffOf(ICommandRunner &runner, const std::filesystem::path &file) {
     auto ret = GitDiff{};
-    const auto path = std::filesystem::weakly_canonical(file);
+    const auto path = canonicalPath(file);
 
     const auto topLevel = runner.run(
         {{"git", "rev-parse", "--show-toplevel"}, path.parent_path()});
@@ -183,7 +192,7 @@ GitDiff gitDiffOf(ICommandRunner &runner, const std::filesystem::path &file) {
 
 void showGitDiff(std::shared_ptr<IEnvironment> env,
                  const std::filesystem::path &file) {
-    const auto path = std::filesystem::weakly_canonical(file);
+    const auto path = canonicalPath(file);
     auto diff = gitDiffOf(env->core().commandRunner(), path);
     if (!diff.error.empty()) {
         if (diff.repository.empty()) {
@@ -293,7 +302,7 @@ void refreshGitDiffs(std::shared_ptr<IEnvironment> env,
         if (!path) {
             // As the diff view's path: the watched directory may be reached
             // through a symlink.
-            path = std::filesystem::weakly_canonical(changed);
+            path = canonicalPath(changed);
         }
         const auto git = file->repository() / ".git";
         const auto concerns = *path == file->file() || *path == git / "index" ||

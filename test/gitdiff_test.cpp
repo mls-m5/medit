@@ -204,4 +204,12 @@ TEST_CASE("a line of a diff is found in the file") {
     EXPECT_EQ(gitDiffFileLine(diff, 100), 12u); // Past the end: after it
 }
 
+TEST_CASE("paths of files that are gone are made canonical without throwing") {
+    git_diff_test::Repository repo;
+    // .git/index.lock exists only while git writes the index.
+    const auto lock = repo.path / ".git" / "index.lock";
+    EXPECT_EQ(canonicalPath(lock), lock);
+    EXPECT_EQ(canonicalPath(repo.path / "gone" / "x"), repo.path / "gone/x");
+}
+
 TEST_SUIT_END

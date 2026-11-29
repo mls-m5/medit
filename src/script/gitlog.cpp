@@ -145,7 +145,7 @@ void showGitLog(std::shared_ptr<IEnvironment> env, bool forCurrentFile) {
             env->statusMessage({"The current buffer has no file"});
             return;
         }
-        file = std::filesystem::weakly_canonical(current->path());
+        file = canonicalPath(current->path());
         directory = file.parent_path();
     }
     if (directory.empty()) {
