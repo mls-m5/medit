@@ -55,6 +55,20 @@
                 Module.canvas.focus();
             },
         };
+        // Ctrl+V is kept from SDL, which would cancel it: the browser pastes
+        // and sends the paste event below.
+        window.addEventListener('keydown', function (event) {
+            var paste = (event.ctrlKey || event.metaKey) && !event.altKey &&
+                        event.key.toLowerCase() === 'v';
+            if (paste || (event.shiftKey && event.key === 'Insert')) {
+                event.stopImmediatePropagation();
+            }
+        }, true);
+        // Pasted text, for the editor to take (GuiScreen::browserPaste).
+        window.addEventListener('paste', function (event) {
+            Module.meditPaste = event.clipboardData.getData('text/plain');
+            event.preventDefault();
+        });
         // Keys go to the editor, also after a click elsewhere on the page.
         window.addEventListener('click', function () { Module.canvas.focus(); });
     </script>

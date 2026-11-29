@@ -294,6 +294,29 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
     }
 
 #ifdef __EMSCRIPTEN__
+    /// Text pasted in the browser since the last call (web/shell.html keeps
+    /// it from the page's paste event).
+    std::optional<std::string> browserPaste() {
+        // clang-format off (it would split JavaScript's operators)
+        const auto size = EM_ASM_INT({
+            var text = Module.meditPaste;
+            return text == null ? -1 : lengthBytesUTF8(text) + 1;
+        });
+        // clang-format on
+        if (size < 0) {
+            return std::nullopt;
+        }
+        auto text = std::string(static_cast<size_t>(size), '\0');
+        // clang-format off
+        EM_ASM({
+            stringToUTF8(Module.meditPaste, $0, $1);
+            Module.meditPaste = null;
+        }, text.data(), size);
+        // clang-format on
+        text.resize(static_cast<size_t>(size - 1));
+        return text;
+    }
+
     /// The canvas as large as the browser's window, the cells following.
     void fitBrowserWindow() {
         const auto w = EM_ASM_INT({ return window.innerWidth; });
@@ -627,10 +650,20 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
         if (auto e = getInput(wait); !std::holds_alternative<NullEvent>(e)) {
             list.push_back(std::move(e));
         }
-        for (Event e;
-             e = getInput(false), !std::holds_alternative<NullEvent>(e);) {
-            list.push_back(std::move(e));
+        // All that is queued: some SDL events give no medit event (a letter's
+        // key before its text), which does not mean the queue is empty.
+        while (SDL_HasEvents(SDL_FIRSTEVENT, SDL_LASTEVENT)) {
+            if (auto e = getInput(false);
+                !std::holds_alternative<NullEvent>(e)) {
+                list.push_back(std::move(e));
+            }
         }
+#ifdef __EMSCRIPTEN__
+        // After the keys typed before it.
+        if (auto text = browserPaste()) {
+            list.push_back(PasteEvent{std::move(*text)});
+        }
+#endif
 
         if (!list.empty() && _callback) {
             _callback(std::move(list));
@@ -696,10 +729,16 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
                 auto sym = sdlEvent.key.keysym.sym;
 
                 if (sym == 'v') {
+#ifdef __EMSCRIPTEN__
+                    // The browser's paste event brings the text (see
+                    // browserPaste).
+                    return NullEvent{};
+#else
                     if (SDL_HasClipboardText()) {
                         return PasteEvent{SDL_GetClipboardText()};
                     }
                     return NullEvent{};
+#endif
                 }
             }
 
@@ -918,6 +957,18 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
 
     void clipboardData(std::string text) override {
         SDL_SetClipboardText(text.data());
+#ifdef __EMSCRIPTEN__
+        // Also the system's, where the browser allows it (https, a key or a
+        // click just before).
+        // clang-format off
+        EM_ASM({
+            if (navigator.clipboard) {
+                navigator.clipboard.writeText(UTF8ToString($0))
+                    .catch(function() {});
+            }
+        }, text.c_str());
+        // clang-format on
+#endif
     }
 
     void clear() override {
