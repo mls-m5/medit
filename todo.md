@@ -141,7 +141,8 @@ generate vim tests from real vim
           gdb keeps its line until the next build and run
     - [x] Git changes (+ ~ - since HEAD), search hits
     - [x] Bookmarks (Alt+B, Alt+N, Alt+P; while the file is open)
-    - [ ] Coverage (needs a coverage tool's output: gcov/llvm-cov)
+    - [ ] Coverage, low priority (needs a coverage tool's output:
+          gcov/llvm-cov)
 - [x] Search, as in docs/search-design.md (approved: keys Ctrl+F, Alt+F,
       F12, F8/Shift+F8; every match shown through annotation kinds; PCRE2
       for regex, a new dependency: docs/build.md, CI, container; case
@@ -166,8 +167,8 @@ generate vim tests from real vim
       step in the editor, the tree or the console under the mouse; the
       cursor stays while it is visible (the GUI used PageUp/PageDown)
     - [x] The wheel in popups' lists, "wheel_lines"
-    - [ ] Smooth scrolling in the GUI (pixels, not lines): the GUI draws
-          cells, so this needs a drawing change that I cannot try here
+    - [ ] Smooth scrolling in the GUI (pixels, not lines), later: the GUI
+          draws cells, so this needs a drawing change
 - [x] Flaky: "an unchanged buffer follows its file, also in a subdirectory":
       Timer marked itself running only once its thread got going, so a
       timeout set right after start() was dropped (and a stop() right after
@@ -184,13 +185,23 @@ generate vim tests from real vim
 - [x] Opening a diff still runs git on the GUI thread
 - [x] End key in tmux arrives as ESC "[4~": Home and End sequences that
       terminfo does not list are defined
-- [ ] MainWindow's members (_editors, _env, ...) are public: make them
-      private; the tests use about 160 of them, so they need accessors or a
-      test friend first
-- [ ] Indentation per buffer
+- [ ] MainWindow's members are public (a struct): evaluate private or
+      public. Outside the class 15 of its 49 members are used, about 185
+      times: _env 112 (nearly all the tests' key helper; env() exists),
+      _sidebar 17, _layout 13, _commandPalette 12, _inputFocus 6, _editors 6,
+      _statusMessage 4, _console 3, and test knobs (_autosaveDelay,
+      _switchDelay, _currentEditor). Private would need about ten accessors,
+      a focusEditor(i), test setters for the delays, and mechanical test
+      changes; it protects invariants such as _currentEditor and _inputFocus
+      agreeing. Recommended: a class with those accessors.
+- [ ] Indentation per buffer (later): a setting "auto" (or 0), globally or
+      in the project, makes each buffer find its own indentation: the first
+      indentation in the file, or the step that every indentation divides
+      by, so that a file keeps its own style in a code base with several
 - [x] Indented wrapped rows: a wrapped row keeps its line's indentation
       (a list item's after its "- "), unless it is over half the width
-- [ ] The GUI window that lost its frame (cause unknown)
+- [ ] The GUI window that lost its frame (later: the operator has found what
+      triggers it)
 - [x] toggle_vertical_movement should save to the global settings
 - [x] lib/json.h: 8837881 is pushed
 
