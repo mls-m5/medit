@@ -173,7 +173,9 @@ generate vim tests from real vim
 - [ ] Maybe sessions that reopens files when project is closed
 - [x] Build before running
 - [ ] Locator performance is really bad when opening large project
-- [ ] Make ctrl+c work again
+- [x] Make ctrl+c work again
+- [x] restart_medit: start the same program again ("reload window")
+- [ ] Autosave (does not exist yet)
 - [ ] Autocreate settings file with default settings to help user
 - [ ] When using git blame. Copy the formatting from the original document to the blamed document
 - [x] Create interaction for open previous projects
@@ -186,7 +188,7 @@ generate vim tests from real vim
 - [ ] Add checkbocks asking if you want to push in commit interaction
 - [x] Back/forward reach diff views (open buffers without a file) and skip
       deleted files
-- [ ] Back/forward positions should follow edits (lines inserted or removed
+- [x] Back/forward positions should follow edits (lines inserted or removed
       above a position move it), like the diagnostics do
 - [x] F2 in a diff view opens the file on the line under the cursor
 - [x] The locator lists every file, also when the tree shows the changed ones
