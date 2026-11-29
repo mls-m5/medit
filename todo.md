@@ -192,8 +192,7 @@ generate vim tests from real vim
       (a list item's after its "- "), unless it is over half the width
 - [ ] The GUI window that lost its frame (cause unknown)
 - [x] toggle_vertical_movement should save to the global settings
-- [ ] Before pushing: push lib/json.h commit 8837881 first (the gitlink in
-      medit points to it)
+- [x] lib/json.h: 8837881 is pushed
 
 ## Prioritized changes
 
