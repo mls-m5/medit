@@ -12,6 +12,12 @@ void QuickListControl::onResize(size_t, size_t) {
 }
 
 void QuickListControl::place() {
+    const auto now = Placed{x(), y(), width(), height()};
+    if (_isPlaced && now == _placed) {
+        return;
+    }
+    _placed = now;
+    _isPlaced = true;
     auto &list = *_list;
     list.x(x());
     list.y(y());
@@ -32,11 +38,7 @@ void QuickListControl::draw(IScreen &screen) {
     if (width() == 0 || height() == 0) {
         return;
     }
-    // The popup may have moved without a resize.
-    if (_list->x() != x() || _list->y() != y() ||
-        _list->list().y() != y() + 2) {
-        place();
-    }
+    place(); // The popup may have moved without a resize.
     _list->draw(screen);
     if (height() > 1) {
         auto line = std::string{};

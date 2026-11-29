@@ -33,7 +33,17 @@ public:
     Editor *currentEditor() override;
 
 private:
+    /// Places the search line and the list in the control. Only when the
+    /// control moved or changed size: the list is filtered again then, which
+    /// would lose the chosen row.
     void place();
 
     std::shared_ptr<QuickList> _list;
+    /// Where the control was at the last place(): x, y, width, height.
+    struct Placed {
+        size_t x = 0, y = 0, width = 0, height = 0;
+        bool operator==(const Placed &) const = default;
+    };
+    Placed _placed;
+    bool _isPlaced = false;
 };

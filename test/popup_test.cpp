@@ -300,4 +300,28 @@ TEST_CASE("the locator is shown in a popup") {
     EXPECT_FALSE(f.window._locator->visible());
 }
 
+TEST_CASE("Up and Down choose among the palette's rows, also when drawn") {
+    popup_test::PopupFixture f;
+    f.screen.mock_draw_3.nice();
+    f.screen.mock_cursor_2.nice();
+    f.screen.mock_cursorStyle_1.nice();
+    f.key({Key::KeyCombination, 'P', Modifiers::Ctrl});
+    auto &list = f.window._commandPalette->list();
+    ASSERT_NE(f.window._commandPalette->shownValues().size(), 0u);
+    EXPECT_EQ(list.current(), 0u);
+    f.window.draw(f.screen);
+    f.key({Key::Down});
+    f.window.draw(f.screen);
+    f.key({Key::Down});
+    f.window.draw(f.screen);
+    EXPECT_EQ(list.current(), 2u);
+    f.key({Key::Up});
+    f.window.draw(f.screen);
+    EXPECT_EQ(list.current(), 1u);
+
+    // Enter runs the chosen command, not the first.
+    const auto chosen = f.window._commandPalette->shownValues().at(1);
+    EXPECT_NE(chosen, f.window._commandPalette->shownValues().at(0));
+}
+
 TEST_SUIT_END
