@@ -1767,7 +1767,6 @@ void MainWindow::toggleVerticalMovement() {
             }
         }
     }
-    _appliedVerticalMovement = _verticalByColumn ? "column" : "character";
     statusMessage(FString{message});
 }
 
