@@ -1146,9 +1146,20 @@ TEST_CASE("the configuration tab writes the current configuration") {
         rows += static_cast<std::string>(FString{text}) + "\n";
     });
     window.popup()->draw(screen);
-    // Inherited from the project, and expanded (cut where the row ends).
-    EXPECT_NE(rows.find("project  → ./app " + f.project.string().substr(0, 5)),
-              std::string::npos);
+    EXPECT_NE(rows.find("project"), std::string::npos); // Inherited
+
+    // The run row: what it expands to, in full, below the form.
+    key({Key::Down}); // build
+    key({Key::Down}); // test
+    key({Key::Down}); // run
+    rows.clear();
+    window.popup()->draw(screen);
+    EXPECT_NE(
+        rows.find("→ ./app " + (f.project / "build" / "release").string()),
+        std::string::npos);
+    key({Key::Up});
+    key({Key::Up});
+    key({Key::Up}); // Back to configure
 
     key({Key::Down}); // configure -> build
     key({Key::Text, '\n'});

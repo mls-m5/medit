@@ -33,6 +33,8 @@ public:
 
     /// Text after the row's control, for example where the value is from.
     void note(size_t row, FString text);
+    /// The description shown below the form while the row is selected.
+    void description(size_t row, FString text);
     /// A mark before the label, for example "*" for a changed value.
     void mark(size_t row, FString text);
 

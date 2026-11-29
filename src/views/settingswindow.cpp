@@ -170,13 +170,18 @@ void SettingsForm::show(SettingRow &row,
     if (!extra.empty()) {
         note += "  " + extra;
     }
-    // What a command or path with variables runs as.
+    this->note(row.row, FString{note});
+    // What a command or path with variables runs as, on the description
+    // line, which has room for a long path.
+    auto description = FString{setting.description};
     if (_expand && value && value->find("${") != std::string::npos) {
         auto error = std::string{};
         auto expanded = _expand(*value, error);
-        note += error.empty() ? "  → " + expanded : "  " + error;
+        description = error.empty() ? FString{"→ " + expanded, Palette::string}
+                                    : FString{error, Palette::error};
+        description += FString{"   " + setting.description};
     }
-    this->note(row.row, FString{note});
+    this->description(row.row, std::move(description));
     _showing = false;
 }
 

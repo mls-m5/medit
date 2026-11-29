@@ -52,6 +52,10 @@ void Form::note(size_t row, FString text) {
     _rows.at(row).note = std::move(text);
 }
 
+void Form::description(size_t row, FString text) {
+    _rows.at(row).description = std::move(text);
+}
+
 void Form::mark(size_t row, FString text) {
     _rows.at(row).mark = std::move(text);
 }
