@@ -232,7 +232,7 @@ TEST_CASE("mls-unit-test suites and cases are listed below their test") {
     EXPECT_EQ(list.at(0).workingDirectory, "/b/test");
     EXPECT_EQ(list.at(1).kind, RunTarget::TestCase);
     EXPECT_EQ(list.at(1).name, "known variables are replaced");
-    EXPECT_EQ(list.at(1).command.at(2), "--test");
+    EXPECT_EQ(list.at(1).command.at(2), "--case");
     EXPECT_EQ(list.at(1).command.at(3), "known variables are replaced");
     EXPECT_EQ(list.at(3).name, "Off");
 

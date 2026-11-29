@@ -22,7 +22,7 @@ layers in `docs/build-configurations-design.md` and needs those first.
 | `CMakeCache.txt` in `build/*/` | which build directories exist, and their `CMAKE_BUILD_TYPE` | Fallback when there are no presets; finds today's `build/default` |
 | CMake File API, `codemodel-v2` | every target with type (`EXECUTABLE`, libraries, ...), artifact path and source files | A query file must exist in `${BUILD_DIR}/.cmake/api/v1/query/` **before** CMake configures; the reply is written to `.../reply/` |
 | `ctest --show-only=json-v1` | every test: name, command line, `WORKING_DIRECTORY`, `LABELS` | Exists since CMake 3.14. In this repository it lists only `json_test` and `medit_tests` |
-| The test program itself | test suites and test cases | For mls-unit-test, `medit_tests -l` lists suites and cases; `medit_tests <suite> --test <case>` runs one |
+| The test program itself | test suites and test cases | For mls-unit-test, `medit_tests -l` lists suites and cases; `medit_tests <suite> --case <case>` runs one |
 
 The File API is the supported way to get targets; parsing the generated
 Makefiles or `build.ninja` is not. Its source lists also let medit map the
@@ -99,7 +99,7 @@ struct BuildModel {
    take a while.
    - mls-unit-test is recognized by `-l` printing "available tests:". Then
      `Test Suit: NAME` lines are suites, and indented lines are cases. A
-     suite runs as `<command> NAME`, a case as `<command> NAME --test CASE`.
+     suite runs as `<command> NAME`, a case as `<command> NAME --case CASE`.
    - GoogleTest (`--gtest_list_tests`, `--gtest_filter=`) is a later step.
    - A project can set `test.list_command` to override the detection.
 6. **Reload**: watch the presets files, `${BUILD_DIR}/.cmake/api/v1/reply/`

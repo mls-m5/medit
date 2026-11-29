@@ -32,8 +32,10 @@ target_include_directories(
     ../src
     )
 
+# Each test in a process of its own, as many at a time as there are
+# hardware threads (see mls-unit-test's -j).
 add_test(NAME medit_tests
-    COMMAND medit_tests
+    COMMAND medit_tests -j
     )
 
 # The tests read these from the build directory: copy them again when one is

@@ -64,7 +64,8 @@ std::vector<RunTarget> parseCTestJson(std::string_view json,
                                       std::string &error);
 
 /// The suites and cases of an mls-unit-test program from the output of
-/// `program -l`, below `test`. Nothing if it is not that output.
+/// `program -l`, below `test`: a suite runs as `program SUITE`, a case as
+/// `program SUITE --case NAME`. Nothing if it is not that output.
 std::vector<RunTarget> parseMlsUnitTestList(std::string_view output,
                                             const RunTarget &test);
 

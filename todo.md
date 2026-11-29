@@ -157,11 +157,12 @@ generate vim tests from real vim
       console too)
 - [ ] Flaky: "an unchanged buffer follows its file, also in a subdirectory"
       failed once in about ten full runs (passes alone); cause not found
-- [ ] Test framework (mls-unit-test): find what takes 14 s, run suites (or
-      cases) in parallel, each in its own process (so that badly isolated
-      modules can be tested), collect the output so that it is printed in
-      order, one program still
-- [x] A click in the console (in the terminal) should give it the focus
+- [x] Test framework (mls-unit-test): -j runs each test in a process of
+      its own, in parallel, output in order (ctest uses it: 0.9 s instead of
+      14 s); --case runs one exact test; -l and --test work again
+    - [ ] Maybe: a per-test timeout in -j, so that a hanging test fails
+          instead of stopping the run
+    - [ ] Before pushing: push test/mls-unit-test commit 8fc11db first
 - [ ] Run targets: a file's tests first in select_target (now only marked
       "this file"); list suites when a test is expanded instead of when the
       list opens

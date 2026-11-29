@@ -378,7 +378,7 @@ std::vector<RunTarget> parseMlsUnitTestList(std::string_view output,
         run.name = name;
         run.id = test.id + "/" + suite + "/" + name;
         run.command.push_back(suite);
-        run.command.push_back("--test");
+        run.command.push_back("--case"); // The exact name
         run.command.push_back(name);
         ret.push_back(std::move(run));
     }
