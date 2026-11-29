@@ -103,6 +103,9 @@ private:
         FStringView text;
         size_t start = 0;
         size_t lineNum = 0;
+        /// Columns before the text: a wrapped row keeps its line's
+        /// indentation.
+        size_t indent = 0;
     };
 
     std::vector<VirtualLine> _virtualLines;

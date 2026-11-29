@@ -123,8 +123,9 @@ void BufferView::draw(IScreen &screen) {
 
             // Columns, not characters: wide characters take two and tabs
             // reach the next tab stop.
-            auto line =
-                visibleColumns(vline.text, xScroll(), textWidth(), _tabWidth);
+            const auto indent = std::min(vline.indent, textWidth());
+            auto line = visibleColumns(
+                vline.text, xScroll(), textWidth() - indent, _tabWidth);
             if (kind && kind->lineFormat) {
                 // The whole row, as the selection is drawn.
                 for (auto &c : line) {
@@ -141,7 +142,7 @@ void BufferView::draw(IScreen &screen) {
                             overWidthFill);
             }
 
-            screen.draw(x() + _numberWidth, y() + ty, line);
+            screen.draw(x() + _numberWidth + indent, y() + ty, line);
 
             const auto lineColumns = textColumns(line);
             if (kind && kind->messageAtEnd && lineColumns + 2 < textWidth() &&
@@ -355,10 +356,11 @@ void BufferView::drawSpecial(IScreen &screen,
             line += FString{" ", f};
         }
         // Clipped and scrolled like the text in draw().
+        const auto indent = std::min(vline.indent, textWidth());
         const auto visibleLine =
-            visibleColumns(line, xScroll(), textWidth(), _tabWidth);
+            visibleColumns(line, xScroll(), textWidth() - indent, _tabWidth);
         if (!visibleLine.empty()) {
-            screen.draw(x() + _numberWidth, y() + ty, visibleLine);
+            screen.draw(x() + _numberWidth + indent, y() + ty, visibleLine);
         }
     }
 }
@@ -422,8 +424,10 @@ Cursor BufferView::cursorFromScreenPosition(Position pos) const {
 
     auto &vline = _virtualLines.at(local.y());
 
-    // The character under the column (the first half of a wide one counts).
-    const auto index = std::min(indexAtColumn(vline.text, local.x(), _tabWidth),
+    // The character under the column (the first half of a wide one counts),
+    // after the row's indentation.
+    const auto column = local.x() > vline.indent ? local.x() - vline.indent : 0;
+    const auto index = std::min(indexAtColumn(vline.text, column, _tabWidth),
                                 vline.text.size());
 
     return {*_buffer, vline.start + index, vline.lineNum};
@@ -471,7 +475,8 @@ Position BufferView::cursorToLocal(Position pos) const {
 
     auto &vline = _virtualLines.at(virtualLineIndex);
 
-    return {columnOf(vline.text, pos.x() - vline.start, _tabWidth),
+    return {vline.indent +
+                columnOf(vline.text, pos.x() - vline.start, _tabWidth),
             virtualLineIndex};
 }
 
@@ -517,13 +522,45 @@ void BufferView::rewrapLines() {
 
     // Pieces of at most maxLineWidth columns, at least one character each.
     // Tab stops count from the start of each piece, as it is drawn.
+    // The rows after the first keep the line's indentation, unless it
+    // takes more than half of the width.
     auto splitLine = [&](FStringView str, size_t line) {
+        auto lead = size_t{0};
+        auto i = size_t{0};
+        for (; i < str.size(); ++i) {
+            const auto c = str.at(i).c;
+            if (c != ' ' && c != '\t') {
+                break;
+            }
+            lead += advance(c, lead, _tabWidth);
+        }
+        // A list item's text: "- ", "* ", "+ " or "12. " (a hanging indent).
+        auto marker = i;
+        while (marker < str.size() && str.at(marker).c >= '0' &&
+               str.at(marker).c <= '9') {
+            ++marker;
+        }
+        const auto isNumber =
+            marker > i && marker < str.size() && str.at(marker).c == '.';
+        if (isNumber) {
+            ++marker;
+        }
+        else if (i < str.size() && (str.at(i).c == '-' || str.at(i).c == '*' ||
+                                    str.at(i).c == '+')) {
+            marker = i + 1;
+        }
+        if (marker > i && marker < str.size() && str.at(marker).c == ' ') {
+            lead += marker - i + 1;
+        }
+        const auto indent = lead * 2 <= maxLineWidth ? lead : 0;
         for (size_t begin = 0; begin < str.size();) {
+            const auto rowIndent = begin > 0 ? indent : 0;
+            const auto room = maxLineWidth - rowIndent;
             auto end = begin;
             auto columns = size_t{0};
             while (end < str.size()) {
                 const auto next = advance(str.at(end).c, columns, _tabWidth);
-                if (end > begin && columns + next > maxLineWidth) {
+                if (end > begin && columns + next > room) {
                     break;
                 }
                 columns += next;
@@ -533,6 +570,7 @@ void BufferView::rewrapLines() {
                 .text = str.substr(begin, end - begin),
                 .start = begin,
                 .lineNum = line,
+                .indent = rowIndent,
             });
             begin = end;
         }
@@ -553,6 +591,7 @@ void BufferView::rewrapLines() {
                 .text = line,
                 .start = 0,
                 .lineNum = i,
+                .indent = 0,
             });
         }
     }

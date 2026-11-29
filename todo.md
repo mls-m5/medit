@@ -188,7 +188,8 @@ generate vim tests from real vim
       private; the tests use about 160 of them, so they need accessors or a
       test friend first
 - [ ] Indentation per buffer
-- [ ] Indented wrapped rows (needs approval: BufferView)
+- [x] Indented wrapped rows: a wrapped row keeps its line's indentation
+      (a list item's after its "- "), unless it is over half the width
 - [ ] The GUI window that lost its frame (cause unknown)
 - [x] toggle_vertical_movement should save to the global settings
 - [ ] Before pushing: push lib/json.h commit 8837881 first (the gitlink in

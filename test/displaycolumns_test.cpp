@@ -220,4 +220,54 @@ TEST_CASE("tabs follow the tab width") {
     EXPECT_EQ(view.screen({2, 0}), (Position{12, 0}));
 }
 
+TEST_CASE("wrapped rows keep the line's indentation, also for the cursor") {
+    using namespace display_columns_test;
+    // "  " then 16 letters: rows of 10 columns, the rest indented by 2.
+    auto view = display_columns_test::View{
+        "  abcdefghijklmnop\n", "/tmp/indent.txt", 10};
+    auto screen = MockScreen{};
+    screen.mock_draw_3.nice();
+    screen.mock_cursor_2.nice();
+    auto drawn = std::map<std::pair<size_t, size_t>, std::string>{};
+    screen.mock_draw_3.onCall([&](size_t x, size_t y, FStringView text) {
+        if (x >= 4 && !text.empty()) {
+            drawn[std::pair{x, y}] = static_cast<std::string>(FString{text});
+        }
+    });
+    view.editor.draw(screen);
+    auto at = [&](size_t x, size_t y) { return drawn[std::pair{x, y}]; };
+    EXPECT_EQ(at(4, 0), "  abcdefgh");
+    EXPECT_EQ(at(6, 1), "ijklmnop"); // Two columns in, as the line
+    // The cursor on "i" (character 10) is drawn there too, and a click there
+    // gives it back.
+    auto &bufferView = view.editor.bufferView();
+    const auto screenPosition = bufferView.cursorToScreen({10, 0});
+    EXPECT_EQ(screenPosition, Position(6, 1));
+    EXPECT_EQ(bufferView.cursorFromScreenPosition({6, 1}).pos(),
+              Position(10, 0));
+    // In the indentation: the row's first character.
+    EXPECT_EQ(bufferView.cursorFromScreenPosition({4, 1}).pos(),
+              Position(10, 0));
+
+    // A list item: the rows after the first line up after "- ".
+    auto list =
+        display_columns_test::View{"- abcdefghijklmnop\n", "/tmp/list.md", 10};
+    drawn.clear();
+    list.editor.draw(screen);
+    EXPECT_EQ(at(4, 0), "- abcdefgh");
+    EXPECT_EQ(at(6, 1), "ijklmnop");
+
+    // Indentation over half of the width is not kept.
+    auto deep = display_columns_test::View{
+        "          abcdefghijkl\n", "/tmp/deep.txt", 10};
+    auto deepDrawn = std::map<size_t, size_t>{}; // Row: the x of its text
+    screen.mock_draw_3.onCall([&](size_t x, size_t y, FStringView text) {
+        if (x >= 4 && !text.empty() && !deepDrawn.count(y)) {
+            deepDrawn[y] = x;
+        }
+    });
+    deep.editor.draw(screen);
+    EXPECT_EQ(deepDrawn[1], 4u);
+}
+
 TEST_SUIT_END
