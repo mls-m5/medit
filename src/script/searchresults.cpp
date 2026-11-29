@@ -128,12 +128,20 @@ void updateResults(std::shared_ptr<IEnvironment> env,
                    const std::string &title,
                    const std::string &header,
                    std::vector<SearchResult> results,
-                   const std::filesystem::path &root) {
+                   const std::filesystem::path &root,
+                   bool show) {
     auto buffer = env->core().files().findReadOnly(title);
     auto *file = buffer ? resultsFile(*buffer) : nullptr;
     if (!file) {
         showResults(env, title, header, std::move(results), root);
         return;
+    }
+    if (show && &env->editor().buffer() != buffer.get()) {
+        // The same search again, after going to a result: back on top.
+        env->editor().buffer(buffer);
+        env->editor().cursor({*buffer, 0, 0});
+        env->mainWindow().jumpList().updatePosition(
+            env->editor().shared_from_this());
     }
     auto lineOf = std::vector<size_t>{};
     auto text = formatResults(header, results, root, lineOf);

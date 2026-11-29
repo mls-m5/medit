@@ -16,6 +16,17 @@ constexpr size_t maxResults = 10000;
 /// Increases with each search: an older one stops and is not shown.
 std::atomic<size_t> searchGeneration = 0;
 
+/// The first results of search `generation` shown, on the GUI thread: they
+/// bring the view up, later ones leave the editor where it is.
+bool isFirstUpdate(size_t generation) {
+    static auto shown = size_t{0};
+    if (shown == generation) {
+        return false;
+    }
+    shown = generation;
+    return true;
+}
+
 /// The query of the view's results, for replacing with regex groups.
 void rememberSearch(IEnvironment &env, const ProjectSearch &search) {
     if (auto buffer =
@@ -251,8 +262,12 @@ void findInProject(std::shared_ptr<IEnvironment> env, ProjectSearch search) {
                                       std::to_string(count) + " files, " +
                                       std::to_string(sofar.size()) +
                                       " matches so far...";
-                        updateResults(
-                            env, "Find: " + search.query, status, sofar, root);
+                        updateResults(env,
+                                      "Find: " + search.query,
+                                      status,
+                                      sofar,
+                                      root,
+                                      isFirstUpdate(generation));
                         rememberSearch(*env, search);
                     });
             };
@@ -317,7 +332,8 @@ void findInProject(std::shared_ptr<IEnvironment> env, ProjectSearch search) {
                               "Find: " + search.query,
                               header,
                               std::move(results),
-                              root);
+                              root,
+                              isFirstUpdate(generation));
                 rememberSearch(*env, search);
                 env->statusMessage(
                     FString{shown ? std::to_string(shown) + " matches"

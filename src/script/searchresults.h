@@ -80,12 +80,14 @@ void showResults(std::shared_ptr<IEnvironment> env,
 
 /// As showResults, but a view already open with `title` gets the new
 /// results in place, its cursor kept (for results that come in while a
-/// search runs).
+/// search runs). `show`: the current editor shows it too (the first results
+/// of a new search; later ones leave the editor where it is).
 void updateResults(std::shared_ptr<IEnvironment> env,
                    const std::string &title,
                    const std::string &header,
                    std::vector<SearchResult> results,
-                   const std::filesystem::path &root);
+                   const std::filesystem::path &root,
+                   bool show = false);
 
 /// Replaces each result of `file` with `replacement` ($1... for a regex's
 /// groups) in its file's buffer, opened if it is not; a result whose text

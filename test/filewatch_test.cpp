@@ -1650,6 +1650,37 @@ TEST_CASE("find in project lists the matches, Enter opens one, F8 the next") {
     EXPECT_EQ(window.currentEditor()->cursor().pos(), Position(0, 2));
 }
 
+TEST_CASE("the same find in project again shows its results on top") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    auto key = [&](KeyEvent event) {
+        window._env->key(event);
+        window.keyPress(window._env);
+    };
+    file_watch_test::write(f.project / "a.txt", "x\nneedle here\n");
+    f.core.project().refreshNow();
+    auto find = [&] {
+        findInProject(window._env, ProjectSearch{"needle", {}, {}});
+        return f.runUntil([&] {
+            auto *results = resultsFile(window.currentEditor()->buffer());
+            return results && results->results().size() == 1;
+        });
+    };
+    ASSERT_EQ(find(), true);
+    key({Key::Text, '\n'}); // To the result
+    EXPECT_EQ(window.currentEditor()->path(), f.project / "a.txt");
+
+    // Already open, and found again: back in the editor, on the result.
+    EXPECT_TRUE(find());
+    auto *editor = window.currentEditor();
+    ASSERT_NE(resultsFile(editor->buffer()), nullptr);
+    EXPECT_EQ(editor->cursor().y(), resultsFile(editor->buffer())->lineOf(0));
+}
+
 TEST_CASE("F12 without a language server finds the word in the project") {
     file_watch_test::Fixture f;
     MockScreen screen;
