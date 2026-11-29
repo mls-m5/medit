@@ -174,7 +174,10 @@ generate vim tests from real vim
       modes made once per editor, the "keymap" setting (vim/standard), the
       clipboard setting, Ctrl+Q blocks, / and ? (needs an input line),
       macros (q, @), =, Ctrl+Shift+Z redo in the GUI, the last 4 cases,
-      and removing the old normal/visual code
+      and removing the old normal/visual code; Ctrl+Q blocks later
+      (operator, 2026-11-29). The 4 cases: dd.ciwX<esc> (ciw on an empty
+      line takes the line break in vim), diwyiwP on a line of only "}",
+      and the cursor after u in 2dwciwX<esc>u and ci(X<esc>ddu
 - [x] Flaky: "an unchanged buffer follows its file, also in a subdirectory":
       Timer marked itself running only once its thread got going, so a
       timeout set right after start() was dropped (and a stop() right after

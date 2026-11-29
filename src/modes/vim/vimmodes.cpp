@@ -11,10 +11,29 @@
 #include "text/cursorrangeops.h"
 #include "text/fstring.h"
 #include "views/editor.h"
+#include <optional>
 
 namespace vim {
 
 namespace {
+
+/// Ctrl+Z and Ctrl+Y in normal and visual mode: u and Ctrl+R (in insert mode
+/// they undo and redo the smaller steps).
+std::optional<Parsed> undoCommand(const KeyEvent &key) {
+    if (key.key != Key::KeyCombination || key.modifiers != Modifiers::Ctrl) {
+        return std::nullopt;
+    }
+    auto command = Parsed{};
+    if (key.symbol == 'Z') {
+        command.command = "u";
+        return command;
+    }
+    if (key.symbol == 'Y') {
+        command.command = "<C-r>";
+        return command;
+    }
+    return std::nullopt;
+}
 
 /// Normal mode: keys go to medit's shortcuts first (the parent mode), then
 /// to the parser; a complete command runs on the engine.
@@ -28,11 +47,18 @@ public:
                              static_cast<int>(Modifiers::Ctrl)) != 0;
         // Vim's own Ctrl commands first only if ctrl_keys says so.
         const auto vimFirst = isCtrl && !ctrlShortcutsFirst;
+        if (auto undo = undoCommand(key)) {
+            // Ctrl+Z and Ctrl+Y as u and Ctrl+R: a whole command at a time.
+            state.parser.reset();
+            run(env, *undo);
+            return true;
+        }
         if (!vimFirst && _parent->keyPress(env)) {
             return true;
         }
         const auto status = state.parser.key(key);
         _pending = FString{state.parser.pending()};
+        _underline = state.parser.waitsForReplacement();
         if (status == Parser::Status::Done) {
             run(env, state.parser.result());
             return true;
@@ -51,7 +77,7 @@ public:
     }
     void exit(Editor &) override {}
     CursorStyle cursorStyle() const override {
-        return CursorStyle::Block;
+        return _underline ? CursorStyle::Underline : CursorStyle::Block;
     }
     bool isBlockSelection() const override {
         return false;
@@ -72,6 +98,7 @@ public:
 private:
     std::shared_ptr<IMode> _parent = createParentMode();
     FString _pending;
+    bool _underline = false; ///< r waits for its character
 };
 
 /// Insert mode as medit's, recording what is typed for `.` and counts.
@@ -140,6 +167,13 @@ public:
         const auto isCtrl = (static_cast<int>(key.modifiers) &
                              static_cast<int>(Modifiers::Ctrl)) != 0;
         const auto vimFirst = isCtrl && !ctrlShortcutsFirst;
+        if (auto undo = undoCommand(key)) {
+            state.parser.reset();
+            editor.clearSelection();
+            editor.mode(createVimNormalMode());
+            run(env, *undo);
+            return true;
+        }
         if (!vimFirst && _parent->keyPress(env)) {
             return true;
         }

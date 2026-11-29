@@ -19,6 +19,7 @@
 #include "script/standardcommands.h"
 #include "text/buffer.h"
 #include "text/cursorops.h"
+#include "modes/imode.h"
 #include "views/commandpalette.h"
 #include "views/editor.h"
 #include "views/findbar.h"
@@ -2071,6 +2072,55 @@ TEST_CASE("closing a split's last buffer closes the split, not medit") {
     EXPECT_NE(std::string{window._statusMessage}.find("no other split"),
               std::string::npos);
     EXPECT_FALSE(medit::main::shouldQuit);
+}
+
+TEST_CASE("Ctrl+Z in normal mode undoes a command, the cursor shows the mode") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    auto key = [&](KeyEvent event) {
+        window._env->key(event);
+        window.keyPress(window._env);
+    };
+    auto type = [&](std::string_view text) {
+        for (char c : text) {
+            key({Key::Text, c});
+        }
+    };
+    file_watch_test::write(f.project / "a.txt", "one two\n");
+    window.open(f.project / "a.txt");
+    auto *editor = window.currentEditor();
+    auto &buffer = editor->buffer();
+    auto style = [&] { return editor->mode().cursorStyle(); };
+    EXPECT_TRUE(style() == CursorStyle::Block);
+
+    // r waits for its character with an underline.
+    key({Key::Text, 'r'});
+    EXPECT_TRUE(style() == CursorStyle::Underline);
+    key({Key::Text, 'X'});
+    EXPECT_TRUE(style() == CursorStyle::Block);
+    EXPECT_EQ(buffer.text(), "Xne two\n");
+
+    // cw...<esc> is one command: Ctrl+Z undoes all of it, as u.
+    key({Key::Text, 'w'});
+    type("cw");
+    EXPECT_TRUE(style() == CursorStyle::Beam);
+    type("abc");
+    key({Key::Escape});
+    EXPECT_EQ(buffer.text(), "Xne abc\n");
+    key({Key::KeyCombination, 'Z', Modifiers::Ctrl});
+    EXPECT_EQ(buffer.text(), "Xne two\n");
+    key({Key::KeyCombination, 'Y', Modifiers::Ctrl}); // As Ctrl+R
+    EXPECT_EQ(buffer.text(), "Xne abc\n");
+
+    // In insert mode Ctrl+Z goes back a smaller step.
+    type("A!?");
+    key({Key::KeyCombination, 'Z', Modifiers::Ctrl});
+    EXPECT_EQ(buffer.text(), "Xne abc!\n");
+    key({Key::Escape});
 }
 
 TEST_SUIT_END

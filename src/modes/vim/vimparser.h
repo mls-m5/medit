@@ -86,6 +86,12 @@ public:
     /// What is typed of the command so far (vim's showcmd).
     std::string pending() const;
 
+    /// r is waiting for the character to replace with (the cursor is an
+    /// underline then, as in vim).
+    bool waitsForReplacement() const {
+        return _state == State::Argument && _pendingName == "r";
+    }
+
     /// A count is being typed (so that 0 is a digit, not the motion).
     bool hasPendingCount() const {
         return _count1 > 0 || _count2 > 0;

@@ -304,6 +304,7 @@ NCursesScreen::NCursesScreen()
 NCursesScreen::~NCursesScreen() {
     post([this] {
         ::fputs("\033[?1002l", stdout); // Turned on in init().
+        ::fputs("\033[0 q", stdout);    // The terminal's own cursor again
         ::fflush(stdout);
         ::endwin();
         _isRunning = false;
@@ -464,9 +465,28 @@ void NCursesScreen::palette(const Palette &palette) {
 
 void NCursesScreen::cursorStyle(CursorStyle style) {
     PROFILE_FUNCTION();
-    if (_currentCursor != style) {
-        // Not implemented
+    if (_currentCursor == style) {
+        return;
     }
+    _currentCursor = style;
+    // DECSCUSR (most terminals): 2 block, 4 underline, 6 bar, all steady.
+    auto code = 2;
+    switch (style) {
+    case CursorStyle::Underline:
+        code = 4;
+        break;
+    case CursorStyle::Beam:
+        code = 6;
+        break;
+    case CursorStyle::Block:
+    case CursorStyle::Hidden:
+        code = 2;
+        break;
+    }
+    post([code] {
+        ::fprintf(stdout, "\033[%d q", code);
+        ::fflush(stdout);
+    });
 }
 
 size_t NCursesScreen::addStyle(const Color &fg, const Color &bg, size_t index) {
