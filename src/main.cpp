@@ -178,6 +178,9 @@ struct User {
         if (auto ce = std::get_if<MouseUpEvent>(&e)) {
             mainWindow.mouseUp(ce->x, ce->y);
         }
+        if (auto ce = std::get_if<MouseWheelEvent>(&e)) {
+            mainWindow.mouseWheel(ce->x, ce->y, ce->lines);
+        }
     }
 };
 

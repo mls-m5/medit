@@ -61,6 +61,10 @@ public:
     /// coordinates) on the indicator is shown.
     void scrollToScrollbarRow(size_t screenY);
 
+    /// Scrolls `lines` rows up (positive) or down (negative), at most until
+    /// the last row is at the bottom.
+    void scrollLines(int lines);
+
     Position screenPositionFromCursor(Position cursor) const;
 
     Cursor cursorFromScreenPosition(Position screenPosition) const;

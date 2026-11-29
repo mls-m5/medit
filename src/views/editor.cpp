@@ -438,6 +438,32 @@ size_t Editor::y() const {
     return View::y();
 }
 
+void Editor::scrollLines(int lines) {
+    _bufferView.scrollLines(lines);
+    if (_bufferView.height() == 0) {
+        return;
+    }
+    const auto top = _bufferView.cursorFromScreenPosition(
+        {_bufferView.x(), _bufferView.y()});
+    const auto bottom = _bufferView.cursorFromScreenPosition(
+        {_bufferView.x(), _bufferView.y() + _bufferView.height() - 1});
+    auto position = cursor().pos();
+    if (position.y() < top.y()) {
+        position = {position.x(), top.y()};
+    }
+    else if (position.y() > bottom.y()) {
+        position = {position.x(), bottom.y()};
+    }
+    if (position != cursor().pos()) {
+        // Setting the cursor scrolls to it, with a margin: keep the scroll.
+        const auto scrolled = _bufferView.yScroll();
+        cursor(fix(Cursor{buffer(), position}));
+        _bufferView.yScroll(scrolled);
+    }
+    // Not scrolled back to the cursor when drawn.
+    _fittedCursor = _cursor.pos();
+}
+
 void Editor::fitCursor() {
     _fittedCursor = _cursor.pos();
     _bufferView.fitPosition(_bufferView.cursorToLocal(cursor().pos()));

@@ -759,14 +759,18 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
             }
             break;
 
-        case SDL_MOUSEWHEEL:
-            if (sdlEvent.wheel.y > 0) {
-                return KeyEvent{Key::PageUp};
-            }
-            else if (sdlEvent.wheel.y < 0) {
-                return KeyEvent{Key::PageDown};
+        case SDL_MOUSEWHEEL: {
+            // Where the mouse is: the wheel scrolls what is under it.
+            int mouseX = 0;
+            int mouseY = 0;
+            SDL_GetMouseState(&mouseX, &mouseY);
+            if (sdlEvent.wheel.y != 0) {
+                return MouseWheelEvent{mouseX / _screen->cache.charWidth,
+                                       mouseY / _screen->cache.charHeight,
+                                       sdlEvent.wheel.y * 3};
             }
             break;
+        }
 
         case SDL_MOUSEBUTTONDOWN:
             return MouseDownEvent{1,

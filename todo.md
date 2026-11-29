@@ -151,10 +151,11 @@ generate vim tests from real vim
     - [ ] Find in project (form, file filter, job thread, open buffers)
     - [ ] Find references (LSP textDocument/references)
     - [ ] Later: replace, search history
-- [ ] Scrolling with the mouse wheel in the terminal (ncurses gives button
-      4/5; key 409 is ignored now), and a better scroll implementation in
-      general (smooth, with a scroll margin, wheel over the tree and the
-      console too)
+- [x] Scrolling with the mouse wheel, also in the terminal: 3 lines per
+      step in the editor, the tree or the console under the mouse; the
+      cursor stays while it is visible (the GUI used PageUp/PageDown)
+    - [ ] Smooth scrolling in the GUI (pixels, not lines), the wheel in
+          popups' lists, a setting for the lines per step
 - [ ] Flaky: "an unchanged buffer follows its file, also in a subdirectory"
       failed once in about ten full runs (passes alone); cause not found
 - [x] Test framework (mls-unit-test): -j runs each test in a process of

@@ -122,6 +122,16 @@ public:
     void visit(Archive &arch);
 };
 
+/// The mouse wheel at (x, y): `lines` up (positive) or down (negative).
+struct MouseWheelEvent {
+public:
+    int x = -1;
+    int y = -1;
+    int lines = 0;
+
+    void visit(Archive &arch);
+};
+
 struct NullEvent {
     void visit(Archive &arch);
 };
@@ -145,7 +155,9 @@ using Event = std::variant<NullEvent,
                            MouseMoveEvent,
                            PasteEvent,
                            ResizeEvent,
-                           MouseUpEvent>; // Last: serialized by index
+                           MouseUpEvent,
+                           MouseWheelEvent>; // New ones last: serialized
+                                             // by index
 
 /// Serialization
 void load(Archive &arch, Event &e);

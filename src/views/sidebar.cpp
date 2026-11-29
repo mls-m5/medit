@@ -152,6 +152,14 @@ void SideBar::select(size_t index) {
     yScroll(std::min(yScroll(), maxScroll));
 }
 
+void SideBar::scrollLines(int lines) {
+    const auto rows = height() > 1 ? height() - 1 : 0;
+    const auto maxScroll = _entries.size() > rows ? _entries.size() - rows : 0;
+    auto value = static_cast<long>(yScroll()) - lines;
+    value = std::clamp<long>(value, 0, static_cast<long>(maxScroll));
+    yScroll(static_cast<size_t>(value));
+}
+
 void SideBar::onResize(size_t, size_t) {
     select(_current);
 }

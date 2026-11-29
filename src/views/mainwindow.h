@@ -207,6 +207,9 @@ struct MainWindow : public Window {
     /// A move with the button held, after mouseDown.
     bool mouseMove(int x, int y);
     bool mouseUp(int x, int y);
+    /// The mouse wheel at (x, y): scrolls the editor, the tree or the
+    /// console under it.
+    void mouseWheel(int x, int y, int lines);
 
     /// Lets the arrow keys resize the tree (left, right) and the console
     /// (up, down) until Enter or Escape.

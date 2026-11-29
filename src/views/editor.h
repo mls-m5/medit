@@ -126,6 +126,11 @@ public:
     //! is visible
     void fitCursor();
 
+    /// The mouse wheel: scrolls `lines` rows up (positive) or down. The
+    /// cursor stays where it is while it is visible, else it goes to the
+    /// nearest visible line.
+    void scrollLines(int lines);
+
     //! Fix the cursor, almost like the cursorops version, but this takes the
     //! poosibility of using the modes plus one attribute
     Cursor fix(Cursor) const;

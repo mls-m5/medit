@@ -137,4 +137,33 @@ TEST_CASE("the tree's divider is its scroll indicator") {
     EXPECT_TRUE((thumbRows() == std::vector<size_t>{5}));
 }
 
+TEST_CASE("the mouse wheel scrolls, and the cursor stays while it is seen") {
+    auto buffer = scrollbar_test::lines(99);
+    auto editor = Editor{nullptr, buffer};
+    editor.width(30);
+    editor.height(10);
+    editor.cursor({*buffer, 0, 5});
+
+    editor.scrollLines(-3); // Down
+    EXPECT_EQ(editor.bufferView().yScroll(), 3u);
+    EXPECT_EQ(editor.cursor().y(), 5u); // Still in view
+
+    editor.scrollLines(-10);
+    EXPECT_EQ(editor.bufferView().yScroll(), 13u);
+    EXPECT_EQ(editor.cursor().y(), 13u); // Moved to the top row
+
+    editor.scrollLines(1000); // Up, not past the start
+    EXPECT_EQ(editor.bufferView().yScroll(), 0u);
+    EXPECT_EQ(editor.cursor().y(), 9u); // To the bottom row
+
+    editor.scrollLines(-1000); // Down, the last line at the bottom
+    EXPECT_EQ(editor.bufferView().yScroll(), 90u);
+
+    // Drawing does not scroll back to the cursor.
+    auto screen = MockScreen{};
+    screen.mock_draw_3.nice();
+    editor.draw(screen);
+    EXPECT_EQ(editor.bufferView().yScroll(), 90u);
+}
+
 TEST_SUIT_END

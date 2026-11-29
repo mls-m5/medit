@@ -1146,6 +1146,28 @@ bool MainWindow::mouseDown(int x, int y) {
     return false;
 }
 
+void MainWindow::mouseWheel(int x, int y, int lines) {
+    if (_popup) {
+        return; // Lists in popups move with the keys.
+    }
+    if (_sidebar.visible() && _sidebar.contains(x, y)) {
+        _sidebar.scrollLines(lines);
+        triggerRedraw();
+        return;
+    }
+    for (auto &editor : _editors) {
+        if (editor->isInside(x, y)) {
+            editor->scrollLines(lines);
+            triggerRedraw();
+            return;
+        }
+    }
+    if (_env->showConsole() && _console->isInside(x, y)) {
+        _console->scrollLines(lines);
+        triggerRedraw();
+    }
+}
+
 bool MainWindow::mouseMove(int x, int y) {
     switch (_drag) {
     case Drag::None:

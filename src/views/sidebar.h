@@ -55,6 +55,9 @@ public:
     /// A click on the divider, which is also the scroll indicator: scrolls to
     /// that part of the tree.
     void dividerClicked(int y);
+    /// The mouse wheel: scrolls `lines` rows up (positive) or down; the
+    /// selection stays.
+    void scrollLines(int lines);
     void draw(IScreen &screen) override;
     void updateCursor(IScreen &screen) const override;
     void onResize(size_t, size_t) override;

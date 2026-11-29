@@ -164,6 +164,12 @@ void MouseUpEvent::visit(Archive &arch) {
     ARCH_PAIR(y);
 }
 
+void MouseWheelEvent::visit(Archive &arch) {
+    ARCH_PAIR(x);
+    ARCH_PAIR(y);
+    ARCH_PAIR(lines);
+}
+
 void NullEvent::visit(Archive &arch) {}
 
 void PasteEvent::visit(Archive &arch) {
@@ -204,6 +210,10 @@ void load(Archive &arch, Event &e) {
     }
     case 6: {
         e = MouseUpEvent{};
+        break;
+    }
+    case 7: {
+        e = MouseWheelEvent{};
         break;
     }
     }

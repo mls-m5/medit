@@ -200,6 +200,14 @@ bool BufferView::isScrollbar(size_t screenX) const {
     return _showScrollbar && width() && screenX == x() + width() - 1;
 }
 
+void BufferView::scrollLines(int lines) {
+    const auto total = _virtualLines.size();
+    const auto maxScroll = total > height() ? total - height() : 0;
+    auto value = static_cast<long>(yScroll()) - lines;
+    value = std::clamp<long>(value, 0, static_cast<long>(maxScroll));
+    yScroll(static_cast<size_t>(value));
+}
+
 void BufferView::scrollToScrollbarRow(size_t screenY) {
     const auto rows = height();
     const auto total = _virtualLines.size();

@@ -56,6 +56,9 @@ const auto keytranslations = std::map<int, KeyTranslation>{
     {KEY_F(12), {Key::F12}},
 };
 
+/// Lines per step of the mouse wheel.
+constexpr int wheelLines = 3;
+
 void reducedPalette() {
     ::init_pair(Palette::standard, COLOR_WHITE, COLOR_BLACK);
     ::init_pair(Palette::selection, COLOR_BLUE, COLOR_WHITE);
@@ -117,7 +120,9 @@ void NCursesScreen::init() {
 
     // Presses, releases and moves with the button held, for dragging the
     // panel dividers. No click detection: a press is reported at once.
-    mousemask(BUTTON1_PRESSED | BUTTON1_RELEASED | REPORT_MOUSE_POSITION,
+    // The wheel comes as buttons 4 and 5.
+    mousemask(BUTTON1_PRESSED | BUTTON1_RELEASED | REPORT_MOUSE_POSITION |
+                  BUTTON4_PRESSED | BUTTON5_PRESSED,
               nullptr);
     ::mouseinterval(0);
     // Ask the terminal for moves while a button is held (xterm mode 1002);
@@ -329,6 +334,12 @@ Event NCursesScreen::getInput() {
             return NullEvent{};
         }
 
+        if (event.bstate & BUTTON4_PRESSED) {
+            return MouseWheelEvent{event.x, event.y, wheelLines};
+        }
+        if (event.bstate & BUTTON5_PRESSED) {
+            return MouseWheelEvent{event.x, event.y, -wheelLines};
+        }
         if (event.bstate & BUTTON1_PRESSED) {
             return MouseDownEvent{1, event.x, event.y};
         }
