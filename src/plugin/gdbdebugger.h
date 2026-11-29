@@ -7,6 +7,7 @@
 #include <functional>
 #include <iosfwd>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -15,6 +16,11 @@
 /// stdin from /dev/null: gdb's own stdin is the pipe medit sends commands
 /// through, which the program would otherwise read from.
 std::string gdbArguments(const std::string &arguments);
+
+/// A breakpoint from a line of gdb's `info b` (`~"1  breakpoint  keep y
+/// 0x... in main() at p.cpp:3\n"`, or `<PENDING>  /path/p.cpp:3` before the
+/// program is loaded), or nothing.
+std::optional<BreakpointInfo> parseBreakpointLine(const std::string &line);
 
 class GdbDebugger : public IDebugger {
 public:
@@ -79,6 +85,10 @@ private:
 
     void inputThread(std::istream &in);
 
+    /// Sends a command whose answer (^done or ^error) waitForDone() waits
+    /// for.
+    void sendCommand(const std::string &command);
+
     lsp::Connection _connection;
 
     std::string _debugCommand;
@@ -86,6 +96,12 @@ private:
     std::filesystem::path _workingDirectory;
 
     BreakpointList _breakpointInfos;
+    /// The files breakpoints were asked for, as medit names them: gdb
+    /// names a file as the program's debug information does (maybe
+    /// relative), see sourcePath().
+    std::vector<std::filesystem::path> _breakpointFiles;
+    /// `file` from gdb as the path medit has it open with.
+    std::filesystem::path sourcePath(const std::filesystem::path &file) const;
 
     bool _isWaiting = false;
     std::mutex _waitMutex;

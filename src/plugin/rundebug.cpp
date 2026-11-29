@@ -26,6 +26,58 @@ std::atomic<bool> debugging = false;
 
 } // namespace
 
+namespace {
+
+/// Shows the debugger's breakpoints as annotations in their files.
+void connectBreakpoints(std::shared_ptr<IEnvironment> env) {
+    auto debugger = env->core().debugger();
+    if (!debugger) {
+        return;
+    }
+    auto breakpointCallback =
+        [wenv = env->weak_from_this()](const BreakpointList &infos) {
+            auto env = wenv.lock();
+            /// Todo create some indicator
+            env->context().guiQueue().addTask([infos = std::move(infos), env] {
+                for (auto &it : infos) {
+                    constexpr auto diagnosticName = "debugger";
+                    auto d = std::vector<Diagnostics::Diagnostic>{};
+
+                    for (auto &info : it.second) {
+                        d.push_back({
+                            .type = DiagnosticType::Breakpoint,
+                            .source = diagnosticName,
+                            .message = "breakpoint ",
+                            .range = {.begin = {0, info.lineNumber},
+                                      .end = {1, info.lineNumber}},
+                        });
+                    }
+
+                    env->core().files().publishDiagnostics(
+                        it.first, diagnosticName, std::move(d));
+                }
+            });
+        };
+
+    debugger->breakpointListCallback(breakpointCallback);
+}
+
+} // namespace
+
+void toggleBreakpoint(std::shared_ptr<IEnvironment> env) {
+    auto debugger = env->core().debugger();
+    if (!debugger) {
+        env->statusMessage(FString{"no debugger for this project"});
+        return;
+    }
+    // Shown also before the program runs.
+    connectBreakpoints(env);
+    auto source = SourceLocation{};
+    source.path = env->editor().path();
+    source.position = env->editor().cursor().pos();
+    debugger->toggleBreakpoint(source);
+}
+
 bool isDebugging() {
     return debugging;
 }
@@ -102,31 +154,6 @@ void debug(std::shared_ptr<IEnvironment> env) {
         });
     };
 
-    auto breakpointCallback =
-        [wenv = env->weak_from_this()](const BreakpointList &infos) {
-            auto env = wenv.lock();
-            /// Todo create some indicator
-            env->context().guiQueue().addTask([infos = std::move(infos), env] {
-                for (auto &it : infos) {
-                    constexpr auto diagnosticName = "debugger";
-                    auto d = std::vector<Diagnostics::Diagnostic>{};
-
-                    for (auto &info : it.second) {
-                        d.push_back({
-                            .type = DiagnosticType::Breakpoint,
-                            .source = diagnosticName,
-                            .message = "breakpoint ",
-                            .range = {.begin = {0, info.lineNumber},
-                                      .end = {1, info.lineNumber}},
-                        });
-                    }
-
-                    env->core().files().publishDiagnostics(
-                        it.first, diagnosticName, std::move(d));
-                }
-            });
-        };
-
     if (!debugger) {
         print("no debugger found");
         return;
@@ -159,7 +186,7 @@ void debug(std::shared_ptr<IEnvironment> env) {
     debugger->debuggerOutputCallback(printDebug);
     debugger->gdbStatusCallback(statusMessage);
     debugger->stateCallback(stateCallback);
-    debugger->breakpointListCallback(breakpointCallback);
+    connectBreakpoints(env);
 
     debugger->run();
 }

@@ -786,15 +786,9 @@ StandardCommands create() {
 
     MAP_DEBUG(debug_step_out, stepOut);
 
-    auto currentFileLocation = [](IEnvironment &env) {
-        auto source = SourceLocation{};
-        source.path = env.editor().path();
-        source.position = env.editor().cursor().pos();
-        return source;
+    DEF(debug_toggle_breakpoint) {
+        ::toggleBreakpoint(env);
     };
-
-    MAP_DEBUG(
-        debug_toggle_breakpoint, toggleBreakpoint, currentFileLocation(*env));
 
 #undef MAP_DEBUG
 #undef DEF

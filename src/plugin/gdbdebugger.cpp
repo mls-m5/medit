@@ -1,5 +1,7 @@
 #include "gdbdebugger.h"
 #include "plugin/idebugger.h"
+#include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <iostream>
 #include <istream>
@@ -12,6 +14,48 @@ GdbDebugger::GdbDebugger()
     : _connection{"gdb --interpreter=mi3",
                   [this](std::istream &in) { inputThread(in); },
                   [this]() { gdbExitedUnexpected(); }} {}
+
+std::optional<BreakpointInfo> parseBreakpointLine(const std::string &line) {
+    static const auto set =
+        std::regex{R"(~"(\d+)\s+breakpoint\s+.* in (.+) at (.+):(\d+))"};
+    static const auto pending =
+        std::regex{R"(~"(\d+)\s+breakpoint\s+.*<PENDING>\s+(.+):(\d+))"};
+    auto match = std::smatch{};
+    if (std::regex_search(line, match, set)) {
+        return BreakpointInfo{
+            .breakpointNumber = std::stoi(match[1].str()),
+            .functionSignature = match[2].str(),
+            .filePath = match[3].str(),
+            .lineNumber = std::stoul(match[4].str()) - 1,
+        };
+    }
+    if (std::regex_search(line, match, pending)) {
+        return BreakpointInfo{
+            .breakpointNumber = std::stoi(match[1].str()),
+            .functionSignature = {},
+            .filePath = match[2].str(),
+            .lineNumber = std::stoul(match[3].str()) - 1,
+        };
+    }
+    return std::nullopt;
+}
+
+std::filesystem::path GdbDebugger::sourcePath(
+    const std::filesystem::path &file) const {
+    if (file.is_absolute()) {
+        return file;
+    }
+    // The file breakpoints were asked for that ends with it.
+    for (auto &asked : _breakpointFiles) {
+        auto a = std::vector<std::filesystem::path>{asked.begin(), asked.end()};
+        auto f = std::vector<std::filesystem::path>{file.begin(), file.end()};
+        if (f.size() <= a.size() &&
+            std::equal(f.rbegin(), f.rend(), a.rbegin())) {
+            return asked;
+        }
+    }
+    return _workingDirectory.empty() ? file : _workingDirectory / file;
+}
 
 std::string gdbArguments(const std::string &arguments) {
     return "set args " + (arguments.empty() ? "" : arguments + " ") +
@@ -76,20 +120,20 @@ void GdbDebugger::run() {
     }
 
     if (!_workingDirectory.empty()) {
-        _connection.send(
-            "cd " + std::filesystem::absolute(_workingDirectory).string() + "");
+        sendCommand("cd " +
+                    std::filesystem::absolute(_workingDirectory).string() + "");
 
         if (waitForDone() == Error) {
             return;
         }
     }
-    _connection.send("file " + _debugCommand);
+    sendCommand("file " + _debugCommand);
     if (waitForDone() == Error) {
         return;
     }
     // The program's stdin is not gdb's: gdb reads our commands from that
     // pipe, and a program that reads stdin (medit --cli) would take them.
-    _connection.send(gdbArguments(_debugArgs));
+    sendCommand(gdbArguments(_debugArgs));
     if (waitForDone() == Error) {
         return;
     }
@@ -146,7 +190,7 @@ void GdbDebugger::updateBreakpointInfo() {
     for (auto &it : _breakpointInfos) {
         it.second.clear();
     }
-    _connection.send("info b"); // Request information about all set breakpoints
+    sendCommand("info b"); // Request information about all set breakpoints
     // New breakpoint infos will be added in the input thread
     waitForDone();
 
@@ -156,8 +200,14 @@ void GdbDebugger::updateBreakpointInfo() {
 }
 
 void GdbDebugger::setBreakpoint(SourceLocation loc) {
-    _connection.send("b " + loc.path.string() + ":" +
-                     std::to_string(loc.position.y() + 1));
+    // -f: pending until the program is loaded, so that breakpoints can be
+    // set before it runs.
+    sendCommand("-break-insert -f " + loc.path.string() + ":" +
+                std::to_string(loc.position.y() + 1));
+    if (std::find(_breakpointFiles.begin(), _breakpointFiles.end(), loc.path) ==
+        _breakpointFiles.end()) {
+        _breakpointFiles.push_back(loc.path);
+    }
     waitForDone();
     updateBreakpointInfo();
 }
@@ -172,8 +222,8 @@ bool GdbDebugger::deleteBreakpoint(SourceLocation loc) {
         for (size_t i = 0; i < file.second.size();) {
             auto &info = file.second.at(i);
             if (loc.position.y() == info.lineNumber) {
-                _connection.send("delete breakpoint " +
-                                 std::to_string(info.breakpointNumber));
+                sendCommand("delete breakpoint " +
+                            std::to_string(info.breakpointNumber));
                 waitForDone();
                 file.second.erase(file.second.begin() + i);
                 didFind = true;
@@ -191,10 +241,24 @@ bool GdbDebugger::deleteBreakpoint(SourceLocation loc) {
     return didFind;
 }
 
+void GdbDebugger::sendCommand(const std::string &command) {
+    {
+        // Before it is sent: the answer can come before waitForDone().
+        auto lock = std::lock_guard{_waitMutex};
+        _isWaiting = true;
+        _waitResult = Done;
+    }
+    _connection.send(command);
+}
+
 GdbDebugger::WaitResult GdbDebugger::waitForDone() {
-    _isWaiting = true;
+    using namespace std::chrono_literals;
     auto lock = std::unique_lock{_waitMutex};
-    _waitVar.wait(lock);
+    // Not forever: this runs on the GUI thread.
+    if (!_waitVar.wait_for(lock, 10s, [this] { return !_isWaiting; })) {
+        _isWaiting = false;
+        return Error;
+    }
     return _waitResult;
 }
 
@@ -226,7 +290,9 @@ void GdbDebugger::inputThread(std::istream &in) {
         if (line.back() == '\r') {
             line.pop_back();
         }
-        if (line == "^done") {
+        // "^done", or with results: "^done,bkpt={...}" (-break-insert).
+        if (line == "^done" || line.starts_with("^done,")) {
+            auto lock = std::lock_guard{_waitMutex};
             if (_isWaiting) {
                 _isWaiting = false;
                 _waitResult = Done;
@@ -234,6 +300,7 @@ void GdbDebugger::inputThread(std::istream &in) {
             }
         }
         if (line.rfind("^error", 0) == 0) {
+            auto lock = std::lock_guard{_waitMutex};
             if (_isWaiting) {
                 _isWaiting = false;
                 _waitResult = Error;
@@ -248,19 +315,10 @@ void GdbDebugger::inputThread(std::istream &in) {
         }
 
         if (line.starts_with("~")) {
-            static const auto re = std::regex{
-                R"(~"(\d+)\s+breakpoint\s+.* in (.+) at (.+):(\d+))"};
-
-            auto match = std::smatch{};
-
-            if (std::regex_search(line, match, re)) {
-                auto file = match[3].str();
-                _breakpointInfos[file].push_back({
-                    .breakpointNumber = std::stoi(match[1].str()),
-                    .functionSignature = match[2].str(),
-                    .filePath = match[3].str(),
-                    .lineNumber = std::stoul(match[4].str()) - 1,
-                });
+            if (auto info = parseBreakpointLine(line)) {
+                const auto file = sourcePath(info->filePath);
+                info->filePath = file.string();
+                _breakpointInfos[file].push_back(std::move(*info));
             }
         }
 
