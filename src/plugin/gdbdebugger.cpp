@@ -13,6 +13,11 @@ GdbDebugger::GdbDebugger()
                   [this](std::istream &in) { inputThread(in); },
                   [this]() { gdbExitedUnexpected(); }} {}
 
+std::string gdbArguments(const std::string &arguments) {
+    return "set args " + (arguments.empty() ? "" : arguments + " ") +
+           "< /dev/null";
+}
+
 bool GdbDebugger::doesSupport(std::filesystem::path extension) {
     return extension == ".cpp" || extension == ".go";
 }
@@ -82,12 +87,9 @@ void GdbDebugger::run() {
     if (waitForDone() == Error) {
         return;
     }
-    if (_debugArgs.empty()) {
-        _connection.send("set args");
-    }
-    else {
-        _connection.send("set args " + _debugArgs);
-    }
+    // The program's stdin is not gdb's: gdb reads our commands from that
+    // pipe, and a program that reads stdin (medit --cli) would take them.
+    _connection.send(gdbArguments(_debugArgs));
     if (waitForDone() == Error) {
         return;
     }

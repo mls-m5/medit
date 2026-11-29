@@ -11,6 +11,11 @@
 #include <string_view>
 #include <vector>
 
+/// The gdb command that sets the program's arguments `arguments`, with its
+/// stdin from /dev/null: gdb's own stdin is the pipe medit sends commands
+/// through, which the program would otherwise read from.
+std::string gdbArguments(const std::string &arguments);
+
 class GdbDebugger : public IDebugger {
 public:
     GdbDebugger();

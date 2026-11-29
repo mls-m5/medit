@@ -15,6 +15,7 @@
 #include "fstring_test.cpp"
 #include "fuzzymatch_test.cpp"
 #include "genericformat_test.cpp"
+#include "gdbdebugger_test.cpp"
 #include "gitcommit_test.cpp"
 #include "gitdiff_test.cpp"
 #include "gitlog_test.cpp"
