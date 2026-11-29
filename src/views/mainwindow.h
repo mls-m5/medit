@@ -14,6 +14,7 @@
 #include "views/quicklist.h"
 #include "views/sidebar.h"
 #include "views/window.h"
+#include <chrono>
 #include <map>
 #include <memory>
 
@@ -37,6 +38,11 @@ struct MainWindow : public Window {
     size_t _autosaveTimer = 0;
     std::weak_ptr<class BufferSwitcher> _bufferSwitcher;
     size_t _switchTimer = 0;
+    /// How long after the last Ctrl+Tab the choice is taken.
+    std::chrono::milliseconds _switchDelay{1000};
+    /// Instead of autosave_delay when set (for tests, which cannot wait
+    /// seconds).
+    std::optional<std::chrono::milliseconds> _autosaveDelay;
     void restartSwitchTimer();
     /// Shows `buffer` in the current editor and forgets the switcher.
     void finishSwitch(std::shared_ptr<Buffer> buffer);

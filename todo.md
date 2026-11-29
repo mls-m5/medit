@@ -155,6 +155,8 @@ generate vim tests from real vim
       4/5; key 409 is ignored now), and a better scroll implementation in
       general (smooth, with a scroll margin, wheel over the tree and the
       console too)
+- [ ] Flaky: "an unchanged buffer follows its file, also in a subdirectory"
+      failed once in about ten full runs (passes alone); cause not found
 - [ ] Test framework (mls-unit-test): find what takes 14 s, run suites (or
       cases) in parallel, each in its own process (so that badly isolated
       modules can be tested), collect the output so that it is printed in

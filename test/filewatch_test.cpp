@@ -1304,8 +1304,8 @@ TEST_CASE("autosave saves after the last edit, and a failed save stays shown") {
         return ss.str();
     };
     // On by default.
-    file_watch_test::write(f.project / ".medit.json",
-                           R"({"autosave_delay": 1})");
+    file_watch_test::write(f.project / ".medit.json", "{}");
+    window._autosaveDelay = std::chrono::milliseconds{50};
     f.core.project().refreshNow();
     file_watch_test::write(f.project / "a.txt", "a\n");
     window.open(f.project / "a.txt");
@@ -1340,16 +1340,16 @@ TEST_CASE("with autosave off nothing is saved by itself") {
     screen.mock_title_1.nice();
     auto window = MainWindow{f.core, screen, f.context};
     unsubscribeToLog();
-    file_watch_test::write(f.project / ".medit.json",
-                           R"({"autosave": "off", "autosave_delay": 1})");
+    file_watch_test::write(f.project / ".medit.json", R"({"autosave": "off"})");
     f.core.project().refreshNow();
+    window._autosaveDelay = std::chrono::milliseconds{50};
     file_watch_test::write(f.project / "a.txt", "a\n");
     window.open(f.project / "a.txt");
     window._env->key({Key::Text, 'i'});
     window.keyPress(window._env);
     window._env->key({Key::Text, 'x'});
     window.keyPress(window._env);
-    f.runFor(std::chrono::milliseconds{2500});
+    f.runFor(std::chrono::milliseconds{300});
     EXPECT_TRUE(window.currentEditor()->buffer().isChanged());
 }
 
@@ -1398,6 +1398,7 @@ TEST_CASE("Ctrl+Tab goes through the recent buffers, taken after a moment") {
         window.open(f.project / (std::string{name} + ".txt"));
     }
     ASSERT_EQ(shown(), "c\n");
+    window._switchDelay = std::chrono::milliseconds{100};
     const auto ctrlTab = KeyEvent{Key::KeyCombination, '\t', Modifiers::Ctrl};
 
     // Once, and Enter: the buffer before.
@@ -1424,7 +1425,7 @@ TEST_CASE("Ctrl+Tab goes through the recent buffers, taken after a moment") {
     key(ctrlTab);
     key({Key::Escape});
     EXPECT_EQ(window.popup(), nullptr);
-    f.runFor(std::chrono::milliseconds{1300});
+    f.runFor(std::chrono::milliseconds{300});
     EXPECT_EQ(shown(), "c\n");
 }
 

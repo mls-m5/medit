@@ -412,8 +412,8 @@ void MainWindow::scheduleAutosave() {
     }
     auto &context = _env->context();
     context.timer().cancel(_autosaveTimer);
-    const auto delay = std::chrono::seconds{
-        settings.autosaveDelay ? settings.autosaveDelay : 2};
+    const auto delay = _autosaveDelay.value_or(std::chrono::seconds{
+        settings.autosaveDelay ? settings.autosaveDelay : 2});
     _autosaveTimer = context.timer().setTimeout(
         delay,
         [gui = &context.guiQueue(), alive = std::weak_ptr{_alive}, this] {
@@ -562,7 +562,7 @@ void MainWindow::restartSwitchTimer() {
     // A terminal cannot tell when Ctrl is let go: the choice is taken when
     // no switch key came for a moment.
     _switchTimer =
-        timer.setTimeout(1s,
+        timer.setTimeout(_switchDelay,
                          [gui = &_env->context().guiQueue(),
                           alive = std::weak_ptr{_alive},
                           this] {
