@@ -1,6 +1,7 @@
 # Vim in medit: review and plan
 
-Status: review and proposal (2026-11-29). Nothing here is implemented yet.
+Status: review and plan, agreed with the operator (2026-11-29; see
+"Decisions"). Being implemented in the steps below.
 
 ## How it works today
 
@@ -117,6 +118,9 @@ so the tests run them without a main window (this removes the 9 exceptions).
 
 ## Plan
 
+0. **Modes that live**: modes made once per editor, key bindings built
+   once, the vim state per editor; `keymap` and the clipboard setting.
+
 Each step is measured by the generated tests: `known_differences.txt` is
 written again after each step and should shrink; no case that passes may
 start to differ. New cases (search, registers, marks, `.`) are added to the
@@ -144,15 +148,33 @@ Steps 1–4 are the base; together they should take the differences from 677
 to well under half. Each step is one or a few commits with the regenerated
 list.
 
-## Questions for the operator
+## Decisions (operator, 2026-11-29)
 
-1. A rewrite of the vim parts of normal and visual mode as above (parser +
-   engine), or improvements within today's structure (types for motions,
-   more entries)? The rewrite is more work up front but makes each later
-   command a table entry.
-2. Should the system clipboard be the unnamed register (vim's
-   `clipboard=unnamedplus`), as medit's Ctrl+C/Ctrl+V are now, or only `"+`?
-3. Is the command line (`:`) wanted, or is the palette enough for medit?
-4. Is `ctrl_keys` (medit's or vim's Ctrl commands first) enough for vim's
-   Ctrl keys (`Ctrl+R` redo, `Ctrl+A`/`Ctrl+X` numbers, `Ctrl+O`/`Ctrl+I`
-   jumps, `Ctrl+V` block), which clash with medit's shortcuts?
+- **A real parser and engine** for the vim parts of normal and visual mode,
+  done properly even if it is laborious.
+- **Not everything is rewritten.** `Editor`, `Buffer` and its one history,
+  most of `StandardCommands`, `KeyMap`, insert mode and medit's own
+  shortcuts (the parent mode) stay. Rewritten: the vim grammar
+  (`BufferKeyMap`, the custom match functions, the special entries and
+  `findVimAction` go) and how modes live:
+  - today a new mode object, with its key maps and functions, is made at
+    every mode switch (`createNormalMode()` and the others, from 22
+    places);
+  - instead each editor keeps its modes, made once, with key bindings that
+    are built once (and can be configured), and a **vim state** per editor
+    (the half-typed command, counts, the register, the last change for `.`,
+    the visual anchor), so that state survives a mode switch; a switch only
+    selects the mode.
+- **A plain editor without vim**: a setting `keymap`, `"vim"` (the default)
+  or `"standard"` (always typing, medit's shortcuts, Shift+arrows select).
+- **One history**: Ctrl+Z (smaller steps) and `u` (a whole command) always
+  go through the buffer's one history, as does every change of a buffer's
+  text; the engine marks where a command ends.
+- **Clipboard**: a setting, off by default: vim's registers stay in medit.
+  Ctrl+C with a selection (and Ctrl+X) always copies to the clipboard.
+- **Ctrl keys**: medit's shortcuts go first (`ctrl_keys`, as today).
+  Ctrl+V stays paste; block selection is Ctrl+Q (as vim on Windows; the
+  terminal is in raw mode, so it reaches medit). Redo: Ctrl+Shift+Z in the
+  GUI; terminals send it as Ctrl+Z, so Ctrl+Y stays redo there too.
+- **The command line** (`:`): later.
+
