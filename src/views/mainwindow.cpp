@@ -10,6 +10,7 @@
 #include "files/config.h"
 #include "files/diskcheck.h"
 #include "files/project.h"
+#include "files/settingsschema.h"
 #include "files/unsavablefile.h"
 #include "main.h"
 #include "modes/insertmode.h"
@@ -40,6 +41,7 @@
 #include "views/settingswindow.h"
 #include <chrono>
 #include <filesystem>
+#include <json/json.h>
 #include <memory>
 
 namespace {
@@ -1733,9 +1735,40 @@ void MainWindow::toggleVerticalMovement() {
         applyEditorSettings(*editor);
     }
     applyEditorSettings(*_console);
-    statusMessage(FString{_verticalByColumn
-                              ? "j/k keep the screen column"
-                              : "j/k keep the character position"});
+    auto message =
+        std::string{_verticalByColumn ? "j/k keep the screen column"
+                                      : "j/k keep the character position"};
+    // Kept for the next start: in the global settings.
+    for (auto &setting : settingsSchema()) {
+        if (setting.key != "vertical_movement") {
+            continue;
+        }
+        const auto path = globalSettingsPath();
+        auto error =
+            path.empty()
+                ? std::string{"no home directory"}
+                : writeSetting(path.string(),
+                               setting,
+                               _verticalByColumn ? "column" : "character");
+        if (!error.empty()) {
+            message += " (not saved: " + error + ")";
+        }
+        else if (!_env->core().project().settings().settingsPath.empty()) {
+            // The project's own value goes first when it is read again.
+            auto json = Json{};
+            try {
+                json = Json::LoadFile(
+                    _env->core().project().settings().settingsPath.string());
+            }
+            catch (...) {
+            }
+            if (settingValue(json, setting)) {
+                message += " (the project sets vertical_movement itself)";
+            }
+        }
+    }
+    _appliedVerticalMovement = _verticalByColumn ? "column" : "character";
+    statusMessage(FString{message});
 }
 
 void MainWindow::closeEditor() {

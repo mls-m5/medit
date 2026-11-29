@@ -1665,4 +1665,34 @@ TEST_CASE("F12 without a language server finds the word in the project") {
     EXPECT_EQ(results->results().size(), 2u);
 }
 
+TEST_CASE("toggle_vertical_movement is kept in the global settings") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    auto *editor = window.currentEditor();
+    ASSERT_EQ(editor->verticalByColumn(), true);
+    StandardCommands::get()
+        .namedCommands.at("toggle_vertical_movement")
+        .f(window._env);
+    EXPECT_FALSE(editor->verticalByColumn());
+    const auto global = globalSettingsPath();
+    EXPECT_EQ(Json::LoadFile(global.string())["vertical_movement"].string(),
+              "character");
+    // Read again (the file is watched): it stays.
+    EXPECT_TRUE(f.runUntil([&] {
+        return f.core.project().settings().verticalMovement == "character";
+    }));
+    f.runFor(std::chrono::milliseconds{200});
+    EXPECT_FALSE(editor->verticalByColumn());
+
+    StandardCommands::get()
+        .namedCommands.at("toggle_vertical_movement")
+        .f(window._env);
+    EXPECT_EQ(Json::LoadFile(global.string())["vertical_movement"].string(),
+              "column");
+}
+
 TEST_SUIT_END

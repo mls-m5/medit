@@ -180,7 +180,7 @@ generate vim tests from real vim
 - [ ] Indentation per buffer
 - [ ] Indented wrapped rows (needs approval: BufferView)
 - [ ] The GUI window that lost its frame (cause unknown)
-- [ ] toggle_vertical_movement should save to the global settings
+- [x] toggle_vertical_movement should save to the global settings
 - [ ] Before pushing: push lib/json.h commit 8837881 first (the gitlink in
       medit points to it)
 
