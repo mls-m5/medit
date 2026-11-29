@@ -4,6 +4,7 @@
 #include "buffer_test.cpp"
 #include "bufferedscreen_test.cpp"
 #include "bufferkeymap_test.cpp"
+#include "cmakemodel_test.cpp"
 #include "commandrunner_test.cpp"
 #include "consolecommands_test.cpp"
 #include "cursorops_test.cpp"

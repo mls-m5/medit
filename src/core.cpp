@@ -21,6 +21,7 @@
 #include "files/projectsettings.cpp"
 #include "files/settingsschema.cpp"
 #include "files/variables.cpp"
+#include "files/cmakemodel.cpp"
 #include "keys/event.cpp"
 #include "linux/filewatcher.cpp"
 #include "syntax/palette.cpp"
