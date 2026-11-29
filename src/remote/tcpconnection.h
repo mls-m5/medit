@@ -21,7 +21,7 @@ public:
     TcpConnection(SocketT socket)
         : _socket{std::move(socket)} {}
 
-    ~TcpConnection();
+    ~TcpConnection() override;
 
     void write(std::string_view str) override;
     void subscribe(IConnection::CallbackT) override;

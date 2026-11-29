@@ -308,9 +308,9 @@ void GdbDebugger::inputThread(std::istream &in) {
             }
         }
 
-        if (line.rfind("=", 0) == 0) {
+        if (line.rfind('=', 0) == 0) {
             if (_gdbStatusCallback) {
-                _gdbStatusCallback(line.substr(1, line.find(",")));
+                _gdbStatusCallback(line.substr(1, line.find(',')));
             }
         }
 

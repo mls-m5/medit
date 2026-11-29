@@ -112,7 +112,7 @@ void beginRenameInteraction(std::shared_ptr<IEnvironment> env) {
 
     for (auto &rename : renamePlugins) {
         if (rename->prepare(env, [env](IRename::PrepareCallbackArgs args) {
-                renameVerifiedCallback(env, std::move(args));
+                renameVerifiedCallback(env, args);
             })) {
             return;
         }

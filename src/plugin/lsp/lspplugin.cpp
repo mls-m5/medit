@@ -157,7 +157,7 @@ LspPlugin::Instance::Instance(LspConfiguration c, LspPlugin *parent)
                  path = uriToPath(params.uri),
                  bufferDiagnostics] {
                     parent->_core->files().publishDiagnostics(
-                        path, "clangd", std::move(bufferDiagnostics));
+                        path, "clangd", bufferDiagnostics);
                 });
         }});
 
@@ -406,7 +406,7 @@ void LspPlugin::requestSemanticsToken(std::shared_ptr<Buffer> buffer,
         params,
         [this, buffer](SemanticTokens data) {
             _core->context().guiQueue().addTask([buffer, data, this] {
-                handleSemanticsTokens(buffer, std::move(data.data));
+                handleSemanticsTokens(buffer, data.data);
             });
         },
         [this](auto &&json) {
@@ -655,10 +655,9 @@ bool LspRename::rename(std::shared_ptr<IEnvironment> env,
             });
         }
 
-        env->context().guiQueue().addTask(
-            [env, changes = std::move(changes), callback] {
-                callback(std::move(changes));
-            });
+        env->context().guiQueue().addTask([env,
+                                           changes = std::move(changes),
+                                           callback] { callback(changes); });
     });
     return true;
 }

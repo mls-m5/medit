@@ -365,7 +365,8 @@ std::optional<Cursor> rfind(Cursor cursor, Utf8Char c, bool allowLineChange) {
 }
 
 Cursor apply(BufferEdit edit) {
-    return edit.position.buffer().apply(std::move(edit));
+    auto &buffer = edit.position.buffer();
+    return buffer.apply(std::move(edit));
 }
 
 Cursor insert(Cursor cur, FString str) {

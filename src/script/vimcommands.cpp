@@ -69,7 +69,7 @@ std::function<Cursor(Cursor)> combine(Args... args) {
         auto functions =
             std::array<std::function<Cursor(Cursor)>, sizeof...(args)>{
                 wrap(args)...};
-        for (auto f : functions) {
+        for (const auto &f : functions) {
             cursor = f(cursor);
         }
         return cursor;

@@ -41,7 +41,7 @@ void connectBreakpoints(std::shared_ptr<IEnvironment> env) {
                 return; // medit is closing.
             }
             /// Todo create some indicator
-            env->context().guiQueue().addTask([infos = std::move(infos), env] {
+            env->context().guiQueue().addTask([infos = infos, env] {
                 for (auto &it : infos) {
                     constexpr auto diagnosticName = "debugger";
                     auto d = std::vector<Diagnostics::Diagnostic>{};

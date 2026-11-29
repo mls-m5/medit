@@ -10,7 +10,7 @@
 #include <regex>
 #include <string>
 
-BufferEdit createEdit(Buffer &buffer, FString textA, FString textB) {
+inline BufferEdit createEdit(Buffer &buffer, FString textA, FString textB) {
     auto edit = BufferEdit{
         .from = textA,
         .to = textB,
@@ -21,7 +21,7 @@ BufferEdit createEdit(Buffer &buffer, FString textA, FString textB) {
 }
 
 /// Creates smaller edits (single characters) that looks more like written text
-std::vector<BufferEdit> splitEdit(const BufferEdit &old) {
+inline std::vector<BufferEdit> splitEdit(const BufferEdit &old) {
     auto ret = std::vector<BufferEdit>{};
 
     {
@@ -205,7 +205,7 @@ struct FrameNumLineDescription {
     }
 };
 
-std::string extractSingleFrame(
+inline std::string extractSingleFrame(
     const std::vector<FrameNumLineDescription> &descriptions, int frameNum) {
     auto res = std::ostringstream{};
 
@@ -244,7 +244,8 @@ std::string extractSingleFrame(
     return res.str();
 }
 
-std::vector<FrameNumLineDescription> streamToDescriptions(std::istream &ss) {
+inline std::vector<FrameNumLineDescription> streamToDescriptions(
+    std::istream &ss) {
     auto descriptions = std::vector<FrameNumLineDescription>{};
 
     int isHead = 2; // 2 = Comments at beginning of file, 1 = spaces after this
@@ -269,7 +270,7 @@ std::vector<FrameNumLineDescription> streamToDescriptions(std::istream &ss) {
     return descriptions;
 }
 
-std::vector<BufferEdit> descriptionsToBufferEdit(
+inline std::vector<BufferEdit> descriptionsToBufferEdit(
     Buffer &buffer, const std::vector<FrameNumLineDescription> &descriptions) {
     int max = 1;
     for (auto &d : descriptions) {
@@ -290,7 +291,8 @@ std::vector<BufferEdit> descriptionsToBufferEdit(
     return ret;
 }
 
-std::vector<BufferEdit> extractEditsFromString(Buffer &buffer, std::string in) {
+inline std::vector<BufferEdit> extractEditsFromString(Buffer &buffer,
+                                                      std::string in) {
     auto descriptions = [&] {
         auto ss = std::istringstream{std::move(in)};
         return streamToDescriptions(ss);
@@ -299,8 +301,8 @@ std::vector<BufferEdit> extractEditsFromString(Buffer &buffer, std::string in) {
     return descriptionsToBufferEdit(buffer, descriptions);
 }
 
-std::vector<BufferEdit> loadEditsFromFile(Buffer &buffer,
-                                          std::filesystem::path path) {
+inline std::vector<BufferEdit> loadEditsFromFile(Buffer &buffer,
+                                                 std::filesystem::path path) {
 
     auto duration = ProfileDuration{};
     auto descriptions = [&] {

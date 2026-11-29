@@ -91,7 +91,8 @@
     STD_DEF(debug_step_out)                                                    \
     STD_DEF(debug_toggle_breakpoint)
 
-#define STD_DEF(name) std::function<void(EnvPtrT env)> name;
+#define STD_DEF(name)                                                          \
+    std::function<void(EnvPtrT env)> name; // NOLINT(bugprone-macro-parentheses)
 
 /// A set of commands that can be bound to key presses and other events
 struct StandardCommands {

@@ -232,29 +232,29 @@ void findInProject(std::shared_ptr<IEnvironment> env, ProjectSearch search) {
                 if (!env) {
                     return;
                 }
-                env->context().guiQueue().addTask([weak,
-                                                   sofar,
-                                                   done,
-                                                   generation,
-                                                   search,
-                                                   root,
-                                                   count =
-                                                       files.size()]() mutable {
-                    auto env = weak.lock();
-                    if (!env || searchGeneration != generation) {
-                        return;
-                    }
-                    updateResults(env,
-                                  "Find: " + search.query,
-                                  "Finding \"" + search.query +
+                env->context().guiQueue().addTask(
+                    [weak,
+                     sofar,
+                     done,
+                     generation,
+                     search,
+                     root,
+                     count = files.size()]() mutable {
+                        auto env = weak.lock();
+                        if (!env || searchGeneration != generation) {
+                            return;
+                        }
+                        // Before sofar is moved: the order of the arguments is
+                        // not given.
+                        auto status = "Finding \"" + search.query +
                                       "\": " + std::to_string(done) + " of " +
                                       std::to_string(count) + " files, " +
                                       std::to_string(sofar.size()) +
-                                      " matches so far...",
-                                  std::move(sofar),
-                                  root);
-                    rememberSearch(*env, search);
-                });
+                                      " matches so far...";
+                        updateResults(
+                            env, "Find: " + search.query, status, sofar, root);
+                        rememberSearch(*env, search);
+                    });
             };
             auto results = searchFiles(
                 files,

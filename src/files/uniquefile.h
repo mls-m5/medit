@@ -18,12 +18,12 @@ public:
     UniqueFile(const UniqueFile &) = delete;
     UniqueFile &operator=(UniqueFile &other) = delete;
 
-    UniqueFile(UniqueFile &&other)
+    UniqueFile(UniqueFile &&other) noexcept
         : _path{std::move(other._path)} {
         other._path.clear();
     }
 
-    UniqueFile &operator=(UniqueFile &&other) {
+    UniqueFile &operator=(UniqueFile &&other) noexcept {
         _path = std::move(other._path);
         other._path.clear();
         return *this;

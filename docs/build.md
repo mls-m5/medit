@@ -21,3 +21,36 @@ each test in a process of its own, as many at a time as there are hardware
 threads, with the output printed in order. `test/medit_tests SUITE` runs one
 suite and `test/medit_tests SUITE --case NAME` one test; without `-j`
 everything runs in one process, which is the easiest to debug.
+
+## Warnings and clang-tidy
+
+medit's own code (everything linking `medit_common`, not `lib/`) builds with
+`-Wall -Wextra -Wpedantic` and more: `-Wnon-virtual-dtor`,
+`-Woverloaded-virtual`, `-Wimplicit-fallthrough`, `-Wformat=2`,
+`-Wcast-align`, `-Wextra-semi`, `-Wold-style-cast`, with GCC also
+`-Wsuggest-override`, `-Wduplicated-cond`, `-Wduplicated-branches`,
+`-Wlogical-op`, and with Clang `-Wnull-dereference` (GCC's finds real ones
+too but also many in inlined standard library code). The set is in
+`medit_warnings` in `CMakeLists.txt`. `-DMEDIT_WARNINGS_AS_ERRORS=ON` adds
+`-Werror`; GCC 12 still gives two false warnings inside libstdc++
+(`-Wrestrict`, `-Wmaybe-uninitialized`), so it is off by default.
+Not enabled yet, as they need many changes: `-Wshadow`, `-Wconversion`,
+`-Wsign-conversion`, `-Wmissing-declarations`.
+
+clang-tidy checks for bugs and unsafe code with the checks in `.clang-tidy`
+(bugprone, cert, clang-analyzer, performance and a few more; not style). It
+needs `clang-tidy` (and for parallel runs `run-clang-tidy`, both in the
+`clang-tidy` package on Debian and Ubuntu):
+
+- `tools/clang-tidy.sh [BUILD_DIR] [FILE...]` checks medit's sources from a
+  build directory's `compile_commands.json` (default `build/tidy`,
+  configured if missing).
+- `tools/clang-tidy.sh --fix ...` applies the fixes it suggests, only from
+  files that compile without errors; review them with `git diff`, then run
+  clang-format and the tests.
+- `-DMEDIT_CLANG_TIDY=ON` runs it while building, on each file compiled.
+
+clang-tidy before 15 cannot read `std::source_location` from GCC 12's
+library; `profiler.h` works around it, but the test framework's mocks do
+not, so `test/tests.cpp` is only checked with a newer clang-tidy. Checks
+left out on purpose are listed in `.clang-tidy`.

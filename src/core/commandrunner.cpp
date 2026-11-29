@@ -69,11 +69,11 @@ CommandOutput CommandOutput::lines(
     auto out = std::shared_ptr<LineSplitter>{};
     auto err = std::shared_ptr<LineSplitter>{};
     if (output) {
-        out = std::make_shared<LineSplitter>(std::move(output));
+        out = std::make_shared<LineSplitter>(LineSplitter{std::move(output)});
         ret.output = [out](std::string_view chunk) { out->append(chunk); };
     }
     if (errors) {
-        err = std::make_shared<LineSplitter>(std::move(errors));
+        err = std::make_shared<LineSplitter>(LineSplitter{std::move(errors)});
         ret.errors = [err](std::string_view chunk) { err->append(chunk); };
     }
     ret.finished = [out, err] {

@@ -1,0 +1,53 @@
+# Checks for bugs and unsafe code, run in the build with
+# -DMEDIT_CLANG_TIDY=ON or on everything with tools/clang-tidy.sh (see
+# docs/build.md). Style is clang-format's; the checks here are about
+# correctness, not taste.
+#
+# Left out on purpose: suspicious-include (core.cpp and others include .cpp
+# files), env33-c (commands are run through the shell), slicing (a Cursor
+# is passed as its Position), redundant-expression (false alarms on
+# Utf8Char comparisons), unnecessary-value-param (values are passed by
+# value in many interfaces; about 200 places).
+Checks: >
+  -*,
+  bugprone-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-narrowing-conversions,
+  -bugprone-branch-clone,
+  -bugprone-implicit-widening-of-multiplication-result,
+  -bugprone-unchecked-optional-access,
+  -bugprone-suspicious-include,
+  cert-*,
+  -cert-err58-cpp,
+  -cert-dcl21-cpp,
+  -cert-err33-c,
+  -cert-env33-c,
+  -cert-dcl16-c,
+  clang-analyzer-*,
+  -clang-analyzer-optin.cplusplus.UninitializedObject,
+  cppcoreguidelines-virtual-class-destructor,
+  cppcoreguidelines-missing-std-forward,
+  cppcoreguidelines-rvalue-reference-param-not-moved,
+  misc-misplaced-const,
+  misc-throw-by-value-catch-by-reference,
+  misc-unconventional-assign-operator,
+  misc-uniqueptr-reset-release,
+  misc-definitions-in-headers,
+  modernize-use-override,
+  modernize-use-nullptr,
+  performance-*,
+  -performance-unnecessary-value-param,
+  -performance-enum-size,
+  -performance-avoid-endl
+
+# Headers too, not only the files compiled. CMake and tools/clang-tidy.sh
+# narrow it to this repository's src/ and include/ (lib/ is submodules).
+HeaderFilterRegex: '/(src|include)/'
+
+WarningsAsErrors: ''
+
+CheckOptions:
+  - key: performance-unnecessary-value-param.AllowedTypes
+    value: 'std::shared_ptr;shared_ptr'
+  - key: bugprone-unused-return-value.AllowCastToVoid
+    value: true
