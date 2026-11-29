@@ -327,6 +327,9 @@ void showReadOnly(std::shared_ptr<IEnvironment> env,
         env->editor().buffer(buffer);
     }
     env->editor().cursor({*buffer, 0, 0});
+    // For back and forward (see MainWindow::open).
+    env->mainWindow().jumpList().updatePosition(
+        env->editor().shared_from_this());
 }
 
 void showDiff(std::shared_ptr<IEnvironment> env,

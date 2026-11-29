@@ -166,8 +166,9 @@ generate vim tests from real vim
       pasing (maybe when pasting in visual mode or normal mode)
       - [ ] Fix that
       - [ ] Make so that changing mode and pressing escape always resets selection
-- [ ] When trying to build and the build directory does not exist, it does not
-      continue. Ask if the user wants to create the directory
+- [x] When trying to build and the build directory does not exist, it does not
+      continue (a build configures ${BUILD_DIR} first; working dirs are
+      created)
 - [x] .medit.json does not reload when changed. Fix that
 - [ ] Maybe sessions that reopens files when project is closed
 - [x] Build before running
@@ -183,6 +184,12 @@ generate vim tests from real vim
 - [ ] Interaction for listing and opening any buffer that is loaded into memory
     - [ ] Links between interactions with  `[[]]`  syntax
 - [ ] Add checkbocks asking if you want to push in commit interaction
+- [x] Back/forward reach diff views (open buffers without a file) and skip
+      deleted files
+- [ ] Back/forward positions should follow edits (lines inserted or removed
+      above a position move it), like the diagnostics do
+- [x] F2 in a diff view opens the file on the line under the cursor
+- [x] The locator lists every file, also when the tree shows the changed ones
       
 ## Bugs
 - [x] When open a file where there is no project/.git, the program freezes

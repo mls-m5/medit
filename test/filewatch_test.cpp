@@ -1042,8 +1042,6 @@ TEST_CASE("back and forward reach views without files, and skip deleted "
 
     window.open(f.project / "a.txt");
     showReadOnly(window._env, "a view", FString{"view\n"});
-    // Recorded as a key in it would.
-    window._jumpList.updatePosition(window.currentEditor()->shared_from_this());
     window.open(f.project / "gone.txt");
     window.open(f.project / "b.txt");
     // gone.txt is deleted, and its buffer closed.
