@@ -130,18 +130,16 @@ generate vim tests from real vim
 
 ## Planned (agreed with the operator, 2026-11-29)
 
-- [ ] Annotations (in progress): kinds with signs in the column left of the
-      line numbers (▶ debugger position, ● breakpoint, ✖ error, ▲ warning,
-      · note), the debugger's line with a background, messages only for
-      errors/warnings/notes, the cursor line's message in the status line,
-      errors and breakpoints in the scrollbar, a click in the sign column
-      toggles a breakpoint, `show_annotations` lists them to go through and
-      fix one by one, next/previous annotation commands
-    - [ ] "signs": "unicode" | "ascii" setting (some terminals draw ● wide)
+- [x] Annotations: signs left of the line numbers (▶ ● ✖ ▲ ·), the
+      debugger's line colored, messages for errors/warnings/notes, the
+      cursor line's message in the status line, errors and breakpoints in
+      the scrollbar, a click in the sign column toggles a breakpoint,
+      show_annotations, F8/Shift+F8, "signs": "ascii", kinds registered by
+      source
     - [ ] Positions that follow edits (TrackedPosition); breakpoints: keep
           gdb's lines in mind (the binary has the old line numbers)
-    - [ ] Plugins register their own kinds (git changes, bookmarks, search
-          hits, coverage)
+    - [ ] Use registered kinds: git changes, bookmarks, search hits,
+          coverage
 - [ ] Search, as in docs/search-design.md (approved: keys Ctrl+F, Alt+F,
       F12, F8/Shift+F8; every match shown through annotation kinds; PCRE2
       for regex, a new dependency: docs/build.md, CI, container; case
@@ -161,7 +159,7 @@ generate vim tests from real vim
       cases) in parallel, each in its own process (so that badly isolated
       modules can be tested), collect the output so that it is printed in
       order, one program still
-- [ ] A click in the console (in the terminal) should give it the focus
+- [x] A click in the console (in the terminal) should give it the focus
 - [ ] Run targets: a file's tests first in select_target (now only marked
       "this file"); list suites when a test is expanded instead of when the
       list opens
