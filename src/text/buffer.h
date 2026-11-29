@@ -189,6 +189,13 @@ public:
         return _raw.empty();
     }
 
+    /// Empty, without a file and never edited, like the buffer medit starts
+    /// with: nothing is lost if it goes away, and it is not worth saving.
+    [[nodiscard]] bool isUntouchedScratch() const {
+        _tv();
+        return !_file && _raw.empty() && _history.items().empty();
+    }
+
     void text(std::string str);
 
     void text(std::string_view str);

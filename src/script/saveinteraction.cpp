@@ -100,6 +100,9 @@ void saveInteraction(std::shared_ptr<IEnvironment> env) {
     if (env->mainWindow().interactions().isOperationBuffer(&e.buffer())) {
         return;
     }
+    if (e.buffer().isUntouchedScratch()) {
+        return; // Nothing to save, and no name to ask for (e.g. Ctrl+B).
+    }
 
     auto i = Interaction{};
     i.cursorPosition = {100000, 1};

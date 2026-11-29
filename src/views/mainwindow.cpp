@@ -626,7 +626,19 @@ bool MainWindow::open(std::filesystem::path path,
         buffer = _env->core().files().open(path);
     }
 
+    // The empty buffer medit started with goes away when a file opens: it
+    // is not worth keeping, or asking about.
+    auto previous = editor->buffer().shared_from_this();
     editor->buffer(buffer);
+    if (previous != buffer && previous->isUntouchedScratch()) {
+        const auto shown = std::any_of(
+            _editors.begin(), _editors.end(), [&](const auto &other) {
+                return &other->buffer() == previous.get();
+            });
+        if (!shown) {
+            _env->core().files().close(previous);
+        }
+    }
 
     {
         auto cur = editor->cursor();

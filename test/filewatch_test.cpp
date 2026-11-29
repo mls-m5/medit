@@ -1205,4 +1205,44 @@ TEST_CASE("a run target is chosen in a list, and run in its directory") {
     window._env->consoleCommands().stopAll();
 }
 
+TEST_CASE("the empty start buffer is not saved, and goes when a file opens") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    file_watch_test::write(f.project / "a.txt", "a\n");
+    file_watch_test::write(f.project / "b.txt", "b\n");
+    auto &files = f.core.files();
+    auto start = window.currentEditor()->buffer().shared_from_this();
+    ASSERT_EQ(start->isUntouchedScratch(), true);
+    const auto isOpen = [&](const std::shared_ptr<Buffer> &buffer) {
+        return std::find(files.buffers().begin(),
+                         files.buffers().end(),
+                         buffer) != files.buffers().end();
+    };
+    ASSERT_EQ(isOpen(start), true);
+
+    // Ctrl+S (as before Ctrl+B builds) asks nothing for it.
+    StandardCommands::get().namedCommands.at("save").f(window._env);
+    EXPECT_TRUE(window.currentEditor()->buffer().isUntouchedScratch());
+    EXPECT_FALSE(window.interactions().isOperationBuffer(
+        &window.currentEditor()->buffer()));
+
+    window.open(f.project / "a.txt");
+    EXPECT_FALSE(isOpen(start));
+
+    // A new buffer with text in it is kept.
+    StandardCommands::get().namedCommands.at("new_file").f(window._env);
+    auto written = window.currentEditor()->buffer().shared_from_this();
+    window._env->key({Key::Text, 'i'});
+    window.keyPress(window._env);
+    window._env->key({Key::Text, 'x'});
+    window.keyPress(window._env);
+    EXPECT_FALSE(written->isUntouchedScratch());
+    window.open(f.project / "b.txt");
+    EXPECT_TRUE(isOpen(written));
+}
+
 TEST_SUIT_END
