@@ -209,6 +209,11 @@ struct MainWindow : public Window {
     /// last results view.
     void gotoResult(int step);
 
+    /// toggle_bookmark (Alt+B): a bookmark on the cursor's line, or none.
+    void toggleBookmark();
+    /// next_bookmark / previous_bookmark (Alt+N, Alt+P) in the file.
+    void gotoBookmark(int step);
+
     /// restart_medit: starts medit again, the same program with the same
     /// arguments (also a rebuilt one); asks first if anything is unsaved.
     void askToRestart();

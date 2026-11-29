@@ -78,6 +78,10 @@ StaticCommandRegister MainWindowReg{{
     {"find_previous", [](auto &&env) { env->mainWindow().findNext(-1); }},
     {"next", [](auto &&env) { env->mainWindow().next(1); }},
     {"previous", [](auto &&env) { env->mainWindow().next(-1); }},
+    {"toggle_bookmark", [](auto &&env) { env->mainWindow().toggleBookmark(); }},
+    {"next_bookmark", [](auto &&env) { env->mainWindow().gotoBookmark(1); }},
+    {"previous_bookmark",
+     [](auto &&env) { env->mainWindow().gotoBookmark(-1); }},
     {"show_annotations",
      [](auto &&env) { env->mainWindow().showAnnotations(); }},
     {"next_annotation",
@@ -715,6 +719,100 @@ void MainWindow::showAnnotations() {
                  static_cast<int>(place.position.x()),
                  static_cast<int>(place.position.y()));
         });
+}
+
+namespace {
+
+constexpr auto bookmarkSource = "bookmark";
+
+void registerBookmarkKind() {
+    static const auto done = [] {
+        auto kind = AnnotationKind{};
+        kind.sign = "◆";
+        kind.asciiSign = "*";
+        kind.signFormat = Palette::signBreakpoint;
+        kind.priority = 35; // Below breakpoints, above errors
+        registerAnnotationKind(bookmarkSource, kind);
+        return true;
+    }();
+    (void)done;
+}
+
+/// The lines with bookmarks in `buffer`, sorted.
+std::vector<size_t> bookmarkLines(Buffer &buffer) {
+    auto ret = std::vector<size_t>{};
+    for (auto &d : buffer.diagnostics().list()) {
+        if (d.source == bookmarkSource) {
+            ret.push_back(static_cast<size_t>(d.range.begin.y()));
+        }
+    }
+    std::sort(ret.begin(), ret.end());
+    return ret;
+}
+
+} // namespace
+
+void MainWindow::toggleBookmark() {
+    auto *editor = currentEditor();
+    if (!editor) {
+        return;
+    }
+    registerBookmarkKind();
+    auto &diagnostics = editor->buffer().diagnostics();
+    const auto line = editor->cursor().y();
+    auto lines = bookmarkLines(editor->buffer());
+    auto it = std::find(lines.begin(), lines.end(), line);
+    if (it != lines.end()) {
+        lines.erase(it);
+    }
+    else {
+        lines.push_back(line);
+    }
+    auto marks = std::vector<Diagnostics::Diagnostic>{};
+    for (auto l : lines) {
+        marks.push_back({
+            .type = DiagnosticType::Note,
+            .source = bookmarkSource,
+            .message = {},
+            .range = {{0, l}, {0, l}},
+        });
+    }
+    diagnostics.publish(bookmarkSource, std::move(marks));
+    triggerRedraw();
+}
+
+void MainWindow::gotoBookmark(int step) {
+    auto *editor = currentEditor();
+    if (!editor) {
+        return;
+    }
+    const auto lines = bookmarkLines(editor->buffer());
+    if (lines.empty()) {
+        statusMessage(FString{"no bookmarks in this file (Alt+B sets one)"});
+        return;
+    }
+    const auto line = editor->cursor().y();
+    auto target = step > 0 ? lines.front() : lines.back(); // Around the ends
+    if (step > 0) {
+        for (auto l : lines) {
+            if (l > line) {
+                target = l;
+                break;
+            }
+        }
+    }
+    else {
+        for (auto it = lines.rbegin(); it != lines.rend(); ++it) {
+            if (*it < line) {
+                target = *it;
+                break;
+            }
+        }
+    }
+    editor->cursor(Cursor{editor->buffer(), 0, target});
+    editor->fitCursor();
+    _jumpList.updatePosition(editor->shared_from_this());
+    triggerRedraw();
 }
 
 void MainWindow::gotoAnnotation(int step) {

@@ -1958,4 +1958,42 @@ TEST_CASE("the lines changed since HEAD get signs, also after a save") {
     }));
 }
 
+TEST_CASE("Alt+B sets bookmarks, Alt+N and Alt+P go through them") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    auto key = [&](KeyEvent event) {
+        window._env->key(event);
+        window.keyPress(window._env);
+    };
+    file_watch_test::write(f.project / "a.txt", "0\n1\n2\n3\n4\n");
+    window.open(f.project / "a.txt");
+    auto *editor = window.currentEditor();
+    auto line = [&] { return editor->cursor().y(); };
+    editor->cursor({editor->buffer(), 0, 1});
+    key({Key::KeyCombination, 'B', Modifiers::Alt});
+    editor->cursor({editor->buffer(), 0, 3});
+    key({Key::KeyCombination, 'B', Modifiers::Alt});
+    editor->cursor({editor->buffer(), 0, 0});
+
+    key({Key::KeyCombination, 'N', Modifiers::Alt});
+    EXPECT_EQ(line(), 1u);
+    key({Key::KeyCombination, 'N', Modifiers::Alt});
+    EXPECT_EQ(line(), 3u);
+    key({Key::KeyCombination, 'N', Modifiers::Alt}); // Around the end
+    EXPECT_EQ(line(), 1u);
+    key({Key::KeyCombination, 'P', Modifiers::Alt});
+    EXPECT_EQ(line(), 3u);
+
+    // Off again on line 3: only line 1 is left.
+    key({Key::KeyCombination, 'B', Modifiers::Alt});
+    key({Key::KeyCombination, 'N', Modifiers::Alt});
+    EXPECT_EQ(line(), 1u);
+    key({Key::KeyCombination, 'N', Modifiers::Alt});
+    EXPECT_EQ(line(), 1u);
+}
+
 TEST_SUIT_END
