@@ -119,6 +119,7 @@ MainWindow::MainWindow(CoreEnvironment &core,
     for (auto &editor : _editors) {
         editor->showLines(true);
         editor->showScrollbar(true);
+        editor->showHeader(true, _env->core().project().settings().root);
     }
     _console->showLines(false);
     _console->buffer().assignFile(std::make_unique<UnsavableFile>("Console"));
@@ -1043,6 +1044,7 @@ void MainWindow::splitEditor() {
         std::make_unique<Editor>(this, buffer.shared_from_this()));
     _editors.back()->showLines(true);
     _editors.back()->showScrollbar(true);
+    _editors.back()->showHeader(true, _env->core().project().settings().root);
     applyEditorSettings(*_editors.back());
 }
 

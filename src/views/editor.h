@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <memory>
 #include <optional>
+#include <vector>
 
 class Editor : public View,
                public IKeySink,
@@ -79,6 +80,18 @@ public:
 
     /// See BufferView::showScrollbar.
     void showScrollbar(bool value);
+
+    /// A title row above the text with the buffer's name (its path from
+    /// `root`, or a view's title), shown only when the buffer has one: an
+    /// unnamed buffer shows none.
+    void showHeader(bool value, std::filesystem::path root = {});
+
+    /// The buffers this editor has shown, the current one first, then the
+    /// most recent ones (for Ctrl+Tab).
+    std::vector<std::shared_ptr<Buffer>> recentBuffers();
+
+    /// The title row's text, empty if none is shown.
+    std::string headerText();
 
     bool keyPress(std::shared_ptr<IEnvironment>) override;
 
@@ -153,6 +166,10 @@ private:
     void restoreState(SavedState state);
 
     BufferView _bufferView;
+    bool _showHeader = false;
+    std::filesystem::path _headerRoot;
+    /// Places the buffer view below the title row, if there is one.
+    void placeBufferView();
     /// Tracked in the buffer, so they follow edits made by others (reloads,
     /// other editors on the same buffer, undo).
     TrackedPosition _cursor;

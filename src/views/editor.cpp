@@ -1,5 +1,6 @@
 #include "views/editor.h"
 #include "files/ifile.h"
+#include "files/unsavablefile.h"
 #include "modes/imode.h"
 #include "modes/normalmode.h"
 #include "screen/draw.h"
@@ -79,19 +80,38 @@ void Editor::buffer(std::shared_ptr<Buffer> buffer) {
         }
     }
 
-    if (foundState) {
-        restoreState(*foundState);
-        return;
+    // The buffer it showed is the most recent one now, also when going back
+    // to one shown before (see recentBuffers()).
+    if (&_bufferView.buffer() != buffer.get()) {
+        _openedBuffers.push_back(
+            {_bufferView.buffer().weak_from_this(),
+             _cursor.pos(),
+             {_bufferView.xScroll(), _bufferView.yScroll()}});
     }
 
-    _openedBuffers.push_back({_bufferView.buffer().weak_from_this(),
-                              _cursor.pos(),
-                              {_bufferView.xScroll(), _bufferView.yScroll()}});
+    if (foundState) {
+        restoreState(*foundState);
+        placeBufferView();
+        return;
+    }
 
     _cursor = TrackedPosition{*buffer, {}};
     _selectionAnchor.reset();
     _bufferView.scroll(0, 0);
     _bufferView.buffer(std::move(buffer));
+    placeBufferView();
+}
+
+std::vector<std::shared_ptr<Buffer>> Editor::recentBuffers() {
+    auto ret = std::vector<std::shared_ptr<Buffer>>{};
+    ret.push_back(buffer().shared_from_this());
+    for (auto it = _openedBuffers.rbegin(); it != _openedBuffers.rend(); ++it) {
+        auto ptr = it->buffer.lock();
+        if (ptr && std::find(ret.begin(), ret.end(), ptr) == ret.end()) {
+            ret.push_back(std::move(ptr));
+        }
+    }
+    return ret;
 }
 
 Cursor Editor::fix(Cursor cursor) const {
@@ -281,6 +301,9 @@ bool Editor::mouseDown(int x, int y) {
     if (!isInside(x, y)) {
         return false;
     }
+    if (static_cast<size_t>(y) < _bufferView.y()) {
+        return true; // The title row.
+    }
 
     // A click on the scroll indicator scrolls there; the cursor stays.
     if (_bufferView.isScrollbar(static_cast<size_t>(x))) {
@@ -317,6 +340,13 @@ void Editor::draw(IScreen &screen) {
 
     fillRect(screen, {' ', Palette::standard}, x(), y(), width(), height());
 
+    placeBufferView(); // The buffer, and so its name, may have changed.
+    if (auto header = headerText(); !header.empty() && height() > 1) {
+        auto row = FString{" " + header + " ", Palette::lineNumbers};
+        fillRect(screen, {' ', Palette::lineNumbers}, x(), y(), width(), 1);
+        screen.draw(x(), y(), visibleColumns(row, 0, width(), 4));
+    }
+
     _bufferView.draw(screen);
 
     if (auto sel = selection(); !sel.empty()) {
@@ -326,7 +356,7 @@ void Editor::draw(IScreen &screen) {
 
 void Editor::height(size_t value) {
     View::height(value);
-    _bufferView.height(value);
+    placeBufferView();
 }
 
 void Editor::width(size_t value) {
@@ -349,7 +379,55 @@ void Editor::x(size_t x) {
 
 void Editor::y(size_t y) {
     View::y(y);
-    _bufferView.y(y);
+    placeBufferView();
+}
+
+void Editor::showHeader(bool value, std::filesystem::path root) {
+    _showHeader = value;
+    _headerRoot = std::move(root);
+    placeBufferView();
+}
+
+std::string Editor::headerText() {
+    if (!_showHeader) {
+        return {};
+    }
+    auto *file = buffer().file();
+    if (!file) {
+        return {}; // Unnamed: no title row.
+    }
+    auto name = std::string{};
+    if (auto *unsavable = dynamic_cast<UnsavableFile *>(file)) {
+        name = unsavable->title();
+    }
+    else {
+        auto path = file->path();
+        if (!_headerRoot.empty()) {
+            if (auto relative = path.lexically_relative(_headerRoot);
+                !relative.empty() && *relative.begin() != "..") {
+                path = relative;
+            }
+        }
+        name = path.string();
+    }
+    if (buffer().isChanged()) {
+        name += " *";
+    }
+    if (file->isReadOnly()) {
+        name += "  (read-only)";
+    }
+    return name;
+}
+
+void Editor::placeBufferView() {
+    const auto rows = !headerText().empty() && View::height() > 1 ? 1 : 0;
+    // Only on a change: a resize rewraps the lines.
+    if (_bufferView.y() != View::y() + rows) {
+        _bufferView.y(View::y() + rows);
+    }
+    if (_bufferView.height() != View::height() - rows) {
+        _bufferView.height(View::height() - rows);
+    }
 }
 
 size_t Editor::x() const {

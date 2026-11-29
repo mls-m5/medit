@@ -1353,4 +1353,31 @@ TEST_CASE("with autosave off nothing is saved by itself") {
     EXPECT_TRUE(window.currentEditor()->buffer().isChanged());
 }
 
+TEST_CASE("an editor has a title row with its file's name, if it has one") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    window.resize(80, 20);
+    auto *editor = window.currentEditor();
+    // Unnamed: no title row, the text starts at the top.
+    EXPECT_EQ(editor->headerText(), "");
+    EXPECT_EQ(editor->bufferView().y(), editor->y());
+
+    std::filesystem::create_directories(f.project / "src");
+    file_watch_test::write(f.project / "src" / "a.txt", "a\n");
+    window.open(f.project / "src" / "a.txt");
+    editor = window.currentEditor();
+    EXPECT_EQ(editor->headerText(), "src/a.txt");
+    EXPECT_EQ(editor->bufferView().y(), editor->y() + 1);
+    EXPECT_EQ(editor->bufferView().height(), editor->height() - 1);
+    window._env->key({Key::Text, 'i'});
+    window.keyPress(window._env);
+    window._env->key({Key::Text, 'x'});
+    window.keyPress(window._env);
+    EXPECT_EQ(editor->headerText(), "src/a.txt *");
+}
+
 TEST_SUIT_END
