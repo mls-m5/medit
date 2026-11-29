@@ -60,6 +60,10 @@ public:
     void onChange(std::function<void()> f) {
         _change = std::move(f);
     }
+    /// Enter instead of going to the next match (vim's /: Enter accepts).
+    void onEnter(std::function<void()> f) {
+        _enter = std::move(f);
+    }
     /// Enter, Down (1) or Up (-1).
     void onStep(std::function<void(int)> f) {
         _step = std::move(f);
@@ -98,4 +102,5 @@ private:
     FString _status;
     std::function<void()> _change;
     std::function<void(int)> _step;
+    std::function<void()> _enter;
 };

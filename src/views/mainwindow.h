@@ -51,6 +51,7 @@ struct MainWindow : public Window {
     } _nextKind = NextKind::Annotations;
     std::string _lastFiles; ///< The last find in project's file filter
     std::string _lastReplacement;
+    int _vimSearch = 0; ///< While showVimSearch opens the bar
     /// The queries searched for, the oldest first (Alt+Up in the bar).
     std::vector<std::string> _searchHistory;
     void rememberQuery(const std::string &query);
@@ -189,6 +190,10 @@ struct MainWindow : public Window {
     /// find (Ctrl+F): the find bar over the current editor; replace
     /// (Ctrl+H) with a row for the replacement.
     void showFindBar(bool replace = false);
+    /// vim's / (forward, 1) and ? (-1): the find bar from the cursor; Enter
+    /// goes to the match and closes it, Escape puts the cursor back. n and N
+    /// go on with it, and replace (Ctrl+H) starts with its query.
+    void showVimSearch(int direction);
     /// find_next / find_previous: the next or previous match of the last
     /// query from the cursor, around the ends; the find bar if there is none.
     void findNext(int step);

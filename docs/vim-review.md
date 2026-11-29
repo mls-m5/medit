@@ -5,7 +5,8 @@ the engine (`vimengine`), normal, insert and visual mode on them
 (`vimmodes`), the vim state per editor. Of the 1483 generated cases, 4
 differ now (677 before). Not yet: step 0's modes made once per editor (the
 state already is per editor), `keymap` and the clipboard setting, Ctrl+Q
-blocks, `/` `?`, macros, `=`, the command line.
+blocks, `d/foo<cr>` (an operator with a search), macros, `=`, the command
+line.
 
 ## How it works today
 
@@ -113,7 +114,12 @@ which works well, nor medit's own shortcuts) with:
 - **Undo**: one step for each change command, the insert it starts
   included; the engine marks the step when a command ends, not each key.
 - **Search**: `/`, `?`, `n`, `N`, `*`, `#` on the find bar's engine
-  (`Searcher`), as motions, so that `d/foo<cr>` works too.
+  (`Searcher`). `/` and `?` open the find bar with its options (Alt+C, W,
+  R) and history (Alt+Up); the cursor follows the match as it is typed,
+  Enter keeps it there, Escape puts it back. `n` and `N` go on with the
+  same query and options, and replace (Ctrl+H) starts with it. In visual
+  mode the selection follows. Later: as motions, so that `d/foo<cr>` works
+  too.
 - **Command line** (later): `:` with `:w`, `:q`, `:wq`, `:e`, `:<line>`,
   `:s/a/b/g` (also with `%`), on medit's commands.
 

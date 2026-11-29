@@ -106,6 +106,10 @@ bool FindBar::keyPress(std::shared_ptr<IEnvironment> env) {
         _replace(false);
         return true;
     }
+    if (_enter && key.key == Key::Text && key.symbol == '\n') {
+        _enter();
+        return true;
+    }
     if ((key.key == Key::Text && key.symbol == '\n') ||
         key == KeyEvent{Key::Down}) {
         if (_step) {

@@ -3,6 +3,7 @@
 #include "keys/event.h"
 #include "modes/vim/vimparser.h"
 #include "text/position.h"
+#include "text/search.h"
 #include <map>
 #include <optional>
 #include <string>
@@ -46,6 +47,8 @@ struct State {
     std::string lastSearch;
     bool lastSearchForward = true;
     bool lastSearchWholeWord = false;
+    SearchOptions lastSearchOptions{
+        .matchCase = true, .wholeWord = false, .regex = false};
 
     /// Repeating with `.`: nothing is recorded meanwhile.
     bool isRepeating = false;

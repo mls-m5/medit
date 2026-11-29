@@ -253,6 +253,44 @@ TEST_CASE("showing a popup closes the one before") {
     EXPECT_EQ(f.window.popup(), f.popup.get());
 }
 
+TEST_CASE("vim's / goes to the match on Enter and n goes on with it") {
+    popup_test::PopupFixture f;
+    auto &editor = *f.window.currentEditor();
+    editor.buffer().text(std::string{"foo bar\nbar foo\nfoo\n"});
+    editor.cursor(Cursor{editor.buffer(), 0, 0});
+    f.key({Key::Text, '/'});
+    ASSERT_NE(f.window.popup(), nullptr);
+    EXPECT_EQ(static_cast<std::string>(f.window.popup()->title()), "/");
+    for (char c : std::string_view{"foo"}) {
+        f.key({Key::Text, c});
+    }
+    // Not the match the cursor is on: the next one.
+    EXPECT_EQ(editor.cursor().pos(), (Position{4, 1}));
+    f.key({Key::Text, '\n'});
+    EXPECT_TRUE(f.window.popup() == nullptr || f.window.popup()->isClosed());
+    EXPECT_EQ(editor.cursor().pos(), (Position{4, 1}));
+    f.key({Key::Text, 'n'});
+    EXPECT_EQ(editor.cursor().pos(), (Position{0, 2}));
+    f.key({Key::Text, 'N'});
+    EXPECT_EQ(editor.cursor().pos(), (Position{4, 1}));
+}
+
+TEST_CASE("vim's ? searches backwards and Escape puts the cursor back") {
+    popup_test::PopupFixture f;
+    auto &editor = *f.window.currentEditor();
+    editor.buffer().text(std::string{"foo bar\nbar foo\nfoo\n"});
+    editor.cursor(Cursor{editor.buffer(), 0, 2});
+    f.key({Key::Text, '?'});
+    ASSERT_NE(f.window.popup(), nullptr);
+    for (char c : std::string_view{"foo"}) {
+        f.key({Key::Text, c});
+    }
+    EXPECT_EQ(editor.cursor().pos(), (Position{4, 1}));
+    f.key({Key::Escape});
+    EXPECT_EQ(f.window.popup(), nullptr);
+    EXPECT_EQ(editor.cursor().pos(), (Position{0, 2}));
+}
+
 TEST_CASE("the palette is shown in a popup and closes with it") {
     popup_test::PopupFixture f;
     f.key({Key::KeyCombination, 'P', Modifiers::Ctrl});

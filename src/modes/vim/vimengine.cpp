@@ -12,6 +12,7 @@
 #include "text/search.h"
 #include "text/utf8caseconversion.h"
 #include "views/editor.h"
+#include "views/mainwindow.h"
 #include <algorithm>
 #include <cctype>
 #include <limits>
@@ -996,6 +997,8 @@ std::optional<Position> motionTarget(Editor &editor,
             state.lastSearch = query;
             state.lastSearchForward = forward;
             state.lastSearchWholeWord = true;
+            state.lastSearchOptions = SearchOptions{
+                .matchCase = true, .wholeWord = true, .regex = false};
         }
         else if (m == "N") {
             forward = !forward;
@@ -1003,9 +1006,8 @@ std::optional<Position> motionTarget(Editor &editor,
         if (query.empty()) {
             return std::nullopt;
         }
-        auto options = SearchOptions{};
-        options.matchCase = true;
-        options.wholeWord = wholeWord;
+        auto options = state.lastSearchOptions;
+        (void)wholeWord;
         const auto matches =
             Searcher{query, options}.findAll(editor.buffer().text());
         if (matches.empty()) {
@@ -1284,6 +1286,10 @@ bool run(std::shared_ptr<IEnvironment> env, const Parsed &command) {
         plus.command.clear();
         plus.motion = "+";
         return run(env, plus);
+    }
+    if (c == "/" || c == "?") {
+        env->mainWindow().showVimSearch(c == "/" ? 1 : -1);
+        return true;
     }
     if (c == "gd") {
         StandardCommands::get().f("goto_definition")(env);
@@ -1648,6 +1654,11 @@ bool runVisual(std::shared_ptr<IEnvironment> env,
         editor.mode(createVimVisualMode(c == "V"));
         editor.selectionAnchor(at(buffer, anchor));
         editor.cursor(at(buffer, cursor));
+        return true;
+    }
+    if (c == "/" || c == "?") {
+        // The cursor moves to the match; the selection goes along.
+        env->mainWindow().showVimSearch(c == "/" ? 1 : -1);
         return true;
     }
     if (c == "o" || c == "O") {

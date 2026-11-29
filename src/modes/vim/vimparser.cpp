@@ -259,7 +259,7 @@ Parser::Status Parser::motionOrCommand(const std::string &name) {
     if (visual) {
         if (contains(visualCommands, name) || contains(gOperators, name) ||
             contains(visualOtherCommands, name) || name == "<C-q>" ||
-            name == "<C-r>") {
+            name == "<C-r>" || name == "/" || name == "?") {
             _building.command = name;
             return done();
         }
@@ -273,7 +273,8 @@ Parser::Status Parser::motionOrCommand(const std::string &name) {
     }
 
     if (contains(commands, name) || contains(gCommands, name) || name == "v" ||
-        name == "V" || name == "<C-q>" || name == "<C-r>" || name == "<cr>") {
+        name == "V" || name == "<C-q>" || name == "<C-r>" || name == "<cr>" ||
+        name == "/" || name == "?") {
         _building.command = name;
         return done();
     }

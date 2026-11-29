@@ -15,6 +15,7 @@
 #include "main.h"
 #include "modes/insertmode.h"
 #include "modes/mode.h"
+#include "modes/vim/vimstate.h"
 #include "navigation/inavigation.h"
 #include "screen/iscreen.h"
 #include "script/findinproject.h"
@@ -943,7 +944,14 @@ size_t matchFrom(const std::vector<SearchMatch> &matches,
 
 } // namespace
 
+void MainWindow::showVimSearch(int direction) {
+    _vimSearch = direction;
+    showFindBar(false);
+    _vimSearch = 0;
+}
+
 void MainWindow::showFindBar(bool replace) {
+    const auto vimDirection = _vimSearch;
     auto *target = currentEditor();
     if (!target) {
         return;
@@ -958,13 +966,20 @@ void MainWindow::showFindBar(bool replace) {
     // A selection on one line is the query.
     auto query = _lastQuery;
     if (auto selection = target->selection();
-        !selection.empty() && selection.begin().y() == selection.end().y()) {
+        !selection.empty() && selection.begin().y() == selection.end().y() &&
+        !vimDirection) {
         query = toString(selection);
+    }
+    if (vimDirection) {
+        query.clear(); // As vim's /: earlier ones with Alt+Up.
     }
     auto bar = std::make_shared<FindBar>(query, _lastOptions);
     bar->history(_searchHistory);
-    auto popup =
-        std::make_shared<Popup>(this, FString{replace ? "Replace" : "Find"});
+    auto popup = std::make_shared<Popup>(this,
+                                         FString{vimDirection > 0   ? "/"
+                                                 : vimDirection < 0 ? "?"
+                                                 : replace          ? "Replace"
+                                                                    : "Find"});
     popup->content(bar);
     popup->anchor(&target->bufferView());
     popup->maxSize(56, replace ? 4 : 3);
@@ -976,6 +991,7 @@ void MainWindow::showFindBar(bool replace) {
         std::vector<SearchMatch> matches;
         size_t current = 0;
         Position start;
+        bool accepted = false; ///< vim's /: Enter, not Escape
     };
     auto state = std::make_shared<State>();
     state->start = target->cursor().pos();
@@ -996,7 +1012,7 @@ void MainWindow::showFindBar(bool replace) {
         }
         triggerRedraw();
     };
-    auto search = [this, target, raw, state, show] {
+    auto search = [this, target, raw, state, show, vimDirection] {
         auto searcher = Searcher{raw->query(), raw->options()};
         state->matches.clear();
         if (!searcher.error().empty()) {
@@ -1013,8 +1029,12 @@ void MainWindow::showFindBar(bool replace) {
             triggerRedraw();
             return;
         }
-        // From where the search started, as it is typed.
-        state->current = matchFrom(state->matches, state->start, 1, true);
+        // From where the search started, as it is typed; vim's / and ? from
+        // the next match after it, or the one before.
+        state->current =
+            vimDirection
+                ? matchFrom(state->matches, state->start, vimDirection, false)
+                : matchFrom(state->matches, state->start, 1, true);
         show(true);
     };
     bar->onChange(search);
@@ -1068,7 +1088,29 @@ void MainWindow::showFindBar(bool replace) {
             search();
         });
     }
-    popup->onClose([this, target, raw] {
+    if (vimDirection) {
+        auto weakPopup = std::weak_ptr{popup};
+        bar->onEnter([this, target, raw, state, weakPopup, vimDirection] {
+            if (state->matches.empty()) {
+                return;
+            }
+            state->accepted = true;
+            auto &vim = target->vimState();
+            vim.lastSearch = raw->query();
+            vim.lastSearchForward = vimDirection > 0;
+            vim.lastSearchOptions = raw->options();
+            _jumpList.updatePosition(target->shared_from_this());
+            if (auto popup = weakPopup.lock()) {
+                popup->close(); // Dropped after this key.
+            }
+        });
+    }
+    popup->onClose([this, target, raw, state, vimDirection] {
+        if (vimDirection && !state->accepted) {
+            // Escape: back to where the search started.
+            target->cursor(Cursor{target->buffer(), state->start});
+            target->fitCursor();
+        }
         clearMatches(target->buffer());
         _lastQuery = raw->query();
         rememberQuery(_lastQuery);
