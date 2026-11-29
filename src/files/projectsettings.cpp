@@ -1,6 +1,7 @@
 #include "projectsettings.h"
 #include "config.h"
 #include "core/meditlog.h"
+#include "files/cmakemodel.h"
 #include "files/settingsschema.h"
 #include "text/startswith.h"
 #include <algorithm>
@@ -145,6 +146,14 @@ bool ProjectSettings::load(std::filesystem::path projectFile) {
             add(c.name);
         }
     }
+    auto presetError = std::string{};
+    const auto presets = readCMakePresets(root, presetError);
+    if (!presetError.empty()) {
+        logStatusMessage(presetError);
+    }
+    for (auto &preset : presets) {
+        add(preset.name);
+    }
     for (auto &name : buildDirectoryConfigurations(root)) {
         add(name);
     }
@@ -195,6 +204,26 @@ bool ProjectSettings::load(std::filesystem::path projectFile) {
         if (auto error = setting.set(*this, value.value_or(""));
             !error.empty()) {
             logStatusMessage(error, " in ", projectFile);
+        }
+    }
+
+    // A preset's build directory and type, unless the configuration sets
+    // its own in .medit.json.
+    presetConfiguration = false;
+    for (auto &preset : presets) {
+        if (preset.name != configuration) {
+            continue;
+        }
+        presetConfiguration = true;
+        auto own = [&](const char *key) {
+            return configurationJson &&
+                   configurationJson->find(key) != configurationJson->end();
+        };
+        if (!own("build_dir") && !preset.binaryDir.empty()) {
+            buildDir = preset.binaryDir.string();
+        }
+        if (!own("build_type") && !preset.buildType.empty()) {
+            buildType = preset.buildType;
         }
     }
 

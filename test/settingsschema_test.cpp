@@ -359,4 +359,35 @@ TEST_CASE("the per-user state keeps other projects and keys") {
     EXPECT_EQ(ProjectSettings::storedState("/a", "target"), "t");
 }
 
+TEST_CASE("CMake presets are configurations with their build directory") {
+    using namespace settings_schema_test;
+    auto home = TemporaryHome{};
+    auto file = TemporaryFile{R"({
+        "configurations": {"rel": {"build_type": "RelWithDebInfo"}}
+    })"};
+    std::ofstream{file.directory / "CMakePresets.json"} << R"({
+        "configurePresets": [
+            {"name": "dbg", "binaryDir": "${sourceDir}/out/dbg",
+             "cacheVariables": {"CMAKE_BUILD_TYPE": "Debug"}},
+            {"name": "rel", "binaryDir": "${sourceDir}/out/rel",
+             "cacheVariables": {"CMAKE_BUILD_TYPE": "Release"}}
+        ]
+    })";
+    auto settings = ProjectSettings{};
+    ASSERT_EQ(settings.load(file.path), true);
+    EXPECT_EQ(settings.configurations.size(), 2u); // rel, dbg
+    EXPECT_EQ(settings.configuration, "rel");      // No "default": the first
+    EXPECT_TRUE(settings.presetConfiguration);
+    EXPECT_EQ(settings.buildType, "RelWithDebInfo"); // .medit.json goes first
+    auto error = std::string{};
+    EXPECT_EQ(settings.vars().expand("${BUILD_DIR}", error),
+              (file.directory / "out" / "rel").string());
+
+    ProjectSettings::storeState(settings.root, "configuration", "dbg");
+    ASSERT_EQ(settings.load(file.path), true);
+    EXPECT_EQ(settings.buildType, "Debug");
+    EXPECT_EQ(settings.vars().expand("${BUILD_DIR}", error),
+              (file.directory / "out" / "dbg").string());
+}
+
 TEST_SUIT_END

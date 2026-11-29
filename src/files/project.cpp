@@ -421,7 +421,9 @@ void Project::guessCommands() {
             command = value;
         }
     };
-    guess(_settings.configureCommand, ProjectSettings::cmakeConfigure);
+    guess(_settings.configureCommand,
+          _settings.presetConfiguration ? ProjectSettings::cmakePresetConfigure
+                                        : ProjectSettings::cmakeConfigure);
     guess(_settings.buildCommand, ProjectSettings::cmakeBuild);
     guess(_settings.testCommand, ProjectSettings::cmakeTest);
 }

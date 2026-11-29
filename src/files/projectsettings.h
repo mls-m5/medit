@@ -28,10 +28,14 @@ struct ProjectSettings {
 
     /// The current configuration (see docs/build-configurations-design.md),
     /// chosen per user (see storedState), and every configuration's name:
-    /// those in "configurations", then the build directories build/NAME
-    /// with a CMakeCache.txt; "default" if there are none.
+    /// those in "configurations", then the CMake configure presets, then
+    /// the build directories build/NAME with a CMakeCache.txt; "default" if
+    /// there are none.
     std::string configuration = "default";
     std::vector<std::string> configurations = {"default"};
+    /// The current configuration is a CMake configure preset (in
+    /// CMakePresets.json or CMakeUserPresets.json in the root).
+    bool presetConfiguration = false;
     std::vector<std::string> flags;
     std::string formatCommand;
 
@@ -107,6 +111,9 @@ struct ProjectSettings {
     static constexpr std::string_view cmakeConfigure =
         "cmake -S \"${SOURCE_DIR}\" -B \"${BUILD_DIR}\" "
         "-DCMAKE_BUILD_TYPE=${BUILD_TYPE} -DCMAKE_EXPORT_COMPILE_COMMANDS=ON";
+    /// The configure command for a configuration that is a CMake preset.
+    static constexpr std::string_view cmakePresetConfigure =
+        "cmake --preset \"${CONFIGURATION}\"";
     static constexpr std::string_view cmakeBuild =
         "cmake --build \"${BUILD_DIR}\" -j";
     static constexpr std::string_view cmakeTest =
