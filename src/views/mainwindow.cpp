@@ -52,6 +52,8 @@ std::string sidebarTitle(FileSourceKind kind) {
 StaticCommandRegister MainWindowReg{{
     {"remove_file", [](auto &&env) { env->mainWindow().askToRemoveFile(); }},
     {"settings", [](auto &&env) { showSettings(env); }},
+    {"select_configuration",
+     [](auto &&env) { env->mainWindow().selectConfiguration(); }},
     {"command_palette",
      [](auto &&env) { env->mainWindow().showCommandPalette(); }},
     {"focus_sidebar", [](auto &&env) { env->mainWindow().focusSidebar(); }},
@@ -443,6 +445,10 @@ void MainWindow::draw(IScreen &screen) {
             FString{std::to_string(cur.y() + 1) + "/" +
                     std::to_string(cur.buffer().lines().size()) + ", " +
                     std::to_string(cur.x() + 1)};
+        if (auto build = buildStatus(); !build.empty()) {
+            cursorMessage = FString{build, Palette::comment} + FString{"  "} +
+                            cursorMessage;
+        }
 
         if (cursorMessage.size() < width())
             _screen.draw(width() - cursorMessage.size() - 1,
@@ -1027,6 +1033,69 @@ void MainWindow::closeListPopup() {
         popup->close();
     }
     _listPopup.reset();
+}
+
+std::string MainWindow::buildStatus() const {
+    const auto &settings = _env->core().project().settings();
+    auto ret = std::string{};
+    if (settings.configurations.size() > 1) {
+        ret = settings.configuration;
+    }
+    return ret;
+}
+
+void MainWindow::selectConfiguration() {
+    auto &project = _env->core().project();
+    showChoice(
+        FString{"Configuration"},
+        [&project] {
+            auto items = std::vector<QuickListItem>{};
+            const auto &settings = project.settings();
+            for (auto &name : settings.configurations) {
+                const auto current = name == settings.configuration;
+                items.push_back({
+                    .text = FString{name},
+                    .value = name,
+                    .hint = FString{current ? "current" : "", Palette::comment},
+                });
+            }
+            return items;
+        },
+        [this, &project](std::string name) {
+            if (auto error = project.selectConfiguration(name);
+                !error.empty()) {
+                statusMessage(FString{error});
+                return;
+            }
+            statusMessage(FString{"configuration: " + name});
+        });
+}
+
+void MainWindow::showChoice(
+    FString title,
+    std::function<std::vector<QuickListItem>()> populate,
+    std::function<void(std::string)> chosen) {
+    _choice = std::make_shared<QuickList>(this, std::move(populate));
+    _choice->mode(createInsertMode());
+    _choice->showLines(false);
+    auto *list = _choice.get();
+    _choice->callback([this, list, chosen = std::move(chosen)](auto &&value) {
+        list->visible(false);
+        closeListPopup();
+        resetFocus();
+        if (!value.empty()) {
+            chosen(value.string());
+        }
+    });
+    _choice->visible(true);
+    showListPopup(_choice, std::move(title), [this] { resetFocus(); });
+}
+
+void MainWindow::updateChoice() {
+    if (_choice && _choice->visible()) {
+        _choice->updateList();
+        triggerRedraw();
+    }
 }
 
 void MainWindow::showLocator() {

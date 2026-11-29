@@ -1058,4 +1058,38 @@ TEST_CASE("back and forward reach views without files, and skip deleted "
     EXPECT_EQ(text(), "b\n");
 }
 
+TEST_CASE("select_configuration switches configuration, for this user") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    file_watch_test::write(f.project / ".medit.json", R"({
+        "build_type": "Debug",
+        "configurations": {"default": {}, "release": {"build_type": "Release"}}
+    })");
+    auto &project = f.core.project();
+    project.refreshNow();
+    EXPECT_EQ(project.settings().buildType, "Debug");
+    EXPECT_EQ(window.buildStatus(), "default");
+
+    StandardCommands::get()
+        .namedCommands.at("select_configuration")
+        .f(window._env);
+    ASSERT_NE(window.popup(), nullptr);
+    window._env->key({Key::Down});
+    window.keyPress(window._env);
+    window._env->key({Key::Text, '\n'});
+    window.keyPress(window._env);
+    EXPECT_EQ(window.popup(), nullptr);
+    EXPECT_TRUE(
+        f.runUntil([&] { return project.settings().buildType == "Release"; }));
+    EXPECT_EQ(window.buildStatus(), "release");
+    // Not in the shared .medit.json.
+    auto file = std::ifstream{f.project / ".medit.json"};
+    auto content = std::string{std::istreambuf_iterator<char>{file}, {}};
+    EXPECT_EQ(content.find("\"configuration\""), std::string::npos);
+}
+
 TEST_SUIT_END

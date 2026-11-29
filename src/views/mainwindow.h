@@ -11,6 +11,7 @@
 #include "views/fileswitcher.h"
 #include "views/mainwindowlayout.h"
 #include "views/popup.h"
+#include "views/quicklist.h"
 #include "views/sidebar.h"
 #include "views/window.h"
 #include <memory>
@@ -30,6 +31,8 @@ struct MainWindow : public Window {
     std::shared_ptr<Popup> _popup;
     /// The popup of the palette or the locator, while it is shown.
     std::weak_ptr<Popup> _listPopup;
+    /// The list of showChoice(), kept until the next one.
+    std::shared_ptr<QuickList> _choice;
     SideBar _sidebar{this};
     MainWindowLayout _layout;
     bool _sidebarRequested = false;
@@ -123,6 +126,20 @@ struct MainWindow : public Window {
                        FString title,
                        std::function<void()> cancelled);
     void closeListPopup();
+
+    /// In the status line: the configuration, if there are several.
+    std::string buildStatus() const;
+
+    /// select_configuration: which of the project's configurations is used.
+    void selectConfiguration();
+
+    /// Shows the rows from `populate` in a list popup to choose one of.
+    /// `chosen` gets the chosen row's value; it is not called on Escape.
+    void showChoice(FString title,
+                    std::function<std::vector<QuickListItem>()> populate,
+                    std::function<void(std::string)> chosen);
+    /// Reads the rows of the choice shown again (they changed), if any.
+    void updateChoice();
 
     Editor *currentEditor() override;
 
