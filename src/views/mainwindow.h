@@ -37,6 +37,8 @@ struct MainWindow : public Window {
     /// The list of showChoice(), kept until the next one.
     std::shared_ptr<QuickList> _choice;
     size_t _autosaveTimer = 0;
+    /// A split that was closed, until the next key (see closeEditor).
+    std::shared_ptr<Editor> _closedEditor;
 
     /// The last search, for find_next and the next find bar.
     std::string _lastQuery;
@@ -331,8 +333,12 @@ struct MainWindow : public Window {
     /// settings).
     void toggleVerticalMovement();
 
-    ///! Close current editor window
-    void closeEditor();
+    /// close_split (close_editor): closes the current split; the others get
+    /// its room. @return false if it is the only one
+    bool closeEditor();
+    /// Closes the split showing `editor`. @return false if it is the only
+    /// one, or not a split
+    bool closeEditor(Editor &editor);
 
     void gotoDefinition();
 

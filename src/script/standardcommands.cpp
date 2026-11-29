@@ -643,8 +643,13 @@ StandardCommands create() {
     };
 
     DEF(close_buffer) {
-        auto &buffer = env->editor();
-        if (!buffer.closeBuffer()) {
+        auto &editor = env->editor();
+        if (!editor.closeBuffer()) {
+            // Nothing before it: the split closes, or medit if it was the
+            // only one.
+            if (env->mainWindow().closeEditor(editor)) {
+                return;
+            }
             env->statusMessage(FString{"closing editor..."});
             quitMedit(env->context());
             return;

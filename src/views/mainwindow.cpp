@@ -94,6 +94,13 @@ StaticCommandRegister MainWindowReg{{
     {"focus_editor", [](auto &&env) { env->mainWindow().resetFocus(); }},
     {"split_editor", [](auto &&env) { env->mainWindow().splitEditor(); }},
     {"close_editor", [](auto &&env) { env->mainWindow().closeEditor(); }},
+    {"close_split",
+     [](auto &&env) {
+         if (!env->mainWindow().closeEditor()) {
+             env->statusMessage(
+                 FString{"close_split: there is no other split"});
+         }
+     }},
     {"cut", [](auto &&env) { env->mainWindow().copy(true); }},
     {"copy", [](auto &&env) { env->mainWindow().copy(false); }},
     {"escape", [](auto &&env) { env->mainWindow().escape(); }},
@@ -1404,6 +1411,7 @@ void MainWindow::updateCursor(IScreen &screen) const {
 }
 
 bool MainWindow::keyPress(std::shared_ptr<IEnvironment> env) {
+    _closedEditor.reset(); // A split closed by the key before.
     if (_popup) {
         _popup->keyPress(env);
         if (dropClosedPopup()) {
@@ -1988,19 +1996,37 @@ void MainWindow::toggleVerticalMovement() {
     statusMessage(FString{message});
 }
 
-void MainWindow::closeEditor() {
-    if (_editors.size() <= 1) {
-        return;
+bool MainWindow::closeEditor() {
+    if (_currentEditor >= _editors.size()) {
+        return false;
     }
+    return closeEditor(*_editors.at(_currentEditor));
+}
 
-    _editors.erase(_editors.begin() + _currentEditor,
-                   _editors.begin() + _currentEditor + 1);
-
-    if (_currentEditor > 0) {
+bool MainWindow::closeEditor(Editor &editor) {
+    if (_editors.size() <= 1) {
+        return false; // The last one stays.
+    }
+    auto it = std::find_if(_editors.begin(), _editors.end(), [&](auto &e) {
+        return e.get() == &editor;
+    });
+    if (it == _editors.end()) {
+        return false; // Not a split (the console).
+    }
+    const auto index = static_cast<size_t>(it - _editors.begin());
+    // Kept until the next key: this may run from its own key handler.
+    _closedEditor = *it;
+    _editors.erase(it);
+    // The split before it gets the focus, or the next if it was the first.
+    if (_currentEditor >= index && _currentEditor > 0) {
         --_currentEditor;
     }
-
-    _inputFocus = currentEditor();
+    _currentEditor = std::min(_currentEditor, _editors.size() - 1);
+    _inputFocus = _editors.at(_currentEditor).get();
+    resize();
+    updateTitle();
+    triggerRedraw();
+    return true;
 }
 
 void MainWindow::gotoDefinition() {

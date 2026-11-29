@@ -19,8 +19,8 @@
 #include "script/standardcommands.h"
 #include "text/buffer.h"
 #include "text/cursorops.h"
-#include "views/editor.h"
 #include "views/commandpalette.h"
+#include "views/editor.h"
 #include "views/findbar.h"
 #include "views/mainwindow.h"
 #include "views/settingswindow.h"
@@ -2029,6 +2029,48 @@ TEST_CASE("the wheel scrolls wheel_lines a step, and moves popup lists") {
     EXPECT_EQ(window._commandPalette->list().current(), 2u);
     window.mouseWheel(x, y, 1);
     EXPECT_EQ(window._commandPalette->list().current(), 1u);
+}
+
+TEST_CASE("closing a split's last buffer closes the split, not medit") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    window.resize(80, 20);
+    auto key = [&](KeyEvent event) {
+        window._env->key(event);
+        window.keyPress(window._env);
+    };
+    file_watch_test::write(f.project / "a.txt", "a\n");
+    window.open(f.project / "a.txt");
+    StandardCommands::get().namedCommands.at("split_editor").f(window._env);
+    ASSERT_EQ(window.editors().size(), 2u);
+    // Into the new split (the last one).
+    window._currentEditor = 1;
+    window._inputFocus = window.editors().at(1).get();
+    EXPECT_EQ(window.currentEditor(), window.editors().at(1).get());
+
+    // Ctrl+W: its only buffer; nothing before it, so the split closes.
+    medit::main::shouldQuit = false;
+    key({Key::KeyCombination, 'W', Modifiers::Ctrl});
+    EXPECT_FALSE(medit::main::shouldQuit);
+    ASSERT_EQ(window.editors().size(), 1u);
+    EXPECT_EQ(window.currentEditor(), window.editors().at(0).get());
+    EXPECT_EQ(window.currentEditor()->buffer().text(), "a\n");
+    key({Key::Text, 'j'}); // Keys go on to the split that is left.
+
+    // close_split: the other split; with only one, it says so.
+    StandardCommands::get().namedCommands.at("split_editor").f(window._env);
+    ASSERT_EQ(window.editors().size(), 2u);
+    StandardCommands::get().namedCommands.at("close_split").f(window._env);
+    EXPECT_EQ(window.editors().size(), 1u);
+    StandardCommands::get().namedCommands.at("close_split").f(window._env);
+    EXPECT_EQ(window.editors().size(), 1u);
+    EXPECT_NE(std::string{window._statusMessage}.find("no other split"),
+              std::string::npos);
+    EXPECT_FALSE(medit::main::shouldQuit);
 }
 
 TEST_SUIT_END
