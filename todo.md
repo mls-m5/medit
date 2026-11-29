@@ -128,6 +128,53 @@ generate vim tests from real vim
 - [ ] Show error if formatting does not work
 
 
+## Planned (agreed with the operator, 2026-11-29)
+
+- [ ] Annotations (in progress): kinds with signs in the column left of the
+      line numbers (▶ debugger position, ● breakpoint, ✖ error, ▲ warning,
+      · note), the debugger's line with a background, messages only for
+      errors/warnings/notes, the cursor line's message in the status line,
+      errors and breakpoints in the scrollbar, a click in the sign column
+      toggles a breakpoint, `show_annotations` lists them to go through and
+      fix one by one, next/previous annotation commands
+    - [ ] "signs": "unicode" | "ascii" setting (some terminals draw ● wide)
+    - [ ] Positions that follow edits (TrackedPosition); breakpoints: keep
+          gdb's lines in mind (the binary has the old line numbers)
+    - [ ] Plugins register their own kinds (git changes, bookmarks, search
+          hits, coverage)
+- [ ] Search, as in docs/search-design.md (approved: keys Ctrl+F, Alt+F,
+      F12, F8/Shift+F8; every match shown through annotation kinds; PCRE2
+      for regex, a new dependency: docs/build.md, CI, container; case
+      handling is my choice)
+    - [ ] Search engine
+    - [ ] Find bar in the editor's top right corner (popup anchors)
+    - [ ] find_next / find_previous
+    - [ ] Results view (Enter/F2 to open, next/previous result)
+    - [ ] Find in project (form, file filter, job thread, open buffers)
+    - [ ] Find references (LSP textDocument/references)
+    - [ ] Later: replace, search history
+- [ ] Scrolling with the mouse wheel in the terminal (ncurses gives button
+      4/5; key 409 is ignored now), and a better scroll implementation in
+      general (smooth, with a scroll margin, wheel over the tree and the
+      console too)
+- [ ] Test framework (mls-unit-test): find what takes 14 s, run suites (or
+      cases) in parallel, each in its own process (so that badly isolated
+      modules can be tested), collect the output so that it is printed in
+      order, one program still
+- [ ] Run targets: a file's tests first in select_target (now only marked
+      "this file"); list suites when a test is expanded instead of when the
+      list opens
+- [ ] Settings window: long expanded values are cut in the note column; show
+      them on the description line
+- [ ] Opening a diff still runs git on the GUI thread
+- [ ] End key in tmux arrives as ESC "[4~" (check in a real terminal)
+- [ ] Indentation per buffer
+- [ ] Indented wrapped rows (needs approval: BufferView)
+- [ ] The GUI window that lost its frame (cause unknown)
+- [ ] toggle_vertical_movement should save to the global settings
+- [ ] Before pushing: push lib/json.h commit 8837881 first (the gitlink in
+      medit points to it)
+
 ## Prioritized changes
 
 - [ ] Faster navigation
