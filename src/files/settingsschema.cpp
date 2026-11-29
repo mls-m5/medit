@@ -206,7 +206,7 @@ std::vector<SettingInfo> createSchema() {
     autosave.key = "autosave";
     autosave.section = "Files";
     autosave.type = SettingInfo::Type::Choice;
-    autosave.defaultValue = "off";
+    autosave.defaultValue = "on";
     autosave.choices = {"off", "on"};
     autosave.description = "Save changed files a while after the last edit "
                            "(not formatted). A save that fails is shown in "

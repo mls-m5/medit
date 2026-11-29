@@ -61,8 +61,8 @@ struct ProjectSettings {
     /// "ctrl_keys": "medit" (Ctrl+key runs medit's shortcut before vim's
     /// command for it) or "vim".
     std::string ctrlKeys;
-    /// "autosave": "on" saves changed files a while after the last edit
-    /// (autosave_delay seconds); "off" (the default) does not.
+    /// "autosave": "on" (or unset, the default) saves changed files a while
+    /// after the last edit (autosave_delay seconds); "off" does not.
     std::string autosave;
     /// "autosave_delay": seconds; 0 for the default.
     size_t autosaveDelay = 0;

@@ -1303,8 +1303,9 @@ TEST_CASE("autosave saves after the last edit, and a failed save stays shown") {
         ss << file.rdbuf();
         return ss.str();
     };
+    // On by default.
     file_watch_test::write(f.project / ".medit.json",
-                           R"({"autosave": "on", "autosave_delay": 1})");
+                           R"({"autosave_delay": 1})");
     f.core.project().refreshNow();
     file_watch_test::write(f.project / "a.txt", "a\n");
     window.open(f.project / "a.txt");
@@ -1332,13 +1333,16 @@ TEST_CASE("autosave saves after the last edit, and a failed save stays shown") {
     EXPECT_EQ(read(f.project / "a.txt"), "xyza\n");
 }
 
-TEST_CASE("without autosave nothing is saved by itself") {
+TEST_CASE("with autosave off nothing is saved by itself") {
     file_watch_test::Fixture f;
     MockScreen screen;
     screen.mock_palette_1.expectNum(1);
     screen.mock_title_1.nice();
     auto window = MainWindow{f.core, screen, f.context};
     unsubscribeToLog();
+    file_watch_test::write(f.project / ".medit.json",
+                           R"({"autosave": "off", "autosave_delay": 1})");
+    f.core.project().refreshNow();
     file_watch_test::write(f.project / "a.txt", "a\n");
     window.open(f.project / "a.txt");
     window._env->key({Key::Text, 'i'});

@@ -396,8 +396,8 @@ void MainWindow::askToRemoveFile() {
 
 void MainWindow::scheduleAutosave() {
     const auto &settings = _env->core().project().settings();
-    if (settings.autosave != "on") {
-        return;
+    if (settings.autosave == "off") {
+        return; // On by default.
     }
     auto &context = _env->context();
     context.timer().cancel(_autosaveTimer);
