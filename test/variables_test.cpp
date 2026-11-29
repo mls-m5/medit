@@ -44,7 +44,12 @@ TEST_CASE("a cycle is an error and gives nothing") {
 TEST_CASE("too deep nesting is an error") {
     auto vars = Variables{};
     for (size_t i = 0; i < 20; ++i) {
-        vars.set("V" + std::to_string(i), "${V" + std::to_string(i + 1) + "}");
+        auto name = std::string{"V"};
+        name += std::to_string(i);
+        auto value = std::string{"${V"};
+        value += std::to_string(i + 1);
+        value += '}';
+        vars.set(std::move(name), std::move(value));
     }
     auto error = std::string{};
     EXPECT_EQ(vars.expand("${V0}", error), "");

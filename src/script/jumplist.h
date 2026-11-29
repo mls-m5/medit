@@ -43,6 +43,7 @@ struct JumpList {
         auto p = Entry{
             .editor = currentEditor,
             .path = currentEditor->path(),
+            .pos = {}, // Set by track()
         };
         track(p, *currentEditor);
 
