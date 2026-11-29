@@ -105,6 +105,18 @@ void NCursesScreen::init() {
     }
     ::raw();
     ::keypad(stdscr, true);
+    // Home and End as tmux and other terminals send them, which the
+    // terminfo entry (xterm: \EOH, \EOF) does not list.
+    for (auto [sequence, key] : {std::pair{"\033[1~", KEY_HOME},
+                                 std::pair{"\033[7~", KEY_HOME},
+                                 std::pair{"\033[H", KEY_HOME},
+                                 std::pair{"\033[4~", KEY_END},
+                                 std::pair{"\033[8~", KEY_END},
+                                 std::pair{"\033[F", KEY_END}}) {
+        if (::key_defined(sequence) <= 0) {
+            ::define_key(sequence, key);
+        }
+    }
     // Keys with modifiers that ncurses knows only by their terminfo names:
     // Ctrl+PageDown and Ctrl+PageUp switch buffers (terminals send Ctrl+Tab
     // as Tab).
