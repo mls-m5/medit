@@ -169,6 +169,12 @@ generate vim tests from real vim
     - [x] The wheel in popups' lists, "wheel_lines"
     - [ ] Smooth scrolling in the GUI (pixels, not lines), later: the GUI
           draws cells, so this needs a drawing change
+- [ ] Multiple cursors (as in VS Code, Sublime, Kakoune), later: add a
+      cursor above/below and at the next match of the word or selection
+      (Ctrl+D style), every edit and motion at each cursor; needs the
+      editor to keep several cursors and selections (TrackedPositions), the
+      engine to run a command per cursor in one undo step, and drawing of
+      each; think through how it meets vim's visual block (Ctrl+Q)
 - [ ] Vim (docs/vim-review.md): done the parser, the engine, normal,
       insert and visual mode (4 of 1483 generated cases differ). Left:
       modes made once per editor, the "keymap" setting (vim/standard), the
