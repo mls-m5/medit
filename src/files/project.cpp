@@ -251,9 +251,7 @@ std::shared_ptr<void> Project::subscribeToFiles(
 
 void Project::apply(ProjectFiles files) {
     _tv();
-    if (_settings.buildCommand.empty()) {
-        _settings.buildCommand = guessBuildCommand();
-    }
+    guessCommands();
     if (files.fellBack && !_files.fellBack) {
         if (_sourceKind == FileSourceKind::Changed) {
             logStatusMessage("Not a Git repository: no changed files");
@@ -379,17 +377,17 @@ Project::ProjectLanguage Project::guessProjectLanguage() const {
     return Unknown;
 }
 
-std::string Project::guessBuildCommand() {
+void Project::guessCommands() {
     _tv();
-    if (_fileSystem->stat(_settings.root / "CMakeLists.txt").exists) {
-        auto ss = std::ostringstream{};
-        ss << "cd " << _settings.root << " ; "
-           << " mkdir -p build/default ; "
-           << "cd build/default ; "
-              "cmake ../..  -DCMAKE_BUILD_TYPE=Debug "
-              "-DCMAKE_EXPORT_COMPILE_COMMANDS=1 ;"
-              " cmake --build .";
-        return ss.str();
+    if (!_fileSystem->stat(_settings.root / "CMakeLists.txt").exists) {
+        return;
     }
-    return {};
+    auto guess = [](std::string &command, std::string_view value) {
+        if (command.empty()) {
+            command = value;
+        }
+    };
+    guess(_settings.configureCommand, ProjectSettings::cmakeConfigure);
+    guess(_settings.buildCommand, ProjectSettings::cmakeBuild);
+    guess(_settings.testCommand, ProjectSettings::cmakeTest);
 }

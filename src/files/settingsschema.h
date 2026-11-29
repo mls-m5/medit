@@ -31,6 +31,8 @@ struct SettingInfo {
     std::string description;
     /// Can also be set for every project, in the global settings.
     bool global = false;
+    /// Can differ between the project's configurations ("configurations").
+    bool perConfiguration = false;
 
     /// Sets the setting in `settings` from its text, or to unset if empty.
     /// @return An error for a value it does not accept (which leaves the

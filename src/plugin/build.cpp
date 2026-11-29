@@ -1,4 +1,3 @@
-
 #include "plugin/build.h"
 #include "files/project.h"
 #include "script/ienvironment.h"
@@ -6,9 +5,77 @@
 #include "text/buffer.h"
 #include "views/console.h"
 #include "views/editor.h"
+#include <filesystem>
 
 namespace {
+
+/// A build or configure is running; a second one is refused.
 bool isBuilding = false;
+
+/// Expands `command` and runs it in `directory`, in the console, with
+/// `title` before it. `then` gets whether it succeeded (also if it could not
+/// start). Clears the console first if `clear`.
+void runInConsole(std::shared_ptr<IEnvironment> env,
+                  const std::string &title,
+                  const std::string &command,
+                  const std::filesystem::path &directory,
+                  bool clear,
+                  std::function<void(bool)> then) {
+#ifndef __EMSCRIPTEN__
+    auto error = std::string{};
+    auto expanded = commandVariables(*env).expand(command, error);
+    if (!error.empty()) {
+        env->console().buffer().pushBack(title + ": " + error);
+        env->showConsole(true);
+        if (then) {
+            then(false);
+        }
+        return;
+    }
+
+    auto console = Console{
+        .openingMessage =
+            FString{title + ": ", Palette::comment} + FString{expanded},
+        .command = Command::shell(expanded, directory),
+        .buffer = &env->console().buffer(),
+        .callback =
+            [then](int exitCode) {
+                if (then) {
+                    then(exitCode == 0);
+                }
+            },
+        .shouldClear = clear,
+    };
+    console.run(env);
+#endif
+}
+
+/// The build itself, after configuring if needed.
+void runBuild(std::shared_ptr<IEnvironment> env,
+              bool clear,
+              std::function<void(bool)> then) {
+    const auto &settings = env->project().settings();
+    runInConsole(env,
+                 "building",
+                 settings.buildCommand,
+                 settings.root,
+                 clear,
+                 [then](bool succeeded) {
+                     isBuilding = false;
+                     if (then) {
+                         then(succeeded);
+                     }
+                 });
+}
+
+} // namespace
+
+Variables commandVariables(IEnvironment &env) {
+    auto vars = env.project().settings().vars();
+    if (auto path = env.editor().path(); !path.empty()) {
+        vars.set("FILE", path.string());
+    }
+    return vars;
 }
 
 void build(std::shared_ptr<IEnvironment> env, std::function<void(bool)> then) {
@@ -17,41 +84,82 @@ void build(std::shared_ptr<IEnvironment> env, std::function<void(bool)> then) {
         env->statusMessage(FString{"already building..."});
         return;
     }
-    isBuilding = true;
 
-    auto &consoleBuffer = env->console().buffer();
-    consoleBuffer.pushBack(std::string{"trying to build..."});
-
-    auto &project = env->project();
-
-    auto root = project.settings().root;
-
-    if (project.settings().buildCommand.empty()) {
-        // TODO: Add guess with compile commands generation
-        consoleBuffer.pushBack("no build command specified. Aborting");
-        isBuilding = false; // Otherwise no later build could start.
+    const auto &settings = env->project().settings();
+    if (settings.buildCommand.empty()) {
+        env->console().buffer().pushBack("no build command specified. "
+                                         "Aborting");
         if (then) {
             then(true); // Nothing to build.
         }
         return;
     }
+    isBuilding = true;
 
-    auto command = project.settings().buildCommand;
+    // A new build directory is configured first.
+    auto error = std::string{};
+    const auto buildDir =
+        commandVariables(*env).expandPath("${BUILD_DIR}", settings.root, error);
+    auto code = std::error_code{};
+    if (!settings.configureCommand.empty() && error.empty() &&
+        !std::filesystem::exists(buildDir / "CMakeCache.txt", code)) {
+        auto weak = std::weak_ptr{env};
+        runInConsole(env,
+                     "configuring",
+                     settings.configureCommand,
+                     settings.root,
+                     true,
+                     [weak, then](bool succeeded) {
+                         auto env = weak.lock();
+                         if (!env || !succeeded) {
+                             isBuilding = false;
+                             if (then) {
+                                 then(false);
+                             }
+                             return;
+                         }
+                         runBuild(env, false, then);
+                     });
+        return;
+    }
+    runBuild(env, true, then);
+#endif
+}
 
-    auto console = Console{
-        .openingMessage =
-            FString{"trying to build: ", Palette::comment} + command,
-        .command = Command::shell(command, root),
-        .buffer = &env->console().buffer(),
-        .callback =
-            [then](int exitCode) {
-                isBuilding = false;
-                if (then) {
-                    then(exitCode == 0);
-                }
-            },
-    };
+void configure(std::shared_ptr<IEnvironment> env,
+               std::function<void(bool)> then) {
+#ifndef __EMSCRIPTEN__
+    if (isBuilding) {
+        env->statusMessage(FString{"already building..."});
+        return;
+    }
+    const auto &settings = env->project().settings();
+    if (settings.configureCommand.empty()) {
+        env->statusMessage(FString{"no configure command specified"});
+        return;
+    }
+    isBuilding = true;
+    runInConsole(env,
+                 "configuring",
+                 settings.configureCommand,
+                 settings.root,
+                 true,
+                 [then](bool succeeded) {
+                     isBuilding = false;
+                     if (then) {
+                         then(succeeded);
+                     }
+                 });
+#endif
+}
 
-    console.run(env);
+void test(std::shared_ptr<IEnvironment> env) {
+#ifndef __EMSCRIPTEN__
+    const auto &settings = env->project().settings();
+    if (settings.testCommand.empty()) {
+        env->statusMessage(FString{"no test command specified"});
+        return;
+    }
+    runInConsole(env, "testing", settings.testCommand, settings.root, true, {});
 #endif
 }

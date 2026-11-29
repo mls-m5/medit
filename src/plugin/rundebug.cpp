@@ -1,6 +1,7 @@
 #include "rundebug.h"
 #include "core/coreenvironment.h"
 #include "core/ijobqueue.h"
+#include "plugin/build.h"
 #include "plugin/idebugger.h"
 #include "script/ienvironment.h"
 #include "syntax/palette.h"
@@ -120,15 +121,20 @@ void debug(std::shared_ptr<IEnvironment> env) {
         return;
     }
 
-    debugger->command(env->project().settings().debug.command);
     {
+        const auto &settings = env->project().settings();
+        const auto vars = commandVariables(*env);
         auto error = std::string{};
-        const auto directory =
-            env->project().settings().debugWorkingDirectory(error);
+        auto command = vars.expand(settings.debug.command, error);
+        auto directory = std::filesystem::path{};
+        if (error.empty()) {
+            directory = settings.debugWorkingDirectory(vars, error);
+        }
         if (!error.empty()) {
-            print(error);
+            print("debug: " + error);
             return;
         }
+        debugger->command(command);
         debugger->workingDirectory(directory);
     }
     debugger->applicationOutputCallback(print);

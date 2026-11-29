@@ -85,6 +85,23 @@ bool ProjectSettings::load(std::filesystem::path projectFile) {
         }
     }
 
+    userVariables.clear();
+    if (auto it = json.find("variables");
+        it != json.end() && it->type == Json::Object) {
+        for (auto &variable : *it) {
+            const auto &builtIn = builtInVariables();
+            if (std::find(builtIn.begin(), builtIn.end(), variable.name) !=
+                builtIn.end()) {
+                logStatusMessage("variables: ",
+                                 variable.name,
+                                 " is set by medit, in ",
+                                 projectFile);
+                continue;
+            }
+            userVariables[variable.name] = variable.value;
+        }
+    }
+
     // Every setting is read again on each load, so that removing one from
     // the file resets it.
     for (auto &setting : settingsSchema()) {
@@ -101,26 +118,107 @@ bool ProjectSettings::load(std::filesystem::path projectFile) {
     return true;
 }
 
-std::filesystem::path ProjectSettings::debugWorkingDirectory(
-    std::string &error) const {
-    if (debug.workingDir.empty()) {
-        return {};
-    }
-    auto path = debug.workingDir;
-    if (path.is_relative() && !root.empty()) {
-        path = root / path;
-    }
+namespace {
+
+/// `path`, created if it does not exist. Empty on an error, with `error`
+/// saying why; `what` names the setting.
+std::filesystem::path createdDirectory(std::filesystem::path path,
+                                       const std::string &what,
+                                       std::string &error) {
     path = std::filesystem::absolute(path).lexically_normal();
     auto code = std::error_code{};
     if (!std::filesystem::is_directory(path, code)) {
         std::filesystem::create_directories(path, code);
         if (code || !std::filesystem::is_directory(path)) {
-            error = "could not create debug.working_dir " + path.string() +
+            error = "could not create " + what + " " + path.string() +
                     (code ? ": " + code.message() : "");
             return {};
         }
     }
     return path;
+}
+
+} // namespace
+
+const std::vector<std::string> &ProjectSettings::builtInVariables() {
+    static const auto names = std::vector<std::string>{
+        "PROJECT_DIR",
+        "SOURCE_DIR",
+        "CONFIGURATION",
+        "BUILD_DIR",
+        "BUILD_TYPE",
+        "WORKING_DIR",
+        "FILE",
+        "TARGET",
+        "TARGET_PATH",
+        "TEST",
+    };
+    return names;
+}
+
+Variables ProjectSettings::vars() const {
+    auto ret = Variables{};
+    for (auto &[name, value] : userVariables) {
+        ret.set(name, value);
+    }
+    ret.set("PROJECT_DIR", root.string());
+    ret.set("CONFIGURATION", configuration);
+    ret.set("BUILD_TYPE", buildType.empty() ? "Debug" : buildType);
+
+    // The directories absolute, so that they mean the same from any working
+    // directory; in this order, since each may use the one before.
+    auto directory = [&](const char *name,
+                         const std::string &value,
+                         const char *defaultValue) {
+        ret.set(name, value.empty() ? defaultValue : value);
+        auto error = std::string{};
+        auto path = ret.expandPath(ret.raw(name), root, error);
+        if (error.empty() && !path.empty()) {
+            ret.set(name, path.string());
+        }
+        // Else left as written: expanding a command reports the error.
+    };
+    directory("SOURCE_DIR", sourceDir, "${PROJECT_DIR}");
+    directory("BUILD_DIR", buildDir, "${PROJECT_DIR}/build/${CONFIGURATION}");
+    directory("WORKING_DIR", workingDir, "${BUILD_DIR}");
+    return ret;
+}
+
+std::filesystem::path ProjectSettings::workingDirectory(
+    const Variables &vars, std::string &error) const {
+    auto path = vars.expandPath("${WORKING_DIR}", root, error);
+    if (!error.empty()) {
+        return {};
+    }
+    if (!workingDir.empty()) {
+        return createdDirectory(path, "working_dir", error);
+    }
+    // The default, the build directory, is made by the build.
+    auto code = std::error_code{};
+    if (!path.empty() && std::filesystem::is_directory(path, code)) {
+        return path;
+    }
+    return root;
+}
+
+std::filesystem::path ProjectSettings::runDirectory(const Variables &vars,
+                                                    std::string &error) const {
+    if (runCommand.empty() || !workingDir.empty()) {
+        return workingDirectory(vars, error);
+    }
+    return root;
+}
+
+std::filesystem::path ProjectSettings::debugWorkingDirectory(
+    const Variables &vars, std::string &error) const {
+    if (debug.workingDir.empty()) {
+        return workingDirectory(vars, error);
+    }
+    auto path = vars.expandPath(debug.workingDir.string(), root, error);
+    if (!error.empty()) {
+        return {};
+    }
+    return createdDirectory(path, "debug.working_dir", error);
 }
 
 void ProjectSettings::save() {

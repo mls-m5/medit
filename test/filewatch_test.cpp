@@ -27,6 +27,7 @@
 #include <functional>
 #include <json/json.h>
 #include <optional>
+#include <sstream>
 #include <stdexcept>
 #include <thread>
 #include <vector>
@@ -538,7 +539,8 @@ TEST_CASE("the settings window writes .medit.json, which the editors follow") {
     EXPECT_TRUE(f.runUntil([&] { return editor->verticalByColumn(); }));
 
     key({Key::Down}); // ctrl_keys
-    key({Key::Down}); // build, after the Build heading
+    key({Key::Down}); // configure, after the Build heading
+    key({Key::Down}); // build
     key({Key::Text, '\n'});
     type("make -j8");
     EXPECT_FALSE(has("build")); // Not yet.
@@ -937,6 +939,59 @@ TEST_CASE("build and run work in the project root without changing ours") {
     ASSERT_EQ(std::filesystem::path{read(f.project / "ran.txt")}, f.project);
     ASSERT_EQ(std::filesystem::current_path(), before);
     window._env->consoleCommands().stopAll();
+}
+
+TEST_CASE("a build configures a new build directory first, with variables") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    // A configure that makes the cache, as CMake would.
+    file_watch_test::write(f.project / ".medit.json", R"({
+        "configure": "mkdir -p \"${BUILD_DIR}\" && touch \"${BUILD_DIR}/CMakeCache.txt\" && echo configure >> steps.txt",
+        "build": "echo build ${BUILD_TYPE} >> steps.txt",
+        "run": "pwd > ran.txt",
+        "working_dir": "${BUILD_DIR}/bin"
+    })");
+    f.core.project().refreshNow();
+    auto read = [](const std::filesystem::path &path) {
+        auto file = std::ifstream{path};
+        auto ss = std::ostringstream{};
+        ss << file.rdbuf();
+        return ss.str();
+    };
+    auto done = false;
+    ::build(window._env, [&](bool succeeded) { done = succeeded; });
+    EXPECT_TRUE(f.runUntil([&] { return done; }));
+    EXPECT_EQ(read(f.project / "steps.txt"), "configure\nbuild Debug\n");
+
+    // Configured now: only the build.
+    done = false;
+    ::build(window._env, [&](bool succeeded) { done = succeeded; });
+    EXPECT_TRUE(f.runUntil([&] { return done; }));
+    EXPECT_EQ(read(f.project / "steps.txt"),
+              "configure\nbuild Debug\nbuild Debug\n");
+
+    // working_dir is set, so run starts there, and it is created.
+    ::run(window._env, false);
+    const auto bin = f.project / "build" / "default" / "bin";
+    EXPECT_TRUE(f.runUntil([&] { return !read(bin / "ran.txt").empty(); }));
+    EXPECT_EQ(read(bin / "ran.txt"), bin.string() + "\n");
+    window._env->consoleCommands().stopAll();
+}
+
+TEST_CASE("a CMake project gets the CMake commands") {
+    file_watch_test::Fixture f;
+    file_watch_test::write(f.project / "CMakeLists.txt", "");
+    file_watch_test::write(f.project / ".medit.json", R"({"test": "mine"})");
+    f.core.project().refreshNow();
+    const auto &settings = f.core.project().settings();
+    EXPECT_EQ(settings.configureCommand,
+              std::string{ProjectSettings::cmakeConfigure});
+    EXPECT_EQ(settings.buildCommand, std::string{ProjectSettings::cmakeBuild});
+    EXPECT_EQ(settings.testCommand, "mine");
 }
 
 TEST_SUIT_END

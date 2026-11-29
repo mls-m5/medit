@@ -59,6 +59,8 @@
     STD_DEF(undo_major)                                                        \
     STD_DEF(redo)                                                              \
     STD_DEF(build)                                                             \
+    STD_DEF(configure)                                                         \
+    STD_DEF(test)                                                              \
     STD_DEF(run)                                                               \
     STD_DEF(quit)                                                              \
     STD_DEF(close_buffer)                                                      \

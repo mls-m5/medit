@@ -105,19 +105,57 @@ std::vector<SettingInfo> createSchema() {
     };
     ret.push_back(std::move(ctrlKeys));
 
-    ret.push_back(text("build",
-                       "Build",
-                       "The build command, run in the project's root.",
-                       &ProjectSettings::buildCommand));
-    ret.push_back(text("run",
-                       "Build",
-                       "The run command, run in the project's root.",
-                       &ProjectSettings::runCommand));
+    // Commands and paths may use ${NAME} variables, and differ between
+    // configurations.
+    auto perConfiguration = [&ret](SettingInfo setting) {
+        setting.perConfiguration = true;
+        ret.push_back(std::move(setting));
+    };
+    perConfiguration(text("configure",
+                          "Build",
+                          "Configures the build directory, run in "
+                          "${PROJECT_DIR}. A build runs it first if "
+                          "${BUILD_DIR} has no CMakeCache.txt.",
+                          &ProjectSettings::configureCommand));
+    perConfiguration(text("build",
+                          "Build",
+                          "The build command, run in ${PROJECT_DIR}.",
+                          &ProjectSettings::buildCommand));
+    perConfiguration(text("test",
+                          "Build",
+                          "Runs the tests, in ${PROJECT_DIR}.",
+                          &ProjectSettings::testCommand));
+    perConfiguration(text("run",
+                          "Build",
+                          "The run command: in ${PROJECT_DIR}, or in "
+                          "${WORKING_DIR} if working_dir is set.",
+                          &ProjectSettings::runCommand));
+
+    perConfiguration(text("source_dir",
+                          "Paths",
+                          "${SOURCE_DIR}: the top CMakeLists.txt. Default "
+                          "${PROJECT_DIR}.",
+                          &ProjectSettings::sourceDir));
+    perConfiguration(text("build_dir",
+                          "Paths",
+                          "${BUILD_DIR}: the build tree. Default "
+                          "${PROJECT_DIR}/build/${CONFIGURATION}.",
+                          &ProjectSettings::buildDir));
+    perConfiguration(text("build_type",
+                          "Paths",
+                          "${BUILD_TYPE}: CMAKE_BUILD_TYPE. Default Debug.",
+                          &ProjectSettings::buildType));
+    perConfiguration(text("working_dir",
+                          "Paths",
+                          "${WORKING_DIR}: where run, test and debug start "
+                          "(created if missing). Default ${BUILD_DIR}.",
+                          &ProjectSettings::workingDir));
 
     auto debugCommand = SettingInfo{};
     debugCommand.key = "debug.command";
     debugCommand.section = "Debug";
     debugCommand.description = "The program the debugger starts.";
+    debugCommand.perConfiguration = true;
     debugCommand.set = [](ProjectSettings &settings, const std::string &value) {
         settings.debug.command = value;
         return std::string{};
@@ -127,10 +165,13 @@ std::vector<SettingInfo> createSchema() {
     auto debugDirectory = SettingInfo{};
     debugDirectory.key = "debug.working_dir";
     debugDirectory.section = "Debug";
-    debugDirectory.description = "Where the debugged program runs.";
+    debugDirectory.description =
+        "Where the debugged program runs (created if missing). Default "
+        "${WORKING_DIR}.";
+    debugDirectory.perConfiguration = true;
     debugDirectory.set = [](ProjectSettings &settings,
                             const std::string &value) {
-        settings.debug.workingDir = value;
+        settings.debug.workingDir = std::filesystem::path{value};
         return std::string{};
     };
     ret.push_back(std::move(debugDirectory));

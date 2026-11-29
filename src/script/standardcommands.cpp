@@ -575,6 +575,12 @@ StandardCommands create() {
     DEF(build) {
         ::build(env);
     };
+    DEF(configure) {
+        ::configure(env);
+    };
+    DEF(test) {
+        ::test(env);
+    };
     DEF(run) {
         // Run only after a successful build. A weak reference, so a build in
         // progress does not keep a closed window alive.

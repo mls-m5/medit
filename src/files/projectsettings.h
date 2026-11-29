@@ -1,15 +1,33 @@
 #pragma once
 
+#include "files/variables.h"
 #include <cstddef>
 #include <filesystem>
+#include <map>
 #include <string>
+#include <string_view>
 #include <vector>
 
 struct ProjectSettings {
     std::filesystem::path root;
     std::filesystem::path settingsPath;
-    std::string buildCommand;
-    std::string runCommand;
+    /// The commands, as written: they may hold ${NAME} (see Variables).
+    std::string configureCommand; ///< "configure"
+    std::string buildCommand;     ///< "build"
+    std::string testCommand;      ///< "test"
+    std::string runCommand;       ///< "run"
+
+    /// The settable variables (see vars()), as written; empty for the
+    /// default.
+    std::string sourceDir;  ///< "source_dir": SOURCE_DIR
+    std::string buildDir;   ///< "build_dir": BUILD_DIR
+    std::string buildType;  ///< "build_type": BUILD_TYPE
+    std::string workingDir; ///< "working_dir": WORKING_DIR
+    /// "variables": the project's own variables.
+    std::map<std::string, std::string> userVariables;
+
+    /// The current configuration (see docs/build-configurations-design.md).
+    std::string configuration = "default";
     std::vector<std::string> flags;
     std::string formatCommand;
 
@@ -37,10 +55,31 @@ struct ProjectSettings {
 
     bool load(std::filesystem::path path);
 
-    /// debug.working_dir from the project's root, created if it does not
-    /// exist (e.g. build/default in a new checkout). Empty if it is not set,
-    /// or could not be created; then `error` says why.
-    std::filesystem::path debugWorkingDirectory(std::string &error) const;
+    /// The built-in variables (PROJECT_DIR, SOURCE_DIR, CONFIGURATION,
+    /// BUILD_DIR, BUILD_TYPE, WORKING_DIR) and the project's own. The
+    /// directories are absolute. FILE and the target's variables are added
+    /// by the caller.
+    Variables vars() const;
+
+    /// The names medit sets itself; "variables" cannot use them.
+    static const std::vector<std::string> &builtInVariables();
+
+    /// Where `run` starts: ${WORKING_DIR} if `run` is not set or
+    /// `working_dir` is, else the root (as before variables, for a `run`
+    /// that changes directory itself). See workingDirectory().
+    std::filesystem::path runDirectory(const Variables &vars,
+                                       std::string &error) const;
+
+    /// debug.working_dir, expanded and relative to the root, else
+    /// ${WORKING_DIR} (see workingDirectory()).
+    std::filesystem::path debugWorkingDirectory(const Variables &vars,
+                                                std::string &error) const;
+
+    /// ${WORKING_DIR}. Created if it is missing and set (working_dir); the
+    /// default (the build directory) is used only if it exists, else the
+    /// root. Empty on an error; then `error` says why.
+    std::filesystem::path workingDirectory(const Variables &vars,
+                                           std::string &error) const;
     void save();
 
     static std::filesystem::path findProject(std::filesystem::path fileInPath,
@@ -48,6 +87,15 @@ struct ProjectSettings {
 
     static std::vector<ProjectSettings> fetchRecentProjects();
     static void makeProjectAvailable(std::filesystem::path settingsPath);
+
+    /// The commands for a CMake project that sets none of its own.
+    static constexpr std::string_view cmakeConfigure =
+        "cmake -S \"${SOURCE_DIR}\" -B \"${BUILD_DIR}\" "
+        "-DCMAKE_BUILD_TYPE=${BUILD_TYPE} -DCMAKE_EXPORT_COMPILE_COMMANDS=ON";
+    static constexpr std::string_view cmakeBuild =
+        "cmake --build \"${BUILD_DIR}\" -j";
+    static constexpr std::string_view cmakeTest =
+        "ctest --test-dir \"${BUILD_DIR}\" --output-on-failure";
 
     static inline const std::string_view projectFileName = ".medit.json";
     // When the project files are named

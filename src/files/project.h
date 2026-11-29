@@ -143,9 +143,9 @@ private:
     // Set the current root
     // std::filesystem::path findRoot(std::filesystem::path) const;
 
-    /// When there is no build command provided. Try to guess what it could be
-    /// based on what files are in the project
-    std::string guessBuildCommand();
+    /// The CMake commands (ProjectSettings::cmakeBuild, ...) for those the
+    /// project does not set, if it has a CMakeLists.txt.
+    void guessCommands();
 
     /// Takes a new list in (GUI thread).
     void apply(ProjectFiles files);

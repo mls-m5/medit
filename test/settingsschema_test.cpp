@@ -201,22 +201,100 @@ TEST_CASE("the debug working directory is from the root, and created") {
     auto settings = ProjectSettings{};
     settings.root = file.directory;
     auto error = std::string{};
-    EXPECT_TRUE(settings.debugWorkingDirectory(error).empty());
+    // Not set: ${WORKING_DIR}, the build directory, which does not exist yet.
+    EXPECT_EQ(settings.debugWorkingDirectory(settings.vars(), error),
+              file.directory);
     EXPECT_EQ(error, "");
 
     settings.debug.workingDir = "build/default";
-    const auto path = settings.debugWorkingDirectory(error);
+    const auto path = settings.debugWorkingDirectory(settings.vars(), error);
     EXPECT_EQ(error, "");
     EXPECT_EQ(path, file.directory / "build" / "default");
     EXPECT_TRUE(std::filesystem::is_directory(path));
     // Again, when it exists.
-    EXPECT_EQ(settings.debugWorkingDirectory(error), path);
+    EXPECT_EQ(settings.debugWorkingDirectory(settings.vars(), error), path);
+
+    // Now the default, ${WORKING_DIR}, exists.
+    settings.debug.workingDir.clear();
+    EXPECT_EQ(settings.debugWorkingDirectory(settings.vars(), error), path);
+
+    // With variables.
+    settings.debug.workingDir = "${BUILD_DIR}/test";
+    EXPECT_EQ(settings.debugWorkingDirectory(settings.vars(), error),
+              path / "test");
 
     // A file in the way.
     std::ofstream{file.directory / "taken"} << "x";
     settings.debug.workingDir = "taken";
-    EXPECT_TRUE(settings.debugWorkingDirectory(error).empty());
+    EXPECT_TRUE(settings.debugWorkingDirectory(settings.vars(), error).empty());
     EXPECT_NE(error, "");
+}
+
+TEST_CASE("the built-in variables have defaults, and absolute directories") {
+    auto settings = ProjectSettings{};
+    settings.root = "/p";
+    auto vars = settings.vars();
+    auto error = std::string{};
+    EXPECT_EQ(vars.expand("${PROJECT_DIR}", error), "/p");
+    EXPECT_EQ(vars.expand("${SOURCE_DIR}", error), "/p");
+    EXPECT_EQ(vars.expand("${CONFIGURATION}", error), "default");
+    EXPECT_EQ(vars.expand("${BUILD_DIR}", error), "/p/build/default");
+    EXPECT_EQ(vars.expand("${BUILD_TYPE}", error), "Debug");
+    EXPECT_EQ(vars.expand("${WORKING_DIR}", error), "/p/build/default");
+
+    settings.configuration = "release";
+    settings.buildType = "Release";
+    settings.buildDir = "out/${CONFIGURATION}"; // Relative to the root
+    settings.workingDir = "${BUILD_DIR}/bin";
+    vars = settings.vars();
+    EXPECT_EQ(vars.expand("${BUILD_DIR}", error), "/p/out/release");
+    EXPECT_EQ(vars.expand("${BUILD_TYPE}", error), "Release");
+    EXPECT_EQ(vars.expand("${WORKING_DIR}", error), "/p/out/release/bin");
+    EXPECT_EQ(error, "");
+}
+
+TEST_CASE("the project's own variables are read, not over built-in ones") {
+    using namespace settings_schema_test;
+    auto home = TemporaryHome{};
+    auto file = TemporaryFile{R"({
+        "variables": {"DATA": "${SOURCE_DIR}/data", "BUILD_DIR": "/x"},
+        "run": "./medit ${DATA}"
+    })"};
+    auto settings = ProjectSettings{};
+    ASSERT_EQ(settings.load(file.path), true);
+    auto error = std::string{};
+    const auto vars = settings.vars();
+    EXPECT_EQ(vars.expand(settings.runCommand, error),
+              "./medit " + (file.directory / "data").string());
+    EXPECT_EQ(vars.expand("${BUILD_DIR}", error),
+              (file.directory / "build" / "default").string());
+
+    // Removing them from the file removes them.
+    std::ofstream{file.path} << "{}";
+    ASSERT_EQ(settings.load(file.path), true);
+    EXPECT_EQ(settings.userVariables.size(), 0);
+}
+
+TEST_CASE("run starts in the root if it is set without working_dir") {
+    using namespace settings_schema_test;
+    auto file = TemporaryFile{""};
+    auto settings = ProjectSettings{};
+    settings.root = file.directory;
+    std::filesystem::create_directories(file.directory / "build" / "default");
+    auto error = std::string{};
+
+    settings.runCommand = "cd build/default ; ./medit"; // As before
+    EXPECT_EQ(settings.runDirectory(settings.vars(), error), file.directory);
+
+    settings.workingDir = "build/default";
+    EXPECT_EQ(settings.runDirectory(settings.vars(), error),
+              file.directory / "build" / "default");
+
+    settings.workingDir.clear();
+    settings.runCommand.clear(); // From the run target
+    EXPECT_EQ(settings.runDirectory(settings.vars(), error),
+              file.directory / "build" / "default");
+    EXPECT_EQ(error, "");
 }
 
 TEST_SUIT_END
