@@ -52,6 +52,11 @@ private:
     std::filesystem::path _repository;
 };
 
+/// The line in the file (0-based, the new version) that line `line` of the
+/// diff text `diff` shows: a context or added line itself, a removed line
+/// where it was, a hunk header its first line. 0 above the first hunk.
+size_t gitDiffFileLine(std::string_view diff, size_t line);
+
 /// The diff of `file` from HEAD, staged and unstaged changes together.
 struct GitDiff {
     std::filesystem::path repository; ///< Empty outside a repository

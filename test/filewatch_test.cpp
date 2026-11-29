@@ -843,6 +843,10 @@ TEST_CASE("with the changed source, opening a project file shows its diff") {
     window.openProjectFile(f.project / "gone.txt");
     EXPECT_TRUE(&window.currentEditor()->buffer() == &shown);
 
+    // F2 goes from the diff to the file itself: here it is deleted.
+    window.gotoDefinition();
+    EXPECT_TRUE(&window.currentEditor()->buffer() == &shown);
+
     // A file without changes (not listed, but e.g. opened from elsewhere)
     // opens as a file.
     window.openProjectFile(f.project / "kept.txt");
@@ -856,6 +860,30 @@ TEST_CASE("with the changed source, opening a project file shows its diff") {
     project.source(FileSourceKind::Git);
     window.openProjectFile(f.project / "kept.txt");
     ASSERT_EQ(window.currentEditor()->buffer().text(), "kept\n");
+
+    // F2 in the diff of a changed file opens it on the line under the
+    // cursor.
+    file_watch_test::write(f.project / "kept.txt", "kept\nadded\n");
+    // Its buffer is open already, and follows the file first.
+    EXPECT_TRUE(f.runUntil([&] {
+        auto buffer = f.core.files().find(f.project / "kept.txt");
+        return buffer && buffer->text() == "kept\nadded\n";
+    }));
+    project.source(FileSourceKind::Changed);
+    project.refreshNow();
+    window.openProjectFile(f.project / "kept.txt");
+    {
+        auto *editor = window.currentEditor();
+        const auto text = editor->buffer().text();
+        ASSERT_NE(text.find("+added"), std::string::npos);
+        const auto added =
+            std::count(text.begin(), text.begin() + text.find("+added"), '\n');
+        editor->cursor({2, static_cast<size_t>(added)}); // On "added"
+        window.gotoDefinition();
+        EXPECT_EQ(window.currentEditor()->buffer().text(), "kept\nadded\n");
+        EXPECT_EQ(window.currentEditor()->cursor().y(), 1u);
+        EXPECT_EQ(window.currentEditor()->cursor().x(), 1u);
+    }
 }
 
 TEST_CASE("the git log view shows a commit on enter") {

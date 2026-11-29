@@ -10,6 +10,7 @@
 #include "views/editor.h"
 #include "views/mainwindow.h"
 #include <algorithm>
+#include <cctype>
 #include <functional>
 #include <optional>
 #include <string>
@@ -99,6 +100,39 @@ FString formatGitDiff(std::string_view diff) {
         lines.emplace_back(std::string{line}, format);
     }
     return FString::join(lines);
+}
+
+size_t gitDiffFileLine(std::string_view diff, size_t line) {
+    auto fileLine = size_t{0};
+    auto inHunk = false;
+    for (size_t i = 0; i <= line && !diff.empty(); ++i) {
+        const auto end = diff.find('\n');
+        const auto text = diff.substr(0, end);
+        diff.remove_prefix(end == std::string_view::npos ? diff.size()
+                                                         : end + 1);
+        if (text.starts_with("@@")) {
+            // "@@ -a,b +c,d @@": the new version starts at line c.
+            const auto plus = text.find('+');
+            if (plus != std::string_view::npos) {
+                auto start = size_t{0};
+                for (auto j = plus + 1;
+                     j < text.size() && std::isdigit(text[j]);
+                     ++j) {
+                    start = start * 10 + static_cast<size_t>(text[j] - '0');
+                }
+                fileLine = start > 0 ? start - 1 : 0;
+                inHunk = true;
+            }
+            continue;
+        }
+        if (i == line || !inHunk) {
+            continue;
+        }
+        if (!text.starts_with("-") && !text.starts_with("\\")) {
+            ++fileLine; // A context or added line.
+        }
+    }
+    return fileLine;
 }
 
 GitDiff gitDiffOf(ICommandRunner &runner, const std::filesystem::path &file) {

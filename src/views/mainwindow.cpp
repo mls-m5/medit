@@ -955,6 +955,17 @@ void MainWindow::closeEditor() {
 }
 
 void MainWindow::gotoDefinition() {
+    // In a diff view: the file itself, on the line under the cursor.
+    if (auto *editor = currentEditor()) {
+        if (auto *diff = dynamic_cast<GitDiffFile *>(editor->buffer().file())) {
+            const auto cursor = editor->cursor();
+            const auto line =
+                gitDiffFileLine(editor->buffer().text(), cursor.y());
+            const auto x = cursor.x() > 0 ? cursor.x() - 1 : 0; // The +/-
+            open(diff->file(), static_cast<int>(x), static_cast<int>(line));
+            return;
+        }
+    }
     for (auto &navigation : _env->core().plugins().get<INavigation>()) {
         if (navigation->gotoSymbol(_env)) {
             break;

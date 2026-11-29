@@ -177,4 +177,31 @@ TEST_CASE("diff lines get colors by kind") {
     ASSERT_EQ(lines.at(6).front().f, Palette::standard);
 }
 
+TEST_CASE("a line of a diff is found in the file") {
+    const auto diff = std::string{"diff --git a/x b/x\n" // 0
+                                  "--- a/x\n"
+                                  "+++ b/x\n"
+                                  "@@ -1,3 +1,3 @@\n"   // 3
+                                  " one\n"              // 4: line 0
+                                  "-two\n"              // 5: where line 1 is
+                                  "+TWO\n"              // 6: line 1
+                                  " three\n"            // 7: line 2
+                                  "@@ -10,2 +10,3 @@\n" // 8: line 9
+                                  " ten\n"              // 9: line 9
+                                  "+new\n"              // 10: line 10
+                                  "\\ No newline at end of file\n"
+                                  " eleven"}; // 12: line 11
+    EXPECT_EQ(gitDiffFileLine(diff, 0), 0u);
+    EXPECT_EQ(gitDiffFileLine(diff, 3), 0u);
+    EXPECT_EQ(gitDiffFileLine(diff, 4), 0u);
+    EXPECT_EQ(gitDiffFileLine(diff, 5), 1u);
+    EXPECT_EQ(gitDiffFileLine(diff, 6), 1u);
+    EXPECT_EQ(gitDiffFileLine(diff, 7), 2u);
+    EXPECT_EQ(gitDiffFileLine(diff, 8), 9u);
+    EXPECT_EQ(gitDiffFileLine(diff, 9), 9u);
+    EXPECT_EQ(gitDiffFileLine(diff, 10), 10u);
+    EXPECT_EQ(gitDiffFileLine(diff, 12), 11u);
+    EXPECT_EQ(gitDiffFileLine(diff, 100), 12u); // Past the end: after it
+}
+
 TEST_SUIT_END
