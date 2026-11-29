@@ -266,7 +266,10 @@ LspPlugin::Instance *LspPlugin::createInstance(std::filesystem::path path) {
     if (_core->project().settings().root.empty()) {
         return nullptr;
     }
-    auto config = LspConfiguration::getConfiguration(path);
+    auto error = std::string{};
+    const auto &settings = _core->project().settings();
+    auto config = LspConfiguration::getConfiguration(
+        path, settings.vars().expandPath("${BUILD_DIR}", settings.root, error));
     if (!config) {
         _unsupportedExtensions.push_back(path.extension());
         return nullptr;

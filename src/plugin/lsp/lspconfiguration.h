@@ -13,9 +13,10 @@ struct LspConfiguration {
     //    LspConfiguration() = default;
     ~LspConfiguration() = default;
 
-    // This is the entry point
+    // This is the entry point. clangd uses compile_commands.json in
+    // `buildDir` (the project's ${BUILD_DIR}) if it is there.
     static std::optional<LspConfiguration> getConfiguration(
-        std::filesystem::path path);
+        std::filesystem::path path, std::filesystem::path buildDir = {});
 
     std::string command;
 

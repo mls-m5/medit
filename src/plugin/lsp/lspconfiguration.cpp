@@ -19,10 +19,15 @@ std::filesystem::path locateClangCompileCommands() {
     return {};
 }
 
-std::string getClangLspCommand() {
+std::string getClangLspCommand(const std::filesystem::path &buildDir) {
     auto args = std::string{"--log=error "}; //   std::string{"--log=info "};
 
-    auto compileCommandsPath = locateClangCompileCommands();
+    auto code = std::error_code{};
+    auto compileCommandsPath =
+        !buildDir.empty() && std::filesystem::exists(
+                                 buildDir / "compile_commands.json", code)
+            ? buildDir
+            : locateClangCompileCommands();
 
     if (!compileCommandsPath.empty()) {
         args +=
@@ -45,7 +50,7 @@ std::string getRustLspCommand() {
 } // namespace
 
 std::optional<LspConfiguration> LspConfiguration::getConfiguration(
-    std::filesystem::path path) {
+    std::filesystem::path path, std::filesystem::path buildDir) {
     auto extension = path.extension();
 
     auto ret = std::optional<LspConfiguration>{};
@@ -57,7 +62,7 @@ std::optional<LspConfiguration> LspConfiguration::getConfiguration(
 
         if (isAnyCpp(path)) {
             ret = LspConfiguration{};
-            ret->command = getClangLspCommand();
+            ret->command = getClangLspCommand(buildDir);
             ret->isFileSupported = isAnyCpp;
             return ret;
         }
