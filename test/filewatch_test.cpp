@@ -820,6 +820,10 @@ TEST_CASE("with the changed source, opening a project file shows its diff") {
     // not listed.
     EXPECT_TRUE((project.files() ==
                  std::vector<std::filesystem::path>{f.project / "gone.txt"}));
+    // The locator still has every file, and opens the file itself.
+    const auto &all = project.allFiles();
+    EXPECT_TRUE(std::find(all.begin(), all.end(), f.project / "kept.txt") !=
+                all.end());
 
     // The tree names the source, also when it is opened after the switch.
     window.focusSidebar();

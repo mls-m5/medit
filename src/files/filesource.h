@@ -25,6 +25,9 @@ struct ProjectFiles {
     /// lists only some files, but a change in any directory of the
     /// repository can change the list. Absolute, sorted, unique.
     std::vector<Path> directories;
+    /// Every project file (as the Git source lists them), when `files` is
+    /// only a selection of them (the changed source): for the locator.
+    std::vector<Path> allFiles;
 
     bool operator==(const ProjectFiles &) const = default;
 };

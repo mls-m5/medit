@@ -188,7 +188,9 @@ MainWindow::MainWindow(CoreEnvironment &core,
         if (path.empty()) {
             return;
         }
-        openProjectFile(env().project().settings().root / path);
+        // The file itself, also with the changed source: diffs are opened
+        // from the tree.
+        open(env().project().settings().root / path);
     });
 
     _commandPalette->visible(false);

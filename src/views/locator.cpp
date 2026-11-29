@@ -16,7 +16,7 @@ QuickList::PopulateRetT Locator::populate() const {
     // list
     const auto &root = _project.settings().root;
     auto ret = PopulateRetT{};
-    for (auto &f : _project.files()) {
+    for (auto &f : _project.allFiles()) {
         // Project files lie below the root (the settings file may not).
         auto relative = f.lexically_relative(root);
         if (relative.empty() || *relative.begin() == "..") {

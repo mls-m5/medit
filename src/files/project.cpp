@@ -168,11 +168,29 @@ std::string Project::selectConfiguration(const std::string &name) {
     return {};
 }
 
+void Project::listAllFiles(FileSource *allSource,
+                           const std::filesystem::path &root,
+                           size_t limit,
+                           const std::filesystem::path &projectFile,
+                           ProjectFiles &files) {
+    if (!allSource) {
+        return;
+    }
+    auto all = allSource->list(root, limit);
+    finishProjectFiles(all, projectFile);
+    files.allFiles = std::move(all.files);
+}
+
 void Project::refreshNow() {
     _tv();
     loadProjectFile();
     auto files = _source->list(_settings.root, _fileLimit);
     finishProjectFiles(files, alwaysListed());
+    listAllFiles(_allSource.get(),
+                 _settings.root,
+                 _fileLimit,
+                 _settings.settingsPath,
+                 files);
     apply(std::move(files));
 }
 
@@ -185,6 +203,8 @@ void Project::refresh() {
     _refreshing = true;
     loadProjectFile();
     _jobQueue->addTask([source = _source,
+                        allSource = _allSource,
+                        projectFile = _settings.settingsPath,
                         generation = _sourceGeneration,
                         root = _settings.root,
                         settingsPath = alwaysListed(),
@@ -194,6 +214,7 @@ void Project::refresh() {
                         this] {
         auto files = source->list(root, limit);
         finishProjectFiles(files, settingsPath);
+        listAllFiles(allSource.get(), root, limit, projectFile, files);
         gui->addTask(
             [files = std::move(files), alive, generation, this]() mutable {
                 if (alive.expired()) {
@@ -225,12 +246,14 @@ void Project::source(FileSourceKind kind) {
     if (kind == _sourceKind) {
         return;
     }
+    _allSource.reset();
     switch (kind) {
     case FileSourceKind::Git:
         _source = createGitSource(*_runner, *_fileSystem);
         break;
     case FileSourceKind::Changed:
         _source = createChangedSource(*_runner, *_fileSystem);
+        _allSource = createGitSource(*_runner, *_fileSystem);
         break;
     case FileSourceKind::Directory:
         _source = createDirectorySource(*_fileSystem);

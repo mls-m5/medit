@@ -111,6 +111,13 @@ public:
         return _files.files;
     }
 
+    /// Every project file, also when files() is only the changed ones: what
+    /// the locator opens.
+    const std::vector<std::filesystem::path> &allFiles() const {
+        return _sourceKind == FileSourceKind::Changed ? _files.allFiles
+                                                      : _files.files;
+    }
+
     //! When in a cpp-file find the corresponding .h-file. And vice versa
     //! @return path to file if found or empty path if not found
     std::filesystem::path findSwitchHeader(std::filesystem::path);
@@ -152,6 +159,14 @@ private:
     /// project does not set, if it has a CMakeLists.txt.
     void guessCommands();
 
+    /// Lists every file with `allSource` into files.allFiles (any thread);
+    /// nothing if it is null.
+    static void listAllFiles(FileSource *allSource,
+                             const std::filesystem::path &root,
+                             size_t limit,
+                             const std::filesystem::path &projectFile,
+                             ProjectFiles &files);
+
     /// Takes a new list in (GUI thread).
     void apply(ProjectFiles files);
 
@@ -174,6 +189,8 @@ private:
     IFileSystem *_fileSystem = nullptr;
     ICommandRunner *_runner = nullptr;
     std::shared_ptr<FileSource> _source; // Shared with a running listing
+    /// For allFiles() when _source lists only some files; else null.
+    std::shared_ptr<FileSource> _allSource;
     FileSourceKind _sourceKind = FileSourceKind::Git;
     /// Increases when the source changes, so a listing made with the
     /// previous one is not applied.
