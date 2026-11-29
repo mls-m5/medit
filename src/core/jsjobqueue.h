@@ -10,10 +10,12 @@
 //! That means that in practice the javascript version is single treaded
 class JsJobQueue : public IJobQueue {
 public:
-    void addTask(std::function<void()>);
-    void work(bool shouldWait);
-    void start();
-    void stop();
+    void addTask(std::function<void()>) override;
+    /// Everything queued, on the browser's thread (never waits).
+    void work(bool shouldWait = true,
+              std::function<void()> afterWork = {}) override;
+    void start() override;
+    void stop() override;
 
 private:
     bool _isRunning = false;

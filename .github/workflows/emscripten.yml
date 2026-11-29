@@ -1,37 +1,62 @@
 name: Emscripten
 
-# Run this workflow every time a new commit pushed to your repository
-on: push
+# Builds medit for the browser (the SDL screen on a canvas) on every push;
+# from main it is also published on GitHub Pages. In the repository's
+# Settings > Pages, "Source" must be "GitHub Actions".
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  EMSDK_VERSION: 7.0.1
 
 jobs:
-  # Set the job key. The key is displayed as the job name
-  # when a job name is not provided
-  test-build:
-    # Name the Job
-    name: Test build
-    # Set the type of machine to run on
-    runs-on: ubuntu-20.04
-
+  build:
+    runs-on: ubuntu-latest
     steps:
-      # Checks out a copy of your repository on the ubuntu-latest machine
-      - name: Checkout code
-        uses: actions/checkout@v2
-      - name: Setup C++ environment
-        uses: kurocha/setup-cpp@v1
-      - name: Update recursive
-        run: git submodule update --recursive --init
-      - name: Build build-system
-        run: make -C matmake2
-      - name: Install emscripten
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install emsdk
         run: |
-          git clone https://github.com/emscripten-core/emsdk.git
-          emsdk/emsdk install latest
-          emsdk/emsdk activate latest
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$HOME/emsdk"
+          "$HOME/emsdk/emsdk" install "$EMSDK_VERSION"
+          "$HOME/emsdk/emsdk" activate "$EMSDK_VERSION"
 
-      - name: Build emscripten
+      - name: Configure
         run: |
-          source emsdk/emsdk_env.sh
-          matmake2/build/matmake2 -t em test
+          source "$HOME/emsdk/emsdk_env.sh"
+          emcmake cmake -S . -B build/emscripten -DCMAKE_BUILD_TYPE=Release
 
+      - name: Build
+        run: |
+          source "$HOME/emsdk/emsdk_env.sh"
+          cmake --build build/emscripten --target medit -j "$(nproc)"
 
+      - name: Collect the page
+        run: tools/web-site.sh build/emscripten site
 
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    concurrency:
+      group: pages
+      cancel-in-progress: true
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

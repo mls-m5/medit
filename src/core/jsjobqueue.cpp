@@ -15,21 +15,24 @@ void work(void *data) {
 } // namespace
 
 void JsJobQueue::addTask(std::function<void()> task) {
-    _tasks.push_back(task);
+    _tasks.push_back(std::move(task));
     if (!_isWaiting) {
         _isWaiting = true;
-
         emscripten_set_timeout(::work, 0, this);
-        EM_ASM(console.log("add task timeout"));
     }
 }
 
-void JsJobQueue::work(bool shouldWait) {
+void JsJobQueue::work(bool, std::function<void()> afterWork) {
+    // Tasks added meanwhile run too; each is taken off before it runs.
     while (!_tasks.empty()) {
-        _tasks.front()();
+        auto task = std::move(_tasks.front());
         _tasks.pop_front();
+        task();
     }
     _isWaiting = false;
+    if (afterWork) {
+        afterWork();
+    }
 }
 
 void JsJobQueue::start() {

@@ -1,5 +1,8 @@
 #include "build.cpp"
+#ifndef __EMSCRIPTEN__
+// Needs gdb in a process of its own: not in a browser.
 #include "gdbdebugger.cpp"
+#endif
 #include "genericformat.cpp"
 #include "git.cpp"
 #include "gitcommitinteraction.cpp"

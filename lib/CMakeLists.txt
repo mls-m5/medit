@@ -3,8 +3,9 @@ if (CMAKE_VERSION VERSION_GREATER_EQUAL "3.24.0")
                 cmake_policy(SET CMP0135 NEW)
 endif()
 
+# The GUI screen draws with it, also in a browser (SDL's emscripten port).
+add_subdirectory(matrix-screen)
 if (NOT EMSCRIPTEN)
-    add_subdirectory(matrix-screen)
     add_subdirectory(lsp-client)
 endif()
 

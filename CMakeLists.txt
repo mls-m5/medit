@@ -5,6 +5,13 @@ enable_testing()
 
 project(medit)
 
+if (EMSCRIPTEN)
+    # medit throws and catches: emscripten leaves exceptions out unless
+    # asked, for everything (lib/ too).
+    set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fexceptions")
+    set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} -fexceptions")
+endif()
+
 add_subdirectory(lib)
 
 
@@ -109,7 +116,9 @@ else()
     message(STATUS "PCRE2 not found: search uses std::regex")
 endif()
 
-add_subdirectory(test)
+if (NOT EMSCRIPTEN)
+    add_subdirectory(test)
+endif()
 
 # === medit ===================================================
 
@@ -156,15 +165,25 @@ file(
     )
 
 if (EMSCRIPTEN)
-    file(
-        COPY
-        index.html
-        DESTINATION
-        .
+    # A page of its own (web/shell.html around the canvas): medit.html,
+    # medit.js, medit.wasm and medit.data (the font and the palette, in
+    # emscripten's file system under /data).
+    set_target_properties(medit PROPERTIES SUFFIX ".html")
+    target_link_options(
+        medit
+        PRIVATE
+        -sUSE_SDL=2
+        -sUSE_SDL_TTF=2
+        -sALLOW_MEMORY_GROWTH=1
+        -sSTACK_SIZE=1048576
+        --shell-file ${CMAKE_SOURCE_DIR}/web/shell.html
+        "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/data/UbuntuMono-Regular.ttf@/data/UbuntuMono-Regular.ttf"
+        "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/data/oblivion.json@/data/oblivion.json"
         )
-
-    SET(CMAKE_CXX_FLAGS  "${CMAKE_CXX_FLAGS} -gsource-map ")
-    SET(CMAKE_EXE_LINKER_FLAGS  "${CMAKE_EXE_LINKER_FLAGS} --source-map-base http://localhost:8000/")
+    set_property(
+        TARGET medit
+        APPEND
+        PROPERTY LINK_DEPENDS ${CMAKE_SOURCE_DIR}/web/shell.html)
 endif()
 
 # === code playback ===================================================

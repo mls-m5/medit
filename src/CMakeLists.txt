@@ -25,7 +25,6 @@ target_link_libraries(
 
 # ------------------------- gui screen --------------------
 
-if (NOT EMSCRIPTEN)
 add_library(
     medit_sdl_screen
     STATIC
@@ -42,6 +41,9 @@ target_link_libraries(
     PRIVATE
         matrix-screen
     )
+if (EMSCRIPTEN)
+    # SDL and SDL_ttf from emscripten's ports.
+    target_compile_options(medit_sdl_screen PRIVATE -sUSE_SDL=2 -sUSE_SDL_TTF=2)
 endif()
 
 
@@ -109,15 +111,14 @@ target_link_libraries (
     medit_core
     medit_common
     medit_remote_screen
+    medit_sdl_screen
     )
 
 if (NOT EMSCRIPTEN)
     target_link_libraries (
         lib_medit
         PUBLIC
-        medit_sdl_screen
         medit_terminal_screen
-        medit_remote_screen
         )
 endif()
 

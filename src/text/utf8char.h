@@ -201,15 +201,15 @@ public:
     }
 
     operator std::string_view() const {
-        return std::string_view{_data.begin(), size()};
+        return std::string_view{_data.data(), size()};
     }
 
     operator std::string() const {
-        return std::string{_data.begin(), size()};
+        return std::string{_data.data(), size()};
     }
 
     std::string toString() const {
-        return std::string{_data.begin(), size()};
+        return std::string{_data.data(), size()};
     }
 
     std::string byteRepresentation() const {

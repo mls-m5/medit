@@ -19,19 +19,17 @@
 #include <string>
 #include <vector>
 
+#include "screen/guiscreen.h"
+
 #ifdef __EMSCRIPTEN__
 
 #include "core/jsjobqueue.h"
 #include "core/jstimer.h"
-#include "screen/htmlscreen.h"
+#include <emscripten.h>
 
-// using ScreenType = HtmlScreen;
+// One thread: the browser's. The queues and the timer run on its event loop.
 using QueueType = JsJobQueue;
 using TimerType = JsTimer;
-
-std::unique_ptr<HtmlScreen> createScreen() {
-    return std::make_unique<HtmlScreen>();
-}
 
 #else
 
@@ -39,7 +37,6 @@ std::unique_ptr<HtmlScreen> createScreen() {
 #include "remote/fifoconnection.h"
 #include "remote/tcpserver.h"
 #include "screen/deserializescreen.h"
-#include "screen/guiscreen.h"
 #include "screen/ncursesscreen.h"
 #include "screen/serializescreen.h"
 
@@ -47,11 +44,11 @@ std::unique_ptr<HtmlScreen> createScreen() {
 using QueueType = JobQueue;
 using TimerType = Timer;
 
+#endif
+
 std::unique_ptr<IGuiScreen> createScreen() {
     return createGuiScreen();
 }
-
-#endif
 
 namespace {
 
@@ -60,15 +57,13 @@ struct User {
     std::shared_ptr<IScreen> screen;
     std::shared_ptr<MainWindow> mainWindow;
 
-#ifdef __EMSCRIPTEN__
-    User(const Settings &settings, CoreEnvironment &core, Context &context) {
-        nativesScreen = std::make_unique<ScreenType>();
-    }
-#else
-
     User(const Settings &settings,
          CoreEnvironment &core,
          ThreadContext &context) {
+#ifdef __EMSCRIPTEN__
+        // In a browser: the SDL screen on the page's canvas.
+        nativeScreen = createScreen();
+#else
         if (settings.style == UiStyle::Terminal) {
             nativeScreen = std::make_unique<NCursesScreen>();
         }
@@ -93,9 +88,11 @@ struct User {
         else {
             nativeScreen = createScreen();
         }
+#endif
         setup(settings, core, context);
     }
 
+#ifndef __EMSCRIPTEN__
     User(std::shared_ptr<IConnection> conn,
          CoreEnvironment &core,
          const Settings &settings,
@@ -103,6 +100,7 @@ struct User {
         nativeScreen = std::make_unique<SerializeScreen>(conn);
         setup(settings, core, context);
     }
+#endif
 
     void setup(const Settings &settings,
                CoreEnvironment &core,
@@ -130,8 +128,6 @@ struct User {
             mainWindow->currentEditor()->removeEmptyUnsavedBufferHistory();
         }
     }
-
-#endif
 
     void handleEvents(const IScreen::EventListT &list) {
         for (auto &c : list) {
@@ -191,7 +187,9 @@ struct MainData {
     std::shared_ptr<ITimer> timer;
     std::shared_ptr<ITimer> guiLoopTimer;
     std::shared_ptr<ThreadContext> context;
+#ifndef __EMSCRIPTEN__
     std::unique_ptr<TcpServer> server;
+#endif
     std::vector<std::unique_ptr<User>> users;
 
     MainData() = default; // Static initialization
@@ -224,6 +222,7 @@ void MainData::start(const Settings &settings) {
     timer->start();
     jobQueue->start();
 
+#ifndef __EMSCRIPTEN__
     if (settings.style == UiStyle::TcpServer) {
         server = std::make_unique<TcpServer>(settings.port);
 
@@ -236,7 +235,9 @@ void MainData::start(const Settings &settings) {
             std::cout << "client connected..." << std::endl;
         });
     }
-    else {
+    else
+#endif
+    {
         users.push_back(std::make_unique<User>(settings, *core, *context));
     }
 }
@@ -255,7 +256,24 @@ void MainData::stop() {
 void MainData::loop() {
 
 #ifdef __EMSCRIPTEN__
-    guiQueue->start();
+    // The browser's main loop, each frame: what is queued, then a redraw
+    // and the screen's input and drawing.
+    emscripten_set_main_loop(
+        [] {
+            if (!mainData) {
+                return;
+            }
+            mainData->guiQueue->work(false);
+            for (auto &user : mainData->users) {
+                user->mainWindow->refreshScreen();
+                if (auto *gui =
+                        dynamic_cast<IGuiScreen *>(user->nativeScreen.get())) {
+                    gui->step();
+                }
+            }
+        },
+        0,
+        false);
 #else
     while (!medit::main::shouldQuit) {
         guiQueue->work(true, [this]() {

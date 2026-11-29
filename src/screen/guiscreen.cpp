@@ -1,4 +1,7 @@
 #include "guiscreen.h"
+// clang-format off
+#include "screen/sdlppcompat.h" // Before sdlpp's headers
+// clang-format on
 #include "core/profiler.h"
 #include "core/threadname.h"
 #include "sdlpp/rect.hpp"
@@ -13,9 +16,11 @@
 #include <thread>
 #include <vector>
 
-#ifndef __EMSCRIPTEN__
-
 #include "SDL2/SDL_keyboard.h"
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#include <emscripten/html5.h>
+#endif
 #include "core/os.h"
 #include "core/threadvalidation.h"
 #include "files/fontlocator.h"
@@ -193,7 +198,12 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
     GuiScreen &operator=(GuiScreen &&) = delete;
 
     GuiScreen(int width, int height, int fontSize) {
-
+#ifdef __EMSCRIPTEN__
+        // One thread: set up now; the page's main loop calls step().
+        if (auto error = setup(width, height, fontSize)) {
+            throw std::runtime_error{"could not open a window: " + *error};
+        }
+#else
         auto createMutex = std::mutex{};
         bool initialized = false;
         auto error = std::optional<std::string>{};
@@ -211,52 +221,16 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
             setThreadName("gui screen");
             // Rendering context needs to be created on the same thread as
             // it is used
-            _window = sdl::Window{"medit",
-                                  SDL_WINDOWPOS_CENTERED,
-                                  SDL_WINDOWPOS_CENTERED,
-                                  width * 8,
-                                  height * 8,
-                                  SDL_WINDOW_RESIZABLE | SDL_WINDOW_SHOWN};
-            auto fail = [&](std::string message) {
-                _renderer.reset();
-                _window.reset();
-                auto lock = std::lock_guard{createMutex};
-                error = std::move(message);
-                initialized = true;
-                createCondition.notify_one();
-            };
-            if (!_window.get()) {
-                fail(SDL_GetError());
-                return;
-            }
-            if (!hasVisibleVideoDriver()) {
-                // SDL falls back to an invisible driver when there is no
-                // display (e.g. a stale DISPLAY over SSH), which would leave
-                // the editor running where nobody can see it.
-                const auto *driver = SDL_GetCurrentVideoDriver();
-                fail(std::string{"no display found (SDL video driver: "} +
-                     (driver ? driver : "none") + ")");
-                return;
-            }
-            _renderer = sdl::Renderer{_window,
-                                      SDL_RENDERER_ACCELERATED,
-                                      0 * SDL_RENDERER_PRESENTVSYNC};
-            if (!_renderer.get()) {
-                fail(SDL_GetError());
-                return;
-            }
-            sdl::startTextInput();
-            _screen.emplace(width, height, fontPath(), fontSize);
-            _styles.resize(16);
-            resizeInternal(width, height);
-
+            auto failed = setup(width, height, fontSize);
             {
                 auto lock = std::lock_guard{createMutex};
+                error = failed;
                 initialized = true;
                 createCondition.notify_one();
             }
-
-            loop();
+            if (!failed) {
+                loop();
+            }
         });
 
         {
@@ -267,14 +241,78 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
             _thread.join();
             throw std::runtime_error{"could not open a window: " + *error};
         }
+#endif
     }
 
+    /// The window, renderer and font; the error if there is none.
+    std::optional<std::string> setup(int width, int height, int fontSize) {
+        _window = sdl::Window{"medit",
+                              SDL_WINDOWPOS_CENTERED,
+                              SDL_WINDOWPOS_CENTERED,
+                              width * 8,
+                              height * 8,
+                              SDL_WINDOW_RESIZABLE | SDL_WINDOW_SHOWN};
+        auto fail = [&](std::string message) {
+            _renderer.reset();
+            _window.reset();
+            return std::optional{std::move(message)};
+        };
+        if (!_window.get()) {
+            return fail(SDL_GetError());
+        }
+        if (!hasVisibleVideoDriver()) {
+            // SDL falls back to an invisible driver when there is no
+            // display (e.g. a stale DISPLAY over SSH), which would leave
+            // the editor running where nobody can see it.
+            const auto *driver = SDL_GetCurrentVideoDriver();
+            return fail(std::string{"no display found (SDL video driver: "} +
+                        (driver ? driver : "none") + ")");
+        }
+        _renderer = sdl::Renderer{
+            _window, SDL_RENDERER_ACCELERATED, 0 * SDL_RENDERER_PRESENTVSYNC};
+        if (!_renderer.get()) {
+            return fail(SDL_GetError());
+        }
+        sdl::startTextInput();
+        _screen.emplace(width, height, fontPath(), fontSize);
+        _styles.resize(16);
+        resizeInternal(width, height);
+#ifdef __EMSCRIPTEN__
+        // The whole page, and again when the browser window changes size.
+        fitBrowserWindow();
+        emscripten_set_resize_callback(
+            EMSCRIPTEN_EVENT_TARGET_WINDOW,
+            this,
+            false,
+            [](int, const EmscriptenUiEvent *, void *data) -> EM_BOOL {
+                static_cast<GuiScreen *>(data)->fitBrowserWindow();
+                return false;
+            });
+#endif
+        return std::nullopt;
+    }
+
+#ifdef __EMSCRIPTEN__
+    /// The canvas as large as the browser's window, the cells following.
+    void fitBrowserWindow() {
+        const auto w = EM_ASM_INT({ return window.innerWidth; });
+        const auto h = EM_ASM_INT({ return window.innerHeight; });
+        if (w <= 0 || h <= 0) {
+            return;
+        }
+        _window.size(w, h);
+        simulateWindowResizeEvent();
+    }
+#endif
+
     ~GuiScreen() override {
+#ifndef __EMSCRIPTEN__
         // Just make the guiloop run and exit, and class is
         // specified to avoid virtual function call in destructor
         GuiScreen::refresh();
         stop();
         _thread.join();
+#endif
     }
 
     void stop() {
@@ -574,37 +612,45 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
 
     void loop() {
         _tv();
-        // TODO: Refactor this to use sdls wating functions
-        using namespace std::literals;
         for (; _isRunning;) {
-            auto list = IScreen::EventListT{};
-
-            if (auto e = getInput(true);
-                !std::holds_alternative<NullEvent>(e)) {
-                list.push_back(std::move(e));
-            }
-            for (Event e;
-                 e = getInput(false), !std::holds_alternative<NullEvent>(e);) {
-                list.push_back(std::move(e));
-            }
-
-            if (!list.empty() && _callback) {
-                _callback(std::move(list));
-            }
-
-            if (!_functionList.empty()) {
-                auto lock = std::unique_lock{_functionMutex};
-                for (auto &f : _functionList) {
-                    f();
-                }
-                _functionList.clear();
-            }
-
-            if (_shouldRefresh) {
-                updateScreen(); // TODO: Only refresh when changes
-                _shouldRefresh = false;
-            }
+            step(true);
         }
+    }
+
+    /// Input, functions to call and drawing, once. `wait`: for input first
+    /// (on its own thread; not in a browser).
+    void step(bool wait) {
+        _tv();
+        auto list = IScreen::EventListT{};
+
+        if (auto e = getInput(wait); !std::holds_alternative<NullEvent>(e)) {
+            list.push_back(std::move(e));
+        }
+        for (Event e;
+             e = getInput(false), !std::holds_alternative<NullEvent>(e);) {
+            list.push_back(std::move(e));
+        }
+
+        if (!list.empty() && _callback) {
+            _callback(std::move(list));
+        }
+
+        if (!_functionList.empty()) {
+            auto lock = std::unique_lock{_functionMutex};
+            for (auto &f : _functionList) {
+                f();
+            }
+            _functionList.clear();
+        }
+
+        if (_shouldRefresh) {
+            updateScreen(); // TODO: Only refresh when changes
+            _shouldRefresh = false;
+        }
+    }
+
+    void step() override {
+        step(false);
     }
 
     Event getInput(bool wait) {
@@ -912,5 +958,3 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
 std::unique_ptr<IGuiScreen> createGuiScreen() {
     return std::make_unique<GuiScreen>(85, 40, 14);
 }
-
-#endif
