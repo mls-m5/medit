@@ -152,6 +152,18 @@ Steps 1–4 are the base; together they should take the differences from 677
 to well under half. Each step is one or a few commits with the regenerated
 list.
 
+## Known limitations
+
+Cases generated with vim that medit does differently, rare enough to leave
+(operator, 2026-11-29); `test/res/vimgen/known_differences.txt` lists them:
+
+- `ciw` on an empty line: vim takes the line break too and joins the line
+  with the one above (`dd.ciwX<esc>`).
+- `diw` on a line of only one character, then `yiw` and `P` on the empty
+  line it leaves (`diwyiwP`).
+- Where `u` puts the cursor after some combinations (`2dwciwX<esc>u`,
+  `ci(X<esc>ddu`): the text is right.
+
 ## Decisions (operator, 2026-11-29)
 
 - **A real parser and engine** for the vim parts of normal and visual mode,
