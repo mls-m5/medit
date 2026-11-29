@@ -42,5 +42,6 @@
 #include "form_test.cpp"
 #include "trackedposition_test.cpp"
 #include "utf8char_test.cpp"
+#include "variables_test.cpp"
 #include "vim_test.cpp"
 #include "wordsiterator_test.cpp"

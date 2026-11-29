@@ -20,6 +20,7 @@
 #include "files/project.cpp"
 #include "files/projectsettings.cpp"
 #include "files/settingsschema.cpp"
+#include "files/variables.cpp"
 #include "keys/event.cpp"
 #include "linux/filewatcher.cpp"
 #include "syntax/palette.cpp"
