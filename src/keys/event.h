@@ -122,12 +122,13 @@ public:
     void visit(Archive &arch);
 };
 
-/// The mouse wheel at (x, y): `lines` up (positive) or down (negative).
+/// The mouse wheel at (x, y): `steps` up (positive) or down (negative);
+/// the window decides how far a step goes ("wheel_lines").
 struct MouseWheelEvent {
 public:
     int x = -1;
     int y = -1;
-    int lines = 0;
+    int steps = 0;
 
     void visit(Archive &arch);
 };

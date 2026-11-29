@@ -179,7 +179,7 @@ struct User {
             mainWindow.mouseUp(ce->x, ce->y);
         }
         if (auto ce = std::get_if<MouseWheelEvent>(&e)) {
-            mainWindow.mouseWheel(ce->x, ce->y, ce->lines);
+            mainWindow.mouseWheel(ce->x, ce->y, ce->steps);
         }
     }
 };

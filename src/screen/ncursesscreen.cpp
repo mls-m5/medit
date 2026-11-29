@@ -57,9 +57,6 @@ const auto keytranslations = std::map<int, KeyTranslation>{
     {KEY_F(12), {Key::F12}},
 };
 
-/// Lines per step of the mouse wheel.
-constexpr int wheelLines = 3;
-
 void reducedPalette() {
     ::init_pair(Palette::standard, COLOR_WHITE, COLOR_BLACK);
     ::init_pair(Palette::selection, COLOR_BLUE, COLOR_WHITE);
@@ -382,10 +379,10 @@ Event NCursesScreen::getInput() {
         }
 
         if (event.bstate & BUTTON4_PRESSED) {
-            return MouseWheelEvent{event.x, event.y, wheelLines};
+            return MouseWheelEvent{event.x, event.y, 1};
         }
         if (event.bstate & BUTTON5_PRESSED) {
-            return MouseWheelEvent{event.x, event.y, -wheelLines};
+            return MouseWheelEvent{event.x, event.y, -1};
         }
         if (event.bstate & BUTTON1_PRESSED) {
             return MouseDownEvent{1, event.x, event.y};

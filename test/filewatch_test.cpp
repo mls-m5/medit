@@ -20,6 +20,7 @@
 #include "text/buffer.h"
 #include "text/cursorops.h"
 #include "views/editor.h"
+#include "views/commandpalette.h"
 #include "views/findbar.h"
 #include "views/mainwindow.h"
 #include "views/settingswindow.h"
@@ -605,8 +606,8 @@ TEST_CASE("global settings apply where the project does not set them") {
     auto *form = dynamic_cast<SettingsForm *>(window.popup()->content());
     ASSERT_NE(form, nullptr);
     // Editor and its three global settings, Paths and build_jobs, Files and
-    // the two autosave settings, Display and signs.
-    EXPECT_EQ(form->rows(), 11u);
+    // the two autosave settings, Display, wheel_lines and signs.
+    EXPECT_EQ(form->rows(), 12u);
 
     key({Key::Text, 'l'});
     key({Key::Text, 'l'}); // tab_width 6, created with its directory.
@@ -1994,6 +1995,40 @@ TEST_CASE("Alt+B sets bookmarks, Alt+N and Alt+P go through them") {
     EXPECT_EQ(line(), 1u);
     key({Key::KeyCombination, 'N', Modifiers::Alt});
     EXPECT_EQ(line(), 1u);
+}
+
+TEST_CASE("the wheel scrolls wheel_lines a step, and moves popup lists") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    window.resize(80, 20);
+    auto text = std::string{};
+    for (int i = 0; i < 100; ++i) {
+        text += std::to_string(i) + "\n";
+    }
+    file_watch_test::write(f.project / "a.txt", text);
+    file_watch_test::write(f.project / ".medit.json", R"({"wheel_lines": 5})");
+    f.core.project().refreshNow();
+    window.open(f.project / "a.txt");
+    auto *editor = window.currentEditor();
+    const auto x = static_cast<int>(editor->x() + 5);
+    const auto y = static_cast<int>(editor->y() + 3);
+    window.mouseWheel(x, y, -2); // Two steps down
+    EXPECT_EQ(editor->bufferView().yScroll(), 10u);
+    window.mouseWheel(x, y, 1);
+    EXPECT_EQ(editor->bufferView().yScroll(), 5u);
+
+    // In the palette: the selection moves a row a step.
+    window._env->key({Key::KeyCombination, 'P', Modifiers::Ctrl});
+    window.keyPress(window._env);
+    ASSERT_NE(window.popup(), nullptr);
+    window.mouseWheel(x, y, -2);
+    EXPECT_EQ(window._commandPalette->list().current(), 2u);
+    window.mouseWheel(x, y, 1);
+    EXPECT_EQ(window._commandPalette->list().current(), 1u);
 }
 
 TEST_SUIT_END

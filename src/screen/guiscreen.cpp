@@ -767,7 +767,7 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
             if (sdlEvent.wheel.y != 0) {
                 return MouseWheelEvent{mouseX / _screen->cache.charWidth,
                                        mouseY / _screen->cache.charHeight,
-                                       sdlEvent.wheel.y * 3};
+                                       sdlEvent.wheel.y};
             }
             break;
         }

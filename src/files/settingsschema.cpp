@@ -241,6 +241,29 @@ std::vector<SettingInfo> createSchema() {
     };
     ret.push_back(std::move(delay));
 
+    auto wheel = SettingInfo{};
+    wheel.key = "wheel_lines";
+    wheel.section = "Display";
+    wheel.type = SettingInfo::Type::Number;
+    wheel.defaultValue = "3";
+    wheel.min = 1;
+    wheel.max = 50;
+    wheel.description = "Lines a step of the mouse wheel scrolls.";
+    wheel.global = true;
+    wheel.set = [](ProjectSettings &settings, const std::string &value) {
+        settings.wheelLines = 0;
+        if (value.empty()) {
+            return std::string{};
+        }
+        auto number = parseNumber(value, 1, 50);
+        if (!number) {
+            return std::string{"wheel_lines is not a number from 1 to 50"};
+        }
+        settings.wheelLines = *number;
+        return std::string{};
+    };
+    ret.push_back(std::move(wheel));
+
     auto signs = SettingInfo{};
     signs.key = "signs";
     signs.section = "Display";

@@ -67,6 +67,9 @@ struct ProjectSettings {
     /// "signs": "unicode" (the default) or "ascii": how the annotations in
     /// the sign column are drawn.
     std::string signs;
+    /// "wheel_lines": lines a step of the mouse wheel scrolls; 0 for the
+    /// default (3).
+    size_t wheelLines = 0;
     /// "autosave_delay": seconds; 0 for the default.
     size_t autosaveDelay = 0;
 
