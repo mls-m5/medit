@@ -175,7 +175,7 @@ generate vim tests from real vim
 - [ ] Locator performance is really bad when opening large project
 - [x] Make ctrl+c work again
 - [x] restart_medit: start the same program again ("reload window")
-- [ ] Autosave (does not exist yet)
+- [x] Autosave ("autosave": "on"), and failed saves shown in the status line
 - [ ] Autocreate settings file with default settings to help user
 - [ ] When using git blame. Copy the formatting from the original document to the blamed document
 - [x] Create interaction for open previous projects
