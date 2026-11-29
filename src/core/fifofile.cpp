@@ -5,6 +5,9 @@
 #include <sys/stat.h>
 
 std::filesystem::path createFifo(std::filesystem::path path) {
+#ifdef __EMSCRIPTEN__
+    return path; // No other processes write to it in a browser.
+#endif
     if (std::filesystem::exists(path)) {
         std::filesystem::remove(path);
     }

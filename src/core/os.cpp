@@ -129,6 +129,9 @@ void quitSignalHandler(int) {
 } // namespace
 
 void setupSignals(std::function<void()> f) {
+    if constexpr (getOs() == Os::Emscripten) {
+        return; // No signals or threads in a browser: the page is closed.
+    }
     signal(SIGPIPE, SIG_IGN);
     signalCallback = std::move(f);
     if (quitPipe[0] >= 0 || ::pipe2(quitPipe, O_CLOEXEC) != 0) {

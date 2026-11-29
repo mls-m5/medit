@@ -268,8 +268,8 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
             return fail(std::string{"no display found (SDL video driver: "} +
                         (driver ? driver : "none") + ")");
         }
-        _renderer = sdl::Renderer{
-            _window, SDL_RENDERER_ACCELERATED, 0 * SDL_RENDERER_PRESENTVSYNC};
+        // Any driver (-1) that is accelerated; not waiting for vsync.
+        _renderer = sdl::Renderer{_window, -1, SDL_RENDERER_ACCELERATED};
         if (!_renderer.get()) {
             return fail(SDL_GetError());
         }

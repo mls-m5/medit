@@ -8,6 +8,16 @@
 #include <string_view>
 #include <thread>
 
+#ifdef __EMSCRIPTEN__
+
+// No threads and no other processes in a browser: nothing to listen to.
+struct FifoFileListener::Impl {
+    Impl(std::filesystem::path, FifoFileListener::CallbackT) {}
+    void close() {}
+};
+
+#else
+
 struct FifoFileListener::Impl {
     Impl(std::filesystem::path path, FifoFileListener::CallbackT f)
         : path{path}
@@ -52,6 +62,8 @@ struct FifoFileListener::Impl {
     bool isRunning = true;
     std::thread thread;
 };
+
+#endif
 
 FifoFileListener::FifoFileListener(std::filesystem::path path,
                                    CallbackT callback)
