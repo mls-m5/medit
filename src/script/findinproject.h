@@ -36,11 +36,16 @@ struct SearchFile {
 /// The results of `searcher` in `files`, at most `limit`; `truncated` says
 /// if there were more. Binary files (a NUL in the first 8 KB) and files
 /// over 4 MB are skipped. Stops early when `stop()` says so. Any thread.
-std::vector<SearchResult> searchFiles(const std::vector<SearchFile> &files,
-                                      const Searcher &searcher,
-                                      size_t limit,
-                                      bool &truncated,
-                                      const std::function<bool()> &stop = {});
+/// `progress` gets the results so far and the number of files searched,
+/// now and then (about five times a second).
+std::vector<SearchResult> searchFiles(
+    const std::vector<SearchFile> &files,
+    const Searcher &searcher,
+    size_t limit,
+    bool &truncated,
+    const std::function<bool()> &stop = {},
+    const std::function<void(const std::vector<SearchResult> &, size_t)>
+        &progress = {});
 
 /// Searches the project's files on the job thread and shows the results
 /// (see showResults); a new search stops the one before.

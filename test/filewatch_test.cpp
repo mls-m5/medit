@@ -1742,4 +1742,31 @@ TEST_CASE("select_target lists the current file's targets first") {
     EXPECT_EQ(shown.at(1), "app");
 }
 
+TEST_CASE("results that come in later keep the cursor where it is") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    auto first = std::vector<SearchResult>{
+        {f.project / "a.txt", 0, 0, 1, "a"},
+        {f.project / "a.txt", 3, 0, 1, "a"},
+    };
+    updateResults(window._env, "Find: a", "so far", first, f.project);
+    auto *editor = window.currentEditor();
+    auto *file = resultsFile(editor->buffer());
+    ASSERT_NE(file, nullptr);
+    EXPECT_EQ(editor->cursor().y(), file->lineOf(0)); // The first result
+    editor->cursor({editor->buffer(), 0, file->lineOf(1)});
+
+    auto more = first;
+    more.push_back({f.project / "b.txt", 0, 0, 1, "a"});
+    updateResults(window._env, "Find: a", "done", more, f.project);
+    EXPECT_TRUE(&window.currentEditor()->buffer() == &editor->buffer());
+    EXPECT_EQ(resultsFile(editor->buffer())->results().size(), 3u);
+    EXPECT_EQ(editor->cursor().y(), file->lineOf(1)); // Still there
+    EXPECT_EQ(std::string{editor->buffer().lineAt(0)}, "done");
+}
+
 TEST_SUIT_END

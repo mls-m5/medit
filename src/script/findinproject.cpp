@@ -4,6 +4,7 @@
 #include "files/project.h"
 #include "text/buffer.h"
 #include <atomic>
+#include <chrono>
 #include <fstream>
 #include <sstream>
 
@@ -123,18 +124,32 @@ bool matchesFileFilter(const std::string &filter,
     return included;
 }
 
-std::vector<SearchResult> searchFiles(const std::vector<SearchFile> &files,
-                                      const Searcher &searcher,
-                                      size_t limit,
-                                      bool &truncated,
-                                      const std::function<bool()> &stop) {
+std::vector<SearchResult> searchFiles(
+    const std::vector<SearchFile> &files,
+    const Searcher &searcher,
+    size_t limit,
+    bool &truncated,
+    const std::function<bool()> &stop,
+    const std::function<void(const std::vector<SearchResult> &, size_t)>
+        &progress) {
     auto ret = std::vector<SearchResult>{};
     truncated = false;
     auto matches = std::vector<SearchMatch>{};
+    auto lastProgress = std::chrono::steady_clock::now();
+    auto done = size_t{0};
     for (auto &file : files) {
         if (stop && stop()) {
             return {};
         }
+        if (progress) {
+            using namespace std::chrono_literals;
+            const auto now = std::chrono::steady_clock::now();
+            if (now - lastProgress > 200ms) {
+                lastProgress = now;
+                progress(ret, done);
+            }
+        }
+        ++done;
         auto text = file.text ? file.text : readText(file.path);
         if (!text) {
             continue;
@@ -200,10 +215,43 @@ void findInProject(std::shared_ptr<IEnvironment> env, ProjectSearch search) {
     env->context().jobQueue().addTask(
         [weak, files = std::move(files), searcher, generation, search, root] {
             auto truncated = false;
-            auto results =
-                searchFiles(files, *searcher, maxResults, truncated, [&] {
-                    return searchGeneration != generation;
+            // What is found so far, now and then.
+            auto progress = [&](const std::vector<SearchResult> &sofar,
+                                size_t done) {
+                auto env = weak.lock();
+                if (!env) {
+                    return;
+                }
+                env->context().guiQueue().addTask([weak,
+                                                   sofar,
+                                                   done,
+                                                   generation,
+                                                   search,
+                                                   root,
+                                                   count =
+                                                       files.size()]() mutable {
+                    auto env = weak.lock();
+                    if (!env || searchGeneration != generation) {
+                        return;
+                    }
+                    updateResults(env,
+                                  "Find: " + search.query,
+                                  "Finding \"" + search.query +
+                                      "\": " + std::to_string(done) + " of " +
+                                      std::to_string(count) + " files, " +
+                                      std::to_string(sofar.size()) +
+                                      " matches so far...",
+                                  std::move(sofar),
+                                  root);
                 });
+            };
+            auto results = searchFiles(
+                files,
+                *searcher,
+                maxResults,
+                truncated,
+                [&] { return searchGeneration != generation; },
+                progress);
             if (searchGeneration != generation) {
                 return; // A newer search.
             }
@@ -254,11 +302,11 @@ void findInProject(std::shared_ptr<IEnvironment> env, ProjectSearch search) {
                     header += "; stopped at " + std::to_string(maxResults);
                 }
                 const auto shown = results.size();
-                showResults(env,
-                            "Find: " + search.query,
-                            header,
-                            std::move(results),
-                            root);
+                updateResults(env,
+                              "Find: " + search.query,
+                              header,
+                              std::move(results),
+                              root);
                 env->statusMessage(
                     FString{shown ? std::to_string(shown) + " matches"
                                   : "no matches for " + search.query});

@@ -40,6 +40,9 @@ public:
     const std::vector<SearchResult> &results() const {
         return _results;
     }
+    /// New results (more came, see updateResults).
+    void reset(std::vector<SearchResult> results, std::vector<size_t> lineOf);
+
     /// The result shown on line `line` of the view, if it shows one.
     std::optional<size_t> resultAt(size_t line) const;
     /// The line of the view that shows result `index`.
@@ -69,6 +72,15 @@ void showResults(std::shared_ptr<IEnvironment> env,
                  const std::string &header,
                  std::vector<SearchResult> results,
                  const std::filesystem::path &root);
+
+/// As showResults, but a view already open with `title` gets the new
+/// results in place, its cursor kept (for results that come in while a
+/// search runs).
+void updateResults(std::shared_ptr<IEnvironment> env,
+                   const std::string &title,
+                   const std::string &header,
+                   std::vector<SearchResult> results,
+                   const std::filesystem::path &root);
 
 /// The word (letters, digits, _) at the cursor of `editor`, or empty.
 std::string wordUnderCursor(class Editor &editor);

@@ -152,7 +152,7 @@ generate vim tests from real vim
     - [x] Results view (Enter/F2 to open, F8/Shift+F8 next/previous)
     - [x] Find in project (Alt+F; file filter with globs, job thread, open
           buffers' unsaved text, binary and large files skipped)
-    - [ ] Results stream in as files are searched (now shown when done)
+    - [x] Results stream in as files are searched
     - [x] Results' positions follow edits of open files
     - [x] Find references (F12, LSP textDocument/references; without a
           language server a whole-word find in project); not tried with a

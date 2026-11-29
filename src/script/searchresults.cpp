@@ -4,7 +4,9 @@
 #include "script/gitdiff.h"
 #include "syntax/palette.h"
 #include "text/buffer.h"
+#include "text/cursorops.h"
 #include "views/editor.h"
+#include "views/mainwindow.h"
 #include <algorithm>
 #include <cctype>
 #include <fstream>
@@ -57,6 +59,14 @@ ResultsFile::ResultsFile(std::string title,
     , _results{std::move(results)}
     , _lineOf{std::move(lineOf)} {}
 
+void ResultsFile::reset(std::vector<SearchResult> results,
+                        std::vector<size_t> lineOf) {
+    _results = std::move(results);
+    _lineOf = std::move(lineOf);
+    _positions.clear();
+    current.reset();
+}
+
 Position ResultsFile::position(size_t index) const {
     if (index < _positions.size() && _positions[index].buffer()) {
         return _positions[index].pos();
@@ -108,6 +118,49 @@ void showResults(std::shared_ptr<IEnvironment> env,
         file->track(*env);
         env->editor().cursor(
             Cursor{env->editor().buffer(), 0, file->lineOf(0)});
+    }
+}
+
+void updateResults(std::shared_ptr<IEnvironment> env,
+                   const std::string &title,
+                   const std::string &header,
+                   std::vector<SearchResult> results,
+                   const std::filesystem::path &root) {
+    auto buffer = env->core().files().findReadOnly(title);
+    auto *file = buffer ? resultsFile(*buffer) : nullptr;
+    if (!file) {
+        showResults(env, title, header, std::move(results), root);
+        return;
+    }
+    auto lineOf = std::vector<size_t>{};
+    auto text = formatResults(header, results, root, lineOf);
+    // The cursors of the editors showing it stay on their lines.
+    auto &editors = env->mainWindow()._editors;
+    auto lines = std::vector<size_t>{};
+    for (auto &editor : editors) {
+        lines.push_back(&editor->buffer() == buffer.get() ? editor->cursor().y()
+                                                          : 0);
+    }
+    buffer->clear();
+    buffer->history().clear();
+    insert(buffer->end(), text);
+    buffer->isColorsOld(false);
+    buffer->isChanged(false);
+    file->reset(std::move(results), std::move(lineOf));
+    file->track(*env);
+    for (size_t i = 0; i < editors.size(); ++i) {
+        auto &editor = *editors[i];
+        if (&editor.buffer() == buffer.get()) {
+            // Not on a result yet (none had come): the first one.
+            if (!file->resultAt(lines[i]) && !file->results().empty()) {
+                lines[i] = file->lineOf(0);
+            }
+            const auto y =
+                std::min(lines[i],
+                         buffer->lines().empty() ? size_t{0}
+                                                 : buffer->lines().size() - 1);
+            editor.cursor(Cursor{*buffer, 0, y});
+        }
     }
 }
 
