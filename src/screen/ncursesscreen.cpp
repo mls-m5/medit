@@ -45,7 +45,8 @@ const auto keytranslations = std::map<int, KeyTranslation>{
     {KEY_F(3), {Key::F3}},
     {KEY_F(4), {Key::F4}},
     {KEY_F(5), {Key::F5}},
-    {KEY_F(29), {Key::F5, {}, Modifiers::Ctrl}}, // Ctrl+F5 in xterm
+    {KEY_F(29), {Key::F5, {}, Modifiers::Ctrl}},  // Ctrl+F5 in xterm
+    {KEY_F(20), {Key::F8, {}, Modifiers::Shift}}, // Shift+F8 in xterm
     {KEY_F(6), {Key::F6}},
     {KEY_F(7), {Key::F7}},
     {KEY_F(8), {Key::F8}},

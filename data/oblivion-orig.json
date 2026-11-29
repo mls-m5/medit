@@ -43,6 +43,12 @@
   ,"secondary-cursor"            :{"foreground":"aluminium4-3-blend"}
   ,"current-line"                :{"background":"aluminium5"}
   ,"line-numbers"                :{"foreground":"aluminium5" ,"background":"#black"}
+  ,"sign-error":{"foreground":"scarletred1" ,"background":"#black"}
+  ,"sign-warning":{"foreground":"orange1" ,"background":"#black"}
+  ,"sign-note":{"foreground":"aluminium4" ,"background":"#black"}
+  ,"sign-breakpoint":{"foreground":"scarletred1" ,"background":"#black"}
+  ,"sign-running":{"foreground":"butter1" ,"background":"#black"}
+  ,"running-line":{"background":"chocolate3"}
   ,"draw-spaces"                 :{"foreground":"aluminium4"}
   ,"background-pattern"          :{"background":"aluminium6-5-blend"}
 

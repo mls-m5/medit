@@ -64,6 +64,9 @@ struct ProjectSettings {
     /// "autosave": "on" (or unset, the default) saves changed files a while
     /// after the last edit (autosave_delay seconds); "off" does not.
     std::string autosave;
+    /// "signs": "unicode" (the default) or "ascii": how the annotations in
+    /// the sign column are drawn.
+    std::string signs;
     /// "autosave_delay": seconds; 0 for the default.
     size_t autosaveDelay = 0;
 

@@ -32,6 +32,9 @@ public:
     size_t numberWidth() const;
 
     void showLines(bool value);
+    bool showLines() const {
+        return _showLines;
+    }
 
     /// Columns between tab stops.
     void tabWidth(size_t);
@@ -43,6 +46,12 @@ public:
     /// with errors. The column is reserved while it is shown, also when all
     /// lines fit, so that lines do not rewrap when the text grows.
     void showScrollbar(bool value);
+
+    /// Signs as letters (E, W, B, >) instead of symbols, for terminals that
+    /// draw the symbols two columns wide ("signs": "ascii").
+    void asciiSigns(bool value) {
+        _asciiSigns = value;
+    }
 
     /// Whether `screenX` (in window coordinates) is the scroll indicator's
     /// column.
@@ -98,6 +107,7 @@ private:
     size_t _tabWidth = defaultTabWidth;
     bool _showLines = false;
     bool _showScrollbar = false;
+    bool _asciiSigns = false;
     size_t _numberWidth = 3;
     //    bool _shouldWrap = false;
     size_t _maxWrapLength = 80;

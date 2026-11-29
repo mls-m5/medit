@@ -602,8 +602,8 @@ TEST_CASE("global settings apply where the project does not set them") {
     auto *form = dynamic_cast<SettingsForm *>(window.popup()->content());
     ASSERT_NE(form, nullptr);
     // Editor and its three global settings, Paths and build_jobs, Files and
-    // the two autosave settings.
-    EXPECT_EQ(form->rows(), 9u);
+    // the two autosave settings, Display and signs.
+    EXPECT_EQ(form->rows(), 11u);
 
     key({Key::Text, 'l'});
     key({Key::Text, 'l'}); // tab_width 6, created with its directory.
@@ -1426,6 +1426,65 @@ TEST_CASE("Ctrl+Tab goes through the recent buffers, taken after a moment") {
     EXPECT_EQ(window.popup(), nullptr);
     f.runFor(std::chrono::milliseconds{1300});
     EXPECT_EQ(shown(), "c\n");
+}
+
+TEST_CASE("F8 and show_annotations go through the errors and warnings") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    auto key = [&](KeyEvent event) {
+        window._env->key(event);
+        window.keyPress(window._env);
+    };
+    file_watch_test::write(f.project / "a.txt", "0\n1\n2\n3\n4\n5\n");
+    window.open(f.project / "a.txt");
+    auto &buffer = window.currentEditor()->buffer();
+    auto annotate = [&](DiagnosticType type, size_t line, std::string text) {
+        buffer.diagnostics().push({
+            .type = type,
+            .source = "test",
+            .message = std::move(text),
+            .range = {{0, line}, {0, line}},
+        });
+    };
+    annotate(DiagnosticType::Error, 4, "bad");
+    annotate(DiagnosticType::Warning, 2, "careful");
+    annotate(DiagnosticType::Breakpoint, 3, ""); // Not one to go to.
+    auto line = [&] { return window.currentEditor()->cursor().y(); };
+
+    key({Key::F8});
+    EXPECT_EQ(line(), 2u);
+    key({Key::F8});
+    EXPECT_EQ(line(), 4u);
+    key({Key::F8}); // Around the end.
+    EXPECT_EQ(line(), 2u);
+    key({Key::F8, {}, Modifiers::Shift});
+    EXPECT_EQ(line(), 4u);
+
+    // The cursor's line: its message in the status line.
+    auto status = std::string{};
+    screen.mock_cursorStyle_1.nice();
+    screen.mock_cursor_2.nice();
+    screen.mock_draw_3.nice();
+    screen.mock_draw_3.onCall([&](size_t, size_t y, FStringView text) {
+        if (y == window.height() - 1) {
+            status += static_cast<std::string>(FString{text});
+        }
+    });
+    window.resize(80, 20);
+    window._statusMessage = {};
+    window.draw(screen);
+    EXPECT_NE(status.find("bad"), std::string::npos);
+
+    StandardCommands::get().namedCommands.at("show_annotations").f(window._env);
+    ASSERT_NE(window.popup(), nullptr);
+    key({Key::Down}); // careful, then bad: the second
+    key({Key::Text, '\n'});
+    EXPECT_EQ(window.popup(), nullptr);
+    EXPECT_EQ(line(), 4u);
 }
 
 TEST_SUIT_END

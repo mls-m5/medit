@@ -107,6 +107,14 @@ public:
         scrollbarError,      // Error marks on the track
         scrollbarThumbError, // Error marks on the thumb
 
+        // The sign column (see annotationKind) and annotated lines.
+        signError,
+        signWarning,
+        signNote,
+        signBreakpoint,
+        signRunning,
+        runningLine, ///< Where the debugger stopped: the whole line
+
         /// Styles from here on are free for other uses.
         firstFree = 32,
     };

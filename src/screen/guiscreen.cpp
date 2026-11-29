@@ -676,6 +676,12 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
             //                return NullEvent{};
             //            }
 
+            // Shift+F8 (the previous annotation).
+            if (keyEvent.key == Key::F8 && (sdl::modState() & KMOD_SHIFT)) {
+                keyEvent.modifiers = static_cast<Modifiers>(
+                    static_cast<int>(keyEvent.modifiers) |
+                    static_cast<int>(Modifiers::Shift));
+            }
             // Ctrl+Shift+Tab: the one shortcut with Shift (the previous
             // buffer); elsewhere Shift is in the text itself.
             if (keyEvent.key == Key::Tab &&

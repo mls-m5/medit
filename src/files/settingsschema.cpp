@@ -241,6 +241,22 @@ std::vector<SettingInfo> createSchema() {
     };
     ret.push_back(std::move(delay));
 
+    auto signs = SettingInfo{};
+    signs.key = "signs";
+    signs.section = "Display";
+    signs.type = SettingInfo::Type::Choice;
+    signs.defaultValue = "unicode";
+    signs.choices = {"unicode", "ascii"};
+    signs.description = "The signs left of the line numbers: symbols (● ✖ "
+                        "▲ ▶), or letters (B E W >) where a terminal draws "
+                        "the symbols two columns wide.";
+    signs.global = true;
+    signs.set = [](ProjectSettings &settings, const std::string &value) {
+        settings.signs = value;
+        return std::string{};
+    };
+    ret.push_back(std::move(signs));
+
     return ret;
 }
 

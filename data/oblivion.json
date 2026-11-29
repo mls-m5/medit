@@ -91,6 +91,29 @@
             "foreground": "scarletred1",
             "background": "aluminium5"
         },
+        "sign-error": {
+            "foreground": "scarletred1",
+            "background": "#black"
+        },
+        "sign-warning": {
+            "foreground": "orange1",
+            "background": "#black"
+        },
+        "sign-note": {
+            "foreground": "aluminium4",
+            "background": "#black"
+        },
+        "sign-breakpoint": {
+            "foreground": "scarletred1",
+            "background": "#black"
+        },
+        "sign-running": {
+            "foreground": "butter1",
+            "background": "#black"
+        },
+        "running-line": {
+            "background": "chocolate3"
+        },
         "search-match": {
             "foreground": "aluminium1",
             "background": "chameleon3"

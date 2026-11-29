@@ -161,6 +161,7 @@ generate vim tests from real vim
       cases) in parallel, each in its own process (so that badly isolated
       modules can be tested), collect the output so that it is printed in
       order, one program still
+- [ ] A click in the console (in the terminal) should give it the focus
 - [ ] Run targets: a file's tests first in select_target (now only marked
       "this file"); list suites when a test is expanded instead of when the
       list opens

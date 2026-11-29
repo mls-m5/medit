@@ -22,6 +22,7 @@
 #include "syntax/basichighligting.h"
 #include "syntax/iformat.h"
 #include "syntax/palette.h"
+#include "text/annotations.h"
 #include "text/cursorops.h"
 #include "text/cursorrangeops.h"
 #include "text/fstring.h"
@@ -60,6 +61,12 @@ StaticCommandRegister MainWindowReg{{
     {"select_configuration",
      [](auto &&env) { env->mainWindow().selectConfiguration(); }},
     {"select_target", [](auto &&env) { env->mainWindow().selectTarget(); }},
+    {"show_annotations",
+     [](auto &&env) { env->mainWindow().showAnnotations(); }},
+    {"next_annotation",
+     [](auto &&env) { env->mainWindow().gotoAnnotation(1); }},
+    {"previous_annotation",
+     [](auto &&env) { env->mainWindow().gotoAnnotation(-1); }},
     {"command_palette",
      [](auto &&env) { env->mainWindow().showCommandPalette(); }},
     {"focus_sidebar", [](auto &&env) { env->mainWindow().focusSidebar(); }},
@@ -596,6 +603,123 @@ void MainWindow::finishSwitch(std::shared_ptr<Buffer> buffer) {
     triggerRedraw();
 }
 
+namespace {
+
+/// The annotations worth going through (errors, warnings, notes; not
+/// breakpoints), sorted by line.
+std::vector<const Diagnostics::Diagnostic *> problems(Buffer &buffer) {
+    auto ret = std::vector<const Diagnostics::Diagnostic *>{};
+    for (auto &diagnostic : buffer.diagnostics().list()) {
+        if (annotationKind(diagnostic).messageAtEnd) {
+            ret.push_back(&diagnostic);
+        }
+    }
+    std::stable_sort(ret.begin(), ret.end(), [](auto *a, auto *b) {
+        return a->range.begin.y() < b->range.begin.y();
+    });
+    return ret;
+}
+
+} // namespace
+
+void MainWindow::showAnnotations() {
+    struct Place {
+        std::filesystem::path path;
+        Position position;
+    };
+    auto places = std::make_shared<std::vector<Place>>();
+    auto items = std::vector<QuickListItem>{};
+    const auto &root = _env->core().project().settings().root;
+    auto add = [&](Buffer &buffer) {
+        auto *file = buffer.file();
+        if (!file || &buffer == &_console->buffer()) {
+            return;
+        }
+        auto name = file->path();
+        if (auto relative = name.lexically_relative(root);
+            !root.empty() && !relative.empty() && *relative.begin() != "..") {
+            name = relative;
+        }
+        for (auto *diagnostic : problems(buffer)) {
+            const auto &kind = annotationKind(*diagnostic);
+            auto text = FString{kind.sign + " ", kind.signFormat};
+            text += FString{diagnostic->message};
+            const auto where = name.string() + ":" +
+                               std::to_string(diagnostic->range.begin.y() + 1);
+            items.push_back({
+                .text = std::move(text),
+                .value = std::to_string(places->size()),
+                .emphasisStart = 0,
+                .hint = FString{where, Palette::comment},
+            });
+            places->push_back({file->path(), diagnostic->range.begin});
+        }
+    };
+    // The current file first.
+    auto *current = currentEditor();
+    if (current) {
+        add(current->buffer());
+    }
+    for (auto &buffer : _env->core().files().buffers()) {
+        if (!current || buffer.get() != &current->buffer()) {
+            add(*buffer);
+        }
+    }
+    if (items.empty()) {
+        statusMessage(FString{"no errors, warnings or notes"});
+        return;
+    }
+    showChoice(
+        FString{"Annotations"},
+        [items] { return items; },
+        [this, places](std::string value) {
+            auto &place = places->at(std::stoul(value));
+            open(place.path,
+                 static_cast<int>(place.position.x()),
+                 static_cast<int>(place.position.y()));
+        });
+}
+
+void MainWindow::gotoAnnotation(int step) {
+    auto *editor = currentEditor();
+    if (!editor) {
+        return;
+    }
+    const auto list = problems(editor->buffer());
+    if (list.empty()) {
+        statusMessage(FString{"no errors, warnings or notes in this file"});
+        return;
+    }
+    const auto line = editor->cursor().y();
+    const Diagnostics::Diagnostic *target = nullptr;
+    if (step > 0) {
+        for (auto *d : list) {
+            if (static_cast<size_t>(d->range.begin.y()) > line) {
+                target = d;
+                break;
+            }
+        }
+        if (!target) {
+            target = list.front(); // Around the end.
+        }
+    }
+    else {
+        for (auto it = list.rbegin(); it != list.rend(); ++it) {
+            if (static_cast<size_t>((*it)->range.begin.y()) < line) {
+                target = *it;
+                break;
+            }
+        }
+        if (!target) {
+            target = list.back();
+        }
+    }
+    editor->cursor(Cursor{editor->buffer(), target->range.begin});
+    editor->fitCursor();
+    _jumpList.updatePosition(editor->shared_from_this());
+    triggerRedraw();
+}
+
 void MainWindow::askToRestart() {
     auto unsaved = std::vector<std::string>{};
     for (auto &buffer : _env->core().files().buffers()) {
@@ -687,6 +811,16 @@ void MainWindow::draw(IScreen &screen) {
             statusMessage += FString{"  "};
         }
         statusMessage += _statusMessage;
+        // Without a message: what the cursor's line is annotated with.
+        if (_statusMessage.empty()) {
+            if (auto *annotation = topAnnotation(editor->buffer().diagnostics(),
+                                                 editor->cursor().y());
+                annotation && !annotation->message.empty()) {
+                statusMessage +=
+                    FString{annotation->message,
+                            annotationKind(*annotation).signFormat};
+            }
+        }
         auto fill = FString{width(), FChar{" "}};
         _screen.draw(0, height() - 1, fill);
         _screen.draw(0, height() - 1, statusMessage.substr(0, width()));
@@ -987,11 +1121,27 @@ bool MainWindow::mouseDown(int x, int y) {
     }
     for (size_t i = 0; i < _editors.size(); ++i) {
         auto &e = *_editors.at(i);
+        // The sign column, left of the line numbers: a breakpoint.
+        const auto &view = e.bufferView();
+        const auto inSigns = view.showLines() &&
+                             x == static_cast<int>(view.x()) &&
+                             y >= static_cast<int>(view.y()) &&
+                             y < static_cast<int>(view.y() + view.height());
         if (e.mouseDown(x, y)) {
             _currentEditor = i;
             _inputFocus = &e;
+            if (inSigns) {
+                StandardCommands::get()
+                    .namedCommands.at("debug_toggle_breakpoint")
+                    .f(_env);
+            }
             return true;
         }
+    }
+    if (_env->showConsole() && _console->mouseDown(x, y)) {
+        _inputFocus = _console.get();
+        triggerRedraw();
+        return true;
     }
     return false;
 }
@@ -1207,6 +1357,8 @@ void MainWindow::applyEditorSettings() {
 
 void MainWindow::applyEditorSettings(Editor &editor) {
     editor.bufferView().tabWidth(_tabWidth);
+    editor.bufferView().asciiSigns(_env->core().project().settings().signs ==
+                                   "ascii");
     if (editor.verticalByColumn() != _verticalByColumn) {
         editor.verticalByColumn(_verticalByColumn);
     }
@@ -1373,6 +1525,8 @@ void MainWindow::selectTarget() {
                     .text = FString{error.empty() ? "No targets" : error,
                                     Palette::comment},
                     .value = "",
+                    .emphasisStart = 0,
+                    .hint = {},
                 });
             }
             return items;
@@ -1399,6 +1553,7 @@ void MainWindow::selectConfiguration() {
                 items.push_back({
                     .text = FString{name},
                     .value = name,
+                    .emphasisStart = 0,
                     .hint = FString{current ? "current" : "", Palette::comment},
                 });
             }

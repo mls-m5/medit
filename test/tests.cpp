@@ -1,6 +1,7 @@
 
 #include "archive_test.cpp"
 #include "basichighlighting_test.cpp"
+#include "annotations_test.cpp"
 #include "buffer_test.cpp"
 #include "bufferedscreen_test.cpp"
 #include "bufferkeymap_test.cpp"

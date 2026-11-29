@@ -3,6 +3,7 @@
 #include "files/extensions.h"
 #include "screen/iscreen.h"
 #include "syntax/palette.h"
+#include "text/annotations.h"
 #include "text/buffer.h"
 #include "text/cursor.h"
 #include "text/cursorrange.h"
@@ -83,22 +84,58 @@ void BufferView::draw(IScreen &screen) {
 
     auto bottomFill = FString{width(), FChar{' ', Palette::outside}};
 
-    auto fillStrError = FString{std::string(_numberWidth, ' '), Palette::error};
+    // The annotation of each visible buffer line (see annotationKind): one
+    // pass over the diagnostics, not one per line.
+    auto annotated = std::vector<const Diagnostics::Diagnostic *>{};
+    if (height() > 0 && yScroll() < lines.size()) {
+        const auto first = lines.at(yScroll()).lineNum;
+        const auto last =
+            lines.at(std::min(lines.size(), yScroll() + height()) - 1).lineNum;
+        annotated.resize(last - first + 1, nullptr);
+        for (auto &diagnostic : buffer().diagnostics().list()) {
+            const auto line = static_cast<size_t>(diagnostic.range.begin.y());
+            if (line < first || line > last) {
+                continue;
+            }
+            auto &top = annotated.at(line - first);
+            if (!top || annotationKind(diagnostic).priority >
+                            annotationKind(*top).priority) {
+                top = &diagnostic;
+            }
+        }
+    }
+    auto annotationAt = [&](size_t line) -> const Diagnostics::Diagnostic * {
+        const auto first = lines.at(yScroll()).lineNum;
+        return line >= first && line - first < annotated.size()
+                   ? annotated.at(line - first)
+                   : nullptr;
+    };
+
     for (size_t ty = 0; ty < height(); ++ty) {
         auto l = ty + yScroll();
         if (l < lines.size()) {
             auto &vline = lines.at(l);
             // Of the buffer line, not the screen row (they differ when lines
             // wrap).
-            auto hasLineDiagnostics =
-                buffer().diagnostics().findLineDiagnostic(vline.lineNum);
+            const auto *annotation = annotationAt(vline.lineNum);
+            const auto *kind =
+                annotation ? &annotationKind(*annotation) : nullptr;
 
             // Columns, not characters: wide characters take two and tabs
             // reach the next tab stop.
-            const auto line =
+            auto line =
                 visibleColumns(vline.text, xScroll(), textWidth(), _tabWidth);
+            if (kind && kind->lineFormat) {
+                // The whole row, as the selection is drawn.
+                for (auto &c : line) {
+                    c.f = kind->lineFormat;
+                }
+                screen.draw(x() + _numberWidth,
+                            y() + ty,
+                            FString{textWidth(), FChar{' ', kind->lineFormat}});
+            }
 
-            if (overSize > 0) {
+            if (overSize > 0 && !(kind && kind->lineFormat)) {
                 screen.draw(x() + _numberWidth + maxWidth - xScroll(),
                             y() + ty,
                             overWidthFill);
@@ -107,32 +144,34 @@ void BufferView::draw(IScreen &screen) {
             screen.draw(x() + _numberWidth, y() + ty, line);
 
             const auto lineColumns = textColumns(line);
-            if (hasLineDiagnostics && lineColumns + 2 < textWidth() &&
+            if (kind && kind->messageAtEnd && lineColumns + 2 < textWidth() &&
                 vline.start == 0) {
-                /// TODO: Fix this, just testing
                 screen.draw(x() + _numberWidth + lineColumns + 2,
                             y() + ty,
-                            visibleColumns(FString{hasLineDiagnostics->message,
-                                                   Palette::comment},
-                                           0,
-                                           textWidth() - lineColumns - 2));
+                            visibleColumns(
+                                FString{annotation->message, Palette::comment},
+                                0,
+                                textWidth() - lineColumns - 2));
             }
 
             if (_showLines && vline.start == 0) {
                 const auto lineNum = vline.lineNum + 1;
-                auto lineFormat = Palette::lineNumbers;
-
-                auto offset = 1;
+                screen.draw(x(), y() + ty, fillStr);
+                // The sign, in the column before the numbers.
+                if (kind) {
+                    screen.draw(
+                        x(),
+                        y() + ty,
+                        FString{_asciiSigns ? kind->asciiSign : kind->sign,
+                                kind->signFormat});
+                }
                 screen.draw(
-                    x(), y() + ty, hasLineDiagnostics ? fillStrError : fillStr);
-
-                screen.draw(
-                    x() + offset,
+                    x() + 1,
                     y() + ty,
-                    FString{std::to_string(lineNum),
-                            hasLineDiagnostics ? Palette::error : lineFormat});
-
-                ++l;
+                    FString{std::to_string(lineNum), Palette::lineNumbers});
+            }
+            else if (_showLines) {
+                screen.draw(x(), y() + ty, fillStr); // A wrapped row.
             }
         }
         else {
@@ -203,7 +242,7 @@ void BufferView::drawScrollbar(IScreen &screen) const {
     // Errors per row of the track.
     auto errors = std::vector<size_t>(rows, 0);
     for (auto &diagnostic : _buffer->diagnostics().list()) {
-        if (diagnostic.type != DiagnosticType::Error) {
+        if (!annotationKind(diagnostic).inScrollbar) {
             continue;
         }
         const auto line = static_cast<size_t>(diagnostic.range.begin.y());

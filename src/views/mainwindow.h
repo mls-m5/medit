@@ -152,6 +152,14 @@ struct MainWindow : public Window {
     /// switch key, or at once on Enter.
     void switchBuffer(int step);
 
+    /// show_annotations: the errors, warnings and notes of the open files,
+    /// the current one first, in a list to go to.
+    void showAnnotations();
+    /// next_annotation / previous_annotation (F8, Shift+F8): the cursor to
+    /// the next or previous error, warning or note in the file, around the
+    /// ends.
+    void gotoAnnotation(int step);
+
     /// restart_medit: starts medit again, the same program with the same
     /// arguments (also a rebuilt one); asks first if anything is unsaved.
     void askToRestart();
