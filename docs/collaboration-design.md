@@ -386,6 +386,47 @@ Each step is testable on its own. The tests use two `MainWindow`s on one
 Steps 1–5 only need the web server's stage 1. Steps 6–7 can be done at any
 time, since they only touch `History` and are tested without a network.
 
+### A hub with hole punching
+
+A hub can do more than pass bytes on: it can introduce the two sides so that
+they connect directly, through both NATs (hole punching). Browsers already do
+this with WebRTC:
+- **ICE** finds a way through: STUN for the public address, and a TURN relay
+  when no direct way works.
+- **Data channels** carry the messages, encrypted with DTLS.
+
+On medit's side, libdatachannel (C++) speaks the same protocol. The hub is
+then only the signalling server: it passes the two sides' offers (SDP)
+between them and never sees the session.
+
+**The hub must not be able to step in between.** A hub that passes the offers
+could swap the DTLS fingerprints in them and sit in the middle. Two
+protections close that:
+- the offers are signed with the key from the link's `#`, which the hub never
+  sees;
+- both screens show a short code to compare, as when pairing Bluetooth.
+
+**Encryption:** for this, and for the relay above, use an existing protocol,
+such as Noise with the link's key as a pre-shared key. It gives encryption,
+proof that both sides have the key, and forward secrecy. Don't build a
+protocol of our own.
+
+**What a hub can still do:**
+- It sees who talks to whom, and their IP addresses.
+- It can refuse service.
+- If it also serves the client page, it can serve a bad one. The page must
+  come from elsewhere.
+
+It cannot read or change the session, or get in without approval.
+
+**Which first:** an editor sends little, about 200 bytes per key. The relay's
+bandwidth doesn't matter, only its latency, and a relay close to both is
+enough. So a relay with end-to-end encryption comes first: it is simpler and
+always works. Hole punching is an optimisation that can come later; the relay
+is then its fallback (in the role of TURN). Until then, Tailscale already
+does exactly this: hole punching, WireGuard, and relays when hole punching
+fails.
+
 ## Later: one medit per machine
 
 In the long run, one medit could run per machine, and every window would be a
