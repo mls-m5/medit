@@ -558,7 +558,11 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
                 }
             }
 
-            _renderer.drawColor(_styles.front().bg);
+            // The text's background, also in the pixels past the last whole
+            // cell at the window's right and bottom edges.
+            _renderer.drawColor(_styles.size() > Palette::standard
+                                    ? _styles.at(Palette::standard).bg
+                                    : _styles.front().bg);
             _renderer.fillRect();
 
             auto rect = sdl::Rect{

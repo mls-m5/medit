@@ -456,6 +456,14 @@ private:
         if (!_shownValid || _shown.size() != _lines.size()) {
             _shown.assign(_lines.size(), FString{});
             _shownValid = true;
+            // Everything is drawn again: first the text's background over
+            // the whole canvas, also the pixels past the last whole cell at
+            // its right and bottom edges.
+            fillRect(style(Palette::standard).bg,
+                     0,
+                     0,
+                     _canvas["width"].as<double>(),
+                     _canvas["height"].as<double>());
         }
         // The rows the cursor was and is on: drawn again around it.
         const auto cursorMoved = _cursorX != _shownCursorX ||
