@@ -420,4 +420,16 @@ TEST_CASE("dragging selects in human mode too") {
     EXPECT_EQ(f.text(), "XYZ world\n");
 }
 
+TEST_CASE("} after text is typed where the cursor is") {
+    editing_keys_test::Fixture f{"void f() {\n    int a = 1; \n"};
+    f.type("jA}");
+    EXPECT_EQ(f.text(), "void f() {\n    int a = 1; }\n");
+}
+
+TEST_CASE("} first on its line goes to its {'s indentation") {
+    editing_keys_test::Fixture f{"    void f() {\n        \n"};
+    f.type("jA}");
+    EXPECT_EQ(f.text(), "    void f() {\n    }\n");
+}
+
 TEST_SUIT_END

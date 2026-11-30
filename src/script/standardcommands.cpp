@@ -541,9 +541,14 @@ StandardCommands create() {
             return;
         }
 
-        if (!isSpace(content(left(cursor)))) {
-            e.cursor(insert('}', cursor));
-            return;
+        // Moved to the matching {'s indentation only as the first thing on
+        // its line: not after text ("int a; }").
+        const auto &line = cursor.buffer().lineAt(cursor.y());
+        for (size_t x = 0; x < cursor.x() && x < line.size(); ++x) {
+            if (!isSpace(line.at(x).c)) {
+                e.cursor(insert('}', cursor));
+                return;
+            }
         }
         auto left = matchingLeft(cursor, '{', '}', true);
         if (!left) {
