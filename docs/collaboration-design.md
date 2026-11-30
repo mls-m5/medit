@@ -326,6 +326,19 @@ that path, the WebSocket upgrade included. So nginx guards the upgrade itself,
 and medit needs no cookie there. The cookie login is for when medit is
 reached without nginx.
 
+Without SSH, medit itself could connect out to the server as the host of a
+session. The order is then:
+1. **The host signs in first.** medit connects out and proves it is the
+   host, with a host key that only the server knows and that is kept apart
+   from the guests' password. Without this, anyone could register as "your"
+   medit and catch your guests' keys.
+2. **The session opens.** Only while a signed-in host is connected does the
+   server let guests in, on that session's path.
+3. **Guests sign in to the server** (`auth_basic` or the token in the link).
+4. **The host approves each guest** before they get a screen.
+
+With `ssh -R`, step 1 is the SSH key: only you can open the tunnel.
+
 ### One endpoint for every client
 
 The WebSocket endpoint serves every kind of client:
