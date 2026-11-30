@@ -1,5 +1,8 @@
 # The best text editor in the world
 
+**[Try it online](https://mls-m5.github.io/medit/)**: medit in your browser,
+compiled to WebAssembly.
+
 ![Alt text](docs/window.png?raw=true "Typical window with code")
 
 ![Alt text](docs/complete.png?raw=true "Example of autocomplete using clang")
