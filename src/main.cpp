@@ -431,8 +431,11 @@ void MainData::start(const Settings &settings) {
             log(Channel::server) << "version " << meditVersion().text();
             if (options.port) {
                 log(Channel::server)
-                    << "open http://" << settings.address << ":"
-                    << webServer->port() << "/?token=" << options.token;
+                    << "open http://"
+                    << (settings.address.find(':') != std::string::npos
+                            ? "[" + settings.address + "]" // IPv6
+                            : settings.address)
+                    << ":" << webServer->port() << "/?token=" << options.token;
             }
             if (!options.socket.empty()) {
                 log(Channel::server)

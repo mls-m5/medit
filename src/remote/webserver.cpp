@@ -345,7 +345,10 @@ struct WebServer::Impl {
     Options options;
     std::shared_ptr<net::io_context> context =
         std::make_shared<net::io_context>();
-    std::optional<tcp::acceptor> tcpAcceptor;
+    /// One for each address the name gives ("localhost": 127.0.0.1 and ::1,
+    /// so that a browser trying either gets in). A deque: acceptLoop keeps
+    /// references.
+    std::deque<tcp::acceptor> tcpAcceptors;
     std::optional<unixSocket::acceptor> localAcceptor;
     std::thread thread;
 
@@ -360,11 +363,32 @@ struct WebServer::Impl {
             auto resolver = tcp::resolver{*context};
             auto results = resolver.resolve(options.address,
                                             std::to_string(*options.port));
-            if (results.empty()) {
-                throw std::runtime_error{"no address " + options.address};
+            auto error = std::string{"no address " + options.address};
+            auto port = static_cast<unsigned short>(*options.port);
+            for (auto &result : results) {
+                auto endpoint = result.endpoint();
+                // Port 0 (any free one): the same for every address
+                endpoint.port(port);
+                try {
+                    auto acceptor = tcp::acceptor{*context};
+                    acceptor.open(endpoint.protocol());
+                    acceptor.set_option(net::socket_base::reuse_address{true});
+                    if (endpoint.address().is_v6()) {
+                        acceptor.set_option(net::ip::v6_only{true});
+                    }
+                    acceptor.bind(endpoint);
+                    acceptor.listen();
+                    port = acceptor.local_endpoint().port();
+                    tcpAcceptors.push_back(std::move(acceptor));
+                    acceptLoop(tcpAcceptors.back());
+                }
+                catch (const std::exception &e) {
+                    error = endpoint.address().to_string() + ": " + e.what();
+                }
             }
-            tcpAcceptor.emplace(*context, results.begin()->endpoint());
-            acceptLoop(*tcpAcceptor);
+            if (tcpAcceptors.empty()) {
+                throw std::runtime_error{error};
+            }
         }
         if (!options.socket.empty()) {
             // Only a socket left from an earlier run is replaced, never
@@ -392,8 +416,8 @@ struct WebServer::Impl {
         // Everything closed: the thread's work runs out and run() returns.
         net::post(*context, [this] {
             auto ec = beast::error_code{};
-            if (tcpAcceptor) {
-                tcpAcceptor->close(ec);
+            for (auto &acceptor : tcpAcceptors) {
+                acceptor.close(ec);
             }
             if (localAcceptor) {
                 localAcceptor->close(ec);
@@ -566,7 +590,9 @@ void WebServer::accept(CallbackT f) {
 }
 
 int WebServer::port() const {
-    return _impl->tcpAcceptor ? _impl->tcpAcceptor->local_endpoint().port() : 0;
+    return _impl->tcpAcceptors.empty()
+               ? 0
+               : _impl->tcpAcceptors.front().local_endpoint().port();
 }
 
 std::string randomToken() {
