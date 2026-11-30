@@ -256,6 +256,8 @@ private:
                        ? std::string{inputId}
                        : std::string{inputId} + "-" + std::to_string(_number);
         _input.set("id", _inputId);
+        // For the page to find (medit-embed.js's focus())
+        _canvas["dataset"].set("meditInput", _inputId);
         _input.call<void>(
             "setAttribute", std::string{"aria-label"}, std::string{"medit"});
         _input.set("spellcheck", false);
@@ -465,7 +467,13 @@ private:
             static_cast<size_t>(cssWidth * _ratio / _cellWidth), size_t{1});
         const auto height = std::max(
             static_cast<size_t>(cssHeight * _ratio / _cellHeight), size_t{1});
-        _lines.assign(height, FString{width, FChar{' ', 0}});
+        // Drawn again in any case (the canvas was cleared). The rows are
+        // kept when the size in cells is the same: the editor sends only rows
+        // that change (BufferedScreen), so it sends none then.
+        if (_lines.size() != height || _lines.empty() ||
+            _lines.front().size() != width) {
+            _lines.assign(height, FString{width, FChar{' ', 0}});
+        }
         _shownValid = false;
         _shouldDraw = true;
         _events.push_back(ResizeEvent{width, height});
