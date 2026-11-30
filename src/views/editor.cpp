@@ -352,7 +352,11 @@ void Editor::draw(IScreen &screen) {
 
     placeBufferView(); // The buffer, and so its name, may have changed.
     if (auto header = headerText(); !header.empty() && height() > 1) {
-        auto row = FString{" " + header + " ", Palette::lineNumbers};
+        auto row = FString{};
+        if (!_headerButton.empty()) {
+            row += FString{_headerButton, Palette::identifier};
+        }
+        row += FString{" " + header + " ", Palette::lineNumbers};
         fillRect(screen, {' ', Palette::lineNumbers}, x(), y(), width(), 1);
         screen.draw(x(), y(), visibleColumns(row, 0, width(), 4));
     }

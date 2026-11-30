@@ -1406,6 +1406,13 @@ void MainWindow::draw(IScreen &screen) {
         screen.cursorStyle(e->mode().cursorStyle());
 
     _sidebar.draw(screen);
+    // A button in the leftmost editor's title row shows and hides the tree.
+    const auto ascii = _env->core().project().settings().signs == "ascii";
+    for (size_t i = 0; i < _editors.size(); ++i) {
+        _editors[i]->headerButton(i != 0                 ? ""
+                                  : _layout.sidebarWidth ? (ascii ? "<" : "◂")
+                                                         : (ascii ? ">" : "▸"));
+    }
     for (auto &editor : _editors) {
         if (editor->height() > 0 && editor->width() >= 8)
             editor->draw(screen);
@@ -1787,6 +1794,14 @@ bool MainWindow::mouseDown(int x, int y) {
             triggerRedraw();
         }
         return true; // The divider must not fall through to an editor.
+    }
+    // The title row's button (see draw): the tree.
+    if (auto &first = *_editors.front();
+        !first.headerButton().empty() && first.hasHeader() &&
+        y == static_cast<int>(first.y()) && x == static_cast<int>(first.x())) {
+        toggleSidebar();
+        triggerRedraw();
+        return true;
     }
     for (size_t i = 0; i < _editors.size(); ++i) {
         auto &e = *_editors.at(i);

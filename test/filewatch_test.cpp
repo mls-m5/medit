@@ -1730,6 +1730,42 @@ TEST_CASE("a file location clicked in the console opens the file there") {
     EXPECT_FALSE(window.openConsoleLocation());
 }
 
+TEST_CASE("the button in the title row shows and hides the tree") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    screen.mock_draw_3.nice();
+    screen.mock_cursorStyle_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    file_watch_test::write(f.project / "a.txt", "one\n");
+    f.core.project().refreshNow();
+    window.open(f.project / "a.txt");
+    auto firstRow = std::string{};
+    screen.mock_draw_3.onCall([&](size_t x, size_t y, FStringView text) {
+        auto *editor = window._editors.front().get();
+        if (y == editor->y() && x == editor->x()) {
+            firstRow = static_cast<std::string>(FString{text});
+        }
+    });
+    window.resize(100, 30);
+    window.draw(screen);
+    EXPECT_EQ(firstRow.rfind("▸ a.txt", 0), 0u);
+    EXPECT_FALSE(window._sidebar.visible());
+
+    auto *editor = window._editors.front().get();
+    window.mouseDown(static_cast<int>(editor->x()),
+                     static_cast<int>(editor->y()));
+    EXPECT_TRUE(window._sidebar.visible());
+    window.draw(screen);
+    editor = window._editors.front().get();
+    EXPECT_EQ(firstRow.rfind("◂", 0), 0u);
+    window.mouseDown(static_cast<int>(editor->x()),
+                     static_cast<int>(editor->y()));
+    EXPECT_FALSE(window._sidebar.visible());
+}
+
 TEST_CASE("find in project lists the matches, Enter opens one, F8 the next") {
     file_watch_test::Fixture f;
     MockScreen screen;

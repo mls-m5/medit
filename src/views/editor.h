@@ -93,6 +93,18 @@ public:
     /// `root`, or a view's title), shown only when the buffer has one: an
     /// unnamed buffer shows none.
     void showHeader(bool value, std::filesystem::path root = {});
+    /// A button at the start of the title row (one character, e.g. ▸ for
+    /// the sidebar); empty for none. The window handles clicks on it.
+    void headerButton(std::string text) {
+        _headerButton = std::move(text);
+    }
+    const std::string &headerButton() const {
+        return _headerButton;
+    }
+    /// Whether the title row is shown now.
+    bool hasHeader() {
+        return _bufferView.y() > y();
+    }
 
     /// What vim keeps for this editor across commands and modes.
     vim::State &vimState();
@@ -183,6 +195,7 @@ private:
 
     BufferView _bufferView;
     bool _showHeader = false;
+    std::string _headerButton;
     std::filesystem::path _headerRoot;
     /// Places the buffer view below the title row, if there is one.
     void placeBufferView();
