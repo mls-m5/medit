@@ -5,5 +5,5 @@
 	path = lib/json.h
 	url = https://github.com/mls-m5/json.h.git
 [submodule "lib/matrix-screen/lib/sdlpp"]
-	path = lib/matrix-screen/lib/sdlpp
+	path = src/matrix-screen/lib/sdlpp
 	url = https://github.com/mls-m5/sdlpp.git

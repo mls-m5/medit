@@ -1,6 +1,13 @@
 
 
 
+# Libraries that were once submodules (their history is merged in): the
+# GUI's character grid, also in a browser, and the language server client.
+add_subdirectory(matrix-screen)
+if (NOT EMSCRIPTEN)
+    add_subdirectory(lsp-client)
+endif()
+
 add_subdirectory(plugin)
 
 # ------------- shared files ----------------------------

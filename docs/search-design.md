@@ -149,7 +149,7 @@ src/views/popup.cpp
 ## Find references
 
 - The LSP request `textDocument/references` (with `includeDeclaration`)
-  is added to `lib/lsp-client` (`ReferenceParams` in `requests.h`; the
+  is added to `src/lsp-client` (`ReferenceParams` in `requests.h`; the
   client is part of this repository now).
 - `INavigation` gets `findReferences(env)`; the LSP plugin implements it.
 - `find_references` (palette, and a key, see the questions) shows the

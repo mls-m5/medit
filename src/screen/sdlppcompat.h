@@ -1,6 +1,6 @@
 #pragma once
 
-// sdlpp's keyboard.hpp (lib/matrix-screen/lib/sdlpp) returns a
+// sdlpp's keyboard.hpp (src/matrix-screen/lib/sdlpp) returns a
 // std::basic_string_view<Uint8>, which needs std::char_traits<unsigned char>.
 // libc++ 19 (used by emscripten) no longer has it. Until sdlpp uses a
 // std::span, this is the minimum std::basic_string_view needs, only there.
