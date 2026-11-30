@@ -45,4 +45,21 @@ TEST_CASE(
     EXPECT_EQ(timer.setTimeout(1ms, [] {}), 0u); // Stopped: not set
 }
 
+TEST_CASE("timeouts added while the timer waits for an earlier one") {
+    // The timer waited until a time it read through a reference into its
+    // list; adding timeouts moved the list (a use after free).
+    using namespace std::chrono_literals;
+    auto timer = Timer{};
+    timer.start();
+    auto ran = std::atomic<int>{0};
+    timer.setTimeout(20ms, [&] { ++ran; });
+    for (int i = 0; i < 2000; ++i) {
+        timer.setTimeout(std::chrono::milliseconds{30 + i % 7}, [&] { ++ran; });
+    }
+    for (int i = 0; i < 400 && ran < 2001; ++i) {
+        std::this_thread::sleep_for(5ms);
+    }
+    EXPECT_EQ(ran.load(), 2001);
+}
+
 TEST_SUIT_END

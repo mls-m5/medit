@@ -83,7 +83,10 @@ void Timer::loop() {
             _cv.wait(lock, woken);
         }
         else {
-            _cv.wait_until(lock, _triggers.front().time, woken);
+            // A copy: wait_until reads the time again after the lock was
+            // let go, when a setTimeout may have moved the vector.
+            const auto next = _triggers.front().time;
+            _cv.wait_until(lock, next, woken);
         }
     }
 }
