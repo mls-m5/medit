@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>medit</title>
+    <link rel="icon" href="data:,">
+    <style>
+        /* The editor on the whole page: a thin client of a medit server
+           (docs/web-server-design.md). */
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: #1b1d1e;
+        }
+        #canvas {
+            display: block;
+            width: 100vw !important;
+            height: 100vh !important;
+            outline: none;
+        }
+        #status {
+            position: fixed;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            text-align: center;
+            color: #aaa;
+            font: 14px monospace;
+            pointer-events: none;
+        }
+        #status:empty {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+    <div id="status">Connecting to medit...</div>
+    <script>
+        var statusElement = document.getElementById('status');
+        // The keys' target: the canvas screen's text field.
+        var focusEditor = function () {
+            (document.getElementById('medit-input') || Module.canvas).focus();
+        };
+        var Module = {
+            canvas: document.getElementById('canvas'),
+            print: function (text) { console.log(text); },
+            printErr: function (text) { console.error(text); },
+            setStatus: function (text) {
+                if (text) {
+                    statusElement.textContent = text;
+                }
+            },
+            onRuntimeInitialized: function () {
+                statusElement.textContent = '';
+                focusEditor();
+            },
+        };
+        // An IME composing a character: the canvas screen waits for it.
+        document.addEventListener('compositionstart', function () {
+            Module.meditComposing = true;
+        });
+        document.addEventListener('compositionend', function () {
+            Module.meditComposing = false;
+        });
+        // Pasted text, for the editor to take.
+        window.addEventListener('paste', function (event) {
+            Module.meditPaste = event.clipboardData.getData('text/plain');
+            event.preventDefault();
+        });
+        window.addEventListener('click', function () {
+            focusEditor();
+        });
+    </script>
+    {{{ SCRIPT }}}
+</body>
+</html>

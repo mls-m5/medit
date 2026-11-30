@@ -1,4 +1,5 @@
 
+#include "screen/deserializescreen.cpp"
 #include "screen/screenframe.cpp"
 
 #ifndef __EMSCRIPTEN__
@@ -7,7 +8,6 @@
 #include "remote/tcpconnection.cpp"
 #include "remote/tcpserver.cpp"
 #include "remote/webserver.cpp"
-#include "screen/deserializescreen.cpp"
 #include "screen/serializescreen.cpp"
 #include "thinmain.cpp"
 

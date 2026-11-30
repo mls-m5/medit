@@ -1,7 +1,8 @@
 # Design: medit as a server with thin clients in the browser
 
-Status: steps 1–3 of stage 1 are done, with the token and origin checks of
-step 5. The browser client (step 4) is next.
+Status: steps 1–4 of stage 1 are done, with the token and origin checks of
+step 5. Next: relative addresses behind a proxy (checked by hand only), and
+reconnecting.
 
 ## Goals
 
@@ -165,7 +166,14 @@ The command is `medit --host web [--port 8080] [--addr 127.0.0.1]`.
 - Boost.Beast is header-only and ships with Boost, which the TCP server
   already uses. It is not built for emscripten.
 
-### 4. The client in the browser
+### 4. The client in the browser (done)
+
+Done as `src/webclient/webclient.cpp` and `web/client.html`. The `medit-client`
+target builds into `build/emscripten/client`; see `docs/build.md`. The page
+connects to `ws` next to itself, so it also works under a proxy's path.
+
+The plan as first written:
+
 
 The client is a new emscripten target, `medit-client`:
 

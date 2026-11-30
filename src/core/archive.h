@@ -67,8 +67,11 @@ public:
         return direction == In;
     }
 
+    /// Not for what has save and load: a std::variant (Event) finds
+    /// std::visit through its namespace, and with libc++ only trying it is
+    /// an error. So save and load are asked about first.
     template <typename T>
-    requires HasGlobalVisit<T>
+    requires(!HasGlobalSaveLoad<T> && HasGlobalVisit<T>)
     bool operator()(Sv name, T &value) {
         if (!beginChild(name)) {
             return false;

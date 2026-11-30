@@ -226,6 +226,43 @@ if (EMSCRIPTEN)
                  ${CMAKE_SOURCE_DIR}/web/demo/welcome.md)
 endif()
 
+if (EMSCRIPTEN)
+    # The thin client for medit --host web (docs/web-server-design.md): only
+    # a screen, without the editor. In client/ as the page the server serves
+    # (--web-root build/emscripten/client): index.html, .js and .wasm.
+    add_executable(
+        medit-client
+        src/webclient/webclient.cpp
+        src/screen/canvasscreen.cpp
+        src/screen/browserkeys.cpp
+        )
+    target_link_libraries(
+        medit-client
+        PRIVATE
+        medit_remote_screen
+        medit_core
+        medit_common
+        )
+    set_target_properties(
+        medit-client
+        PROPERTIES
+        SUFFIX ".html"
+        OUTPUT_NAME "index"
+        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/client)
+    target_link_options(
+        medit-client
+        PRIVATE
+        -lembind
+        -lwebsocket.js
+        -sALLOW_MEMORY_GROWTH=1
+        --shell-file ${CMAKE_SOURCE_DIR}/web/client.html
+        )
+    set_property(
+        TARGET medit-client
+        APPEND
+        PROPERTY LINK_DEPENDS ${CMAKE_SOURCE_DIR}/web/client.html)
+endif()
+
 # === code playback ===================================================
 
 add_executable(

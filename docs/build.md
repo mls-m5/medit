@@ -99,6 +99,24 @@ The GitHub Actions workflow `.github/workflows/emscripten.yml` builds it on
 every push and publishes it on GitHub Pages from `main` (the repository's
 Settings > Pages must have "GitHub Actions" as its source).
 
+### The thin client: a browser on a medit server
+
+`medit --host web` serves medit to browsers: the editor runs in the server,
+and the page only draws what it sends (docs/web-server-design.md). The page
+is its own small target, `medit-client` (about 0.5 MB), built with emscripten
+into `build/emscripten/client`:
+
+```sh
+cmake --build build/emscripten --target medit-client
+build/default/medit --host web --web-root build/emscripten/client
+# medit: open http://localhost:4304/?token=...
+```
+
+It listens on localhost only, with a new random token each run (`--token`
+to choose one). `--socket PATH` listens on a Unix socket instead, or as well
+with `--port`, for a tunnel and a reverse proxy
+(docs/collaboration-design.md).
+
 In the browser there is one thread and no other processes: the job queue
 and the timer run on the browser's event loop, the screen is stepped from
 `emscripten_set_main_loop`. Left out: the language servers, gdb, building,
