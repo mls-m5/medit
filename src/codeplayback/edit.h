@@ -149,7 +149,9 @@ struct FrameNumLineDescription {
                 useMatch(match, 2, 4, line);
                 type = Type::BlockStart;
                 name = match[1];
-                while (std::isspace(name.back())) {
+                // A block without a name ("// block 1") has none to trim
+                while (!name.empty() &&
+                       std::isspace(static_cast<unsigned char>(name.back()))) {
                     name.pop_back();
                 }
                 return true;
