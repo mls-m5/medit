@@ -181,11 +181,21 @@ Each user has their own **steps** in each buffer's history:
 | Yours | Shared |
 |---|---|
 | Windows, splits, open editors, scroll | Buffers and their text |
-| Mode, keymap (vim or human), `.` repeat | Files, saving, autosave, reload from disk |
+| Mode, keymap (vim or human, see below), `.` repeat | Files, saving, autosave, reload from disk |
 | Registers and your clipboard | The project, file tree contents, git status |
 | Search, find in project results, jump list | Project settings (`.medit.json`) |
 | Undo and redo | Console output, build and run |
 | Theme and font size (the client's) | The debugger session |
+
+**Vim or human mode is each person's own.** Some people who connect will not
+want vim, so the client says which it wants in its hello. The browser keeps
+the choice in `localStorage`. Today `switch_vim_mode` writes the keymap to the
+global settings file (`keepGlobalSetting`), and every window applies it. In a
+shared session that would switch everyone, and change the host's saved
+choice. For anyone but the server's own screen, the switch must become a
+session override (`keymapOverride`) that is sent back to the client to
+remember. The first time someone joins without a saved choice, the welcome
+asks "vim or not?".
 
 Some commands affect others, so they behave like this:
 
@@ -214,15 +224,116 @@ Some commands affect others, so they behave like this:
   meantime. Then it stops.
 - **In a container** that should keep running, use `--keep-running`. The
   server then stops only on a signal.
+- **Keeping it open:** a setting, `keep_server_open`, lets the server stay
+  up after everyone has left, as `--keep-running` does.
 - **The server's own screen:** when medit was started normally and then began
   sharing, the local user is a user like the others. Quitting there also only
   ends that session while others are connected. A `stop_sharing` command
   disconnects everyone else.
 
-## Opening a session to the internet
+## Sharing from inside medit
+
+The command `share` starts the server in the running medit:
+
+- The person at the screen becomes the first user.
+- The address to give others is shown and copied to the clipboard.
+- `stop_sharing` disconnects everyone else and stops listening.
+
+`MainData` already keeps a list of users. The server only has to be startable
+after the program has started, not only with `--host`.
+
+**Asking before letting someone in.** Whatever the way in, a new person is
+first shown to those already in the session: "Anna wants to join — allow /
+deny". Only then do they get a screen. A leaked link or password alone is then
+not enough. `--auto-admit` turns this off, for a session someone runs
+unattended in a container.
+
+## Ways in
+
+The safest way is the one that needs the least new security code in medit.
+Every way in gives what a medit session gives, which includes the console and
+build commands: a shell as the server's user. So the questions are who gets
+in, and what the session can reach (a container limits that).
+
+### SSH, for people with a key
+
+SSH is mature and audited, and many people already have keys. Two ways to
+use it:
+
+1. **A forced command.** The guest's key in `authorized_keys` may only start
+   the thin client in the terminal, connected to the running session over a
+   Unix socket:
+
+   ```
+   restrict,pty,command="medit --connect unix --cli" ssh-ed25519 AAAA… anna
+   ```
+
+   Anna runs `ssh -t you@host` and gets medit in her terminal. There is no
+   shell, and no port forwarding. Running it as a separate Unix user is better
+   still, so that only the socket is shared.
+2. **A tunnel to the browser.** The key may only forward to medit's port:
+
+   ```
+   restrict,port-forwarding,permitopen="127.0.0.1:8080",command="/bin/false" ssh-ed25519 AAAA… anna
+   ```
+
+   Anna runs `ssh -N -L 8080:127.0.0.1:8080 you@host` and opens
+   `http://localhost:8080`. medit is never reachable from the internet.
+
+Both need a Unix socket transport (`--host unix`, `--connect unix`). It is
+also the right transport on one machine, as it has file permissions.
+
+### A private network
+
+With WireGuard or Tailscale, medit listens only on the private network's
+address. Tailscale can share one machine with one person. This needs nothing
+in medit apart from `--addr`.
+
+### Behind your own nginx
+
+With TLS already set up in nginx, medit listens on 127.0.0.1 and nginx passes
+a path on to it:
+
+```nginx
+location /medit/ {
+    proxy_pass http://127.0.0.1:8080/;
+    proxy_http_version 1.1;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection "upgrade";
+    proxy_read_timeout 1h;
+}
+```
+
+medit's page must then use relative addresses, so that it works under
+`/medit/`. nginx's `auth_basic` can add a second password in front. Together
+with `--open-for` and asking before letting someone in, this is the first way
+to open a session to the internet.
+
+### A relay: share a link
+
+Later, a small relay server could give a link to send to someone, as tmate and
+VS Code Live Share do:
+
+- medit connects *out* to the relay, so no port is opened at home and it works
+  behind NAT. The relay gives a link with a long random id. The guest's client
+  connects to the relay, which only passes the bytes on.
+- **End-to-end encryption:** the link carries a key after the `#`
+  (`https://relay/s/ab12…#key`). Browsers never send that part to the server.
+  medit and the guest's client encrypt with that key, so the relay can't read
+  or change anything; it only sees that two parties talk.
+- **The link alone is not enough:** asking before letting someone in still
+  applies. Links expire (`--open-for`), and `stop_sharing` ends them.
+
+This is safer than forwarding a port. No port is open at home, the relay is
+not trusted with the content, and a leaked link still needs approval.
+What remains to trust is the page that runs the client. It should come from a
+place you control, such as medit's own GitHub Pages, not from the relay.
+
+## Opening a session to the internet with a password
 
 By default the server listens on 127.0.0.1 with a token in the address (see
-the web server design). To let someone in from the internet for a while:
+the web server design). To let someone in from the internet for a while
+without SSH or a relay:
 
 ```sh
 medit --host web --addr 0.0.0.0 --password-file pass.txt --open-for 2h
@@ -266,16 +377,43 @@ Each step is testable on its own. The tests use two `MainWindow`s on one
 | 6 | `author` on history items, `markMajor(user)`, steps per user (case 1 only) | All existing history tests unchanged; per-user steps are recorded |
 | 7 | Undo by new edits (case 2), with the conflict check and redo | Interleaved edits; undo keeps the other's text; a conflict is refused and nothing changes |
 | 8 | Closing a buffer and saving with others present; a build is refused while one runs | Closing does not unload a buffer another user has open |
-| 9 | Password login, `--open-for`, rate limit, container recipe in the docs | Wrong password, too many tries, an expired opening |
+| 9 | Vim or human mode per person, not written to the global settings | One user switches; the other keeps their mode; the settings file is unchanged |
+| 10 | `share` and `stop_sharing` from inside medit; ask before letting someone in | A new connection waits until a user allows it |
+| 11 | Unix socket transport; the SSH recipes in the docs | `--host unix` and `--connect unix --cli` in tmux |
+| 12 | Password login, `--open-for`, rate limit, nginx and container recipes in the docs | Wrong password, too many tries, an expired opening |
+| later | Relay with links and end-to-end encryption; builds per worktree; one medit per machine | |
 
 Steps 1–5 only need the web server's stage 1. Steps 6–7 can be done at any
 time, since they only touch `History` and are tested without a network.
 
+## Later: one medit per machine
+
+In the long run, one medit could run per machine, and every window would be a
+thin client to it, as with Emacs' daemon or Neovim's server. Opening a file
+would then be fast, buffers would be shared between windows, and sharing
+would only mean letting another person's client in.
+
+The design above already allows it: the local window would be a thin client
+over the Unix socket. The cost is that one crash takes every window with it.
+It is not a step yet.
+
+## Open problems
+
+**Builds, consoles and worktrees.** Sharing one console is right when two
+people work on the same checkout. With two worktrees, each wants to build in
+their own at the same time. One direction:
+
+- A build or a console belongs to a worktree (the project root of the file it
+  was started from), not to the session.
+- People in the same worktree share it, and see the same output.
+- People in different worktrees get their own, and both can run at once.
+- Your console shows the one for the worktree of your current file.
+
+This is connected to the todo item about separate views for worktrees, and is
+left to work out later.
+
 ## Open questions
 
-- Should the server's own screen be allowed to start sharing (`share`
-  command), or is sharing always started with `--host`? The design allows
-  both; `--host` comes first.
 - When Bo follows Anna and Anna opens a popup (palette, find), should Bo see
   it? This design says no: only the buffer and position.
 - Names shown in the text (`◂ Anna`): always, or only for a few seconds after
