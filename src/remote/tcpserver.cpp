@@ -3,6 +3,7 @@
 #include "tcpconnection.h"
 #include <atomic>
 #include <mutex>
+#include <sys/socket.h>
 #include <vector>
 
 using namespace boost::asio;
@@ -89,7 +90,11 @@ TcpServer::TcpServer(const std::string &address, int port)
 
 TcpServer::~TcpServer() {
     _impl->isRunning = false;
-    _impl->acceptor.close();
+    // Wakes the accept() the thread waits in; closing alone does not (on
+    // Linux), and the join below waited forever.
+    ::shutdown(_impl->acceptor.native_handle(), SHUT_RDWR);
+    auto ec = boost::system::error_code{};
+    _impl->acceptor.close(ec);
     {
         auto lock = std::lock_guard{_impl->mutex};
         for (auto &weak : _impl->connections) {

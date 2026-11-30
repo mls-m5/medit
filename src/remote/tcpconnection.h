@@ -8,6 +8,7 @@
 #include <mutex>
 #include <string>
 #include <thread>
+#include <vector>
 
 //! A connection over TCP: each message is its length (a native size_t) and
 //! its bytes. Messages are read on a thread of their own, and written on
@@ -52,7 +53,13 @@ private:
 
     std::mutex _mutex;
     std::function<void(std::string_view)> _callback; ///< Behind _mutex
-    std::function<void()> _closeCallback;            ///< Behind _mutex
+    /// Received before anyone subscribed (the first is the other side's
+    /// hello); given to the first subscriber. Behind _mutex.
+    std::vector<std::string> _early;
+    /// Held while a message is delivered, so that the early ones and the
+    /// next one keep their order. Not _mutex: a callback may write().
+    std::mutex _deliver;
+    std::function<void()> _closeCallback; ///< Behind _mutex
 
     std::deque<std::string> _out; ///< Behind _mutex
     size_t _outBytes = 0;         ///< Behind _mutex

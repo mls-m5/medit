@@ -34,14 +34,17 @@ void TcpConnection::inLoop() {
             break;
         }
 
+        auto delivering = std::lock_guard{_deliver};
         auto callback = std::function<void(std::string_view)>{};
         {
             auto lock = std::lock_guard{_mutex};
             callback = _callback;
+            if (!callback) {
+                _early.push_back(_buffer); // Kept for the subscriber
+                continue;
+            }
         }
-        if (callback) {
-            callback(_buffer);
-        }
+        callback(_buffer);
     }
 
     shutdown();
@@ -80,11 +83,24 @@ void TcpConnection::outLoop() {
 }
 
 void TcpConnection::subscribe(IConnection::CallbackT f) {
-    auto lock = std::lock_guard{_mutex};
-    _callback = std::move(f);
+    auto delivering = std::lock_guard{_deliver};
+    auto early = std::vector<std::string>{};
+    {
+        auto lock = std::lock_guard{_mutex};
+        _callback = f;
+        early.swap(_early);
+    }
+    // What came before, in order, before anything newer
+    for (auto &message : early) {
+        if (f) {
+            f(message);
+        }
+    }
 }
 
 void TcpConnection::unsubscribe() {
+    // After this, no message is being delivered to the old callback
+    auto delivering = std::lock_guard{_deliver};
     auto lock = std::lock_guard{_mutex};
     _callback = {};
 }

@@ -49,6 +49,7 @@
 #include "editingkeys_test.cpp"
 // After popup_test.cpp: uses its grid.
 #include "form_test.cpp"
+#include "tcpconnection_test.cpp"
 #include "timer_test.cpp"
 #include "trackedposition_test.cpp"
 #include "utf8char_test.cpp"

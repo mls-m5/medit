@@ -11,6 +11,7 @@
 #include <fstream>
 #include <mutex>
 #include <string>
+#include <thread>
 #include <unistd.h>
 #include <vector>
 
@@ -209,6 +210,45 @@ TEST_CASE("a Unix socket works the same, for its owner only") {
     auto buffer = beast::flat_buffer{};
     ws.read(buffer);
     EXPECT_EQ(beast::buffers_to_string(buffer.data()), "from the server");
+    ws.close(websocket::close_code::normal);
+}
+
+TEST_CASE("a message before anyone listens is kept for them") {
+    using namespace webserver_test;
+    auto mutex = std::mutex{};
+    auto changed = std::condition_variable{};
+    auto accepted = std::shared_ptr<IConnection>{};
+    auto received = std::vector<std::string>{};
+    auto web = WebServer{{.port = 0, .token = "secret"}};
+    web.accept([&](std::shared_ptr<IConnection> connection) {
+        auto lock = std::lock_guard{mutex};
+        accepted = std::move(connection); // Not subscribed yet
+        changed.notify_all();
+    });
+
+    auto context = net::io_context{};
+    auto ws = websocket::stream<tcp::socket>{context};
+    handshake(ws, web.port(), "/ws?token=secret");
+    ws.write(net::buffer(std::string{"hello"}));
+    {
+        auto lock = std::unique_lock{mutex};
+        ASSERT_TRUE(changed.wait_for(lock, std::chrono::seconds{5}, [&] {
+            return accepted != nullptr;
+        }));
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds{200});
+    accepted->subscribe([&](std::string_view text) {
+        auto lock = std::lock_guard{mutex};
+        received.emplace_back(text);
+        changed.notify_all();
+    });
+    {
+        auto lock = std::unique_lock{mutex};
+        changed.wait_for(
+            lock, std::chrono::seconds{5}, [&] { return !received.empty(); });
+    }
+    ASSERT_EQ(received.size(), 1u);
+    EXPECT_EQ(received.front(), "hello");
     ws.close(websocket::close_code::normal);
 }
 

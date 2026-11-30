@@ -173,11 +173,24 @@ public:
     }
 
     void subscribe(CallbackT f) override {
-        auto lock = std::lock_guard{_mutex};
-        _callback = std::move(f);
+        // What came before anyone subscribed (the hello), in order, before
+        // anything newer
+        auto delivering = std::lock_guard{_deliver};
+        auto early = std::vector<std::string>{};
+        {
+            auto lock = std::lock_guard{_mutex};
+            _callback = f;
+            early.swap(_early);
+        }
+        for (auto &message : early) {
+            if (f) {
+                f(message);
+            }
+        }
     }
 
     void unsubscribe() override {
+        auto delivering = std::lock_guard{_deliver};
         auto lock = std::lock_guard{_mutex};
         _callback = {};
     }
@@ -222,13 +235,19 @@ private:
                 }
                 auto text = beast::buffers_to_string(self->_in.data());
                 self->_in.consume(self->_in.size());
-                auto callback = CallbackT{};
                 {
-                    auto lock = std::lock_guard{self->_mutex};
-                    callback = self->_callback;
-                }
-                if (callback) {
-                    callback(text);
+                    auto delivering = std::lock_guard{self->_deliver};
+                    auto callback = CallbackT{};
+                    {
+                        auto lock = std::lock_guard{self->_mutex};
+                        callback = self->_callback;
+                        if (!callback) {
+                            self->_early.push_back(text); // For subscribe()
+                        }
+                    }
+                    if (callback) {
+                        callback(text);
+                    }
                 }
                 self->read();
             });
@@ -312,7 +331,9 @@ private:
     std::atomic<bool> _isClosed = false;
 
     std::mutex _mutex;
-    CallbackT _callback;                  ///< Behind _mutex
+    CallbackT _callback;             ///< Behind _mutex
+    std::vector<std::string> _early; ///< Before a subscriber; _mutex
+    std::mutex _deliver; ///< Held while delivering (see TcpConnection)
     std::function<void()> _closeCallback; ///< Behind _mutex
 };
 
