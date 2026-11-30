@@ -130,6 +130,8 @@ struct MainWindow : public Window {
         /// Kept to the document it shows now: nothing else is opened
         bool ownDocument = false;
         bool lockKeymap = false; ///< No switching between vim and human
+        /// Its document can be read, selected and copied, not changed
+        bool readOnly = false;
     };
 
     bool _sharedSession = false;

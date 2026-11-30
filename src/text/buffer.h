@@ -178,7 +178,36 @@ public:
     }
 
     //! Apply changes and apply to history
+    /// Not applied while read-only (outside a Writable)
     Cursor apply(BufferEdit edit);
+
+    /// Edits are refused (an editor on a page that only shows text); undo,
+    /// redo and what a Writable lets through still apply.
+    void readOnly(bool value) {
+        _readOnly = value;
+    }
+    [[nodiscard]] bool isReadOnly() const {
+        return _readOnly;
+    }
+    /// While it lives, edits to the buffer apply also when it is read-only:
+    /// for medit itself setting its text (a page's editor.text(...)).
+    class Writable {
+    public:
+        explicit Writable(Buffer &buffer)
+            : _buffer{buffer}
+            , _was{buffer._readOnly} {
+            buffer._readOnly = false;
+        }
+        ~Writable() {
+            _buffer._readOnly = _was;
+        }
+        Writable(const Writable &) = delete;
+        Writable &operator=(const Writable &) = delete;
+
+    private:
+        Buffer &_buffer;
+        bool _was;
+    };
 
     [[nodiscard]] FStringView lineAt(size_t index) const;
 
@@ -255,6 +284,7 @@ public:
     }
 
 private:
+    bool _readOnly = false;
     // The function history class uses with undo/redo
     void applyWithoutHistory(BufferEdit edit) {
         _tv();

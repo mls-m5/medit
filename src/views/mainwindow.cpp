@@ -3084,6 +3084,7 @@ void MainWindow::options(Options options) {
     }
     for (auto &editor : _editors) {
         editor->showLines(_options.lineNumbers);
+        editor->buffer().readOnly(_options.readOnly);
     }
     if (!_options.console) {
         _env->showConsole(false);

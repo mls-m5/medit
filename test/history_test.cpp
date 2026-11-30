@@ -253,4 +253,19 @@ TEST_CASE("alone, undo is as before, and a reload at the end goes first") {
     EXPECT_EQ(buffer->text(), "abc\n");
 }
 
+TEST_CASE("a read-only buffer refuses edits, unless medit itself writes") {
+    auto buffer = history_test::buffer("abc\n");
+    buffer->readOnly(true);
+    insert(Cursor{*buffer, 0, 0}, FString{"x"});
+    erase(CursorRange{*buffer, {0, 0}, {1, 0}});
+    EXPECT_EQ(buffer->text(), "abc\n");
+    EXPECT(buffer->history().items().empty()); // Nothing to undo either
+    {
+        auto writable = Buffer::Writable{*buffer};
+        insert(Cursor{*buffer, 0, 0}, FString{"x"});
+    }
+    EXPECT_EQ(buffer->text(), "xabc\n");
+    EXPECT_TRUE(buffer->isReadOnly());
+}
+
 TEST_SUIT_END

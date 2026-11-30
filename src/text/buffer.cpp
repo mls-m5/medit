@@ -192,6 +192,9 @@ void Buffer::clear() {
 
 Cursor Buffer::apply(BufferEdit edit) {
     _tv();
+    if (_readOnly) {
+        return edit.position; // Nothing changes
+    }
     _history.commit(edit);
     auto cur = applyRaw(std::move(edit));
     emitChangeSignal();
