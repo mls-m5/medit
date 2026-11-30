@@ -94,6 +94,8 @@ fills the frame. Options in the address:
 - `?fullscreen=true`: the whole window, as when embedded.
 - `?source=false` / `true`: medit's own source under `/demo/medit`, a
   package of its own (`medit-source.data`); off when embedded.
+- `?renderer=sdl`: draw with SDL (SDL_ttf and a glyph atlas) instead of the
+  browser's own text drawing (the canvas renderer, the default).
 
 The GitHub Actions workflow `.github/workflows/emscripten.yml` builds it on
 every push and publishes it on GitHub Pages from `main` (the repository's

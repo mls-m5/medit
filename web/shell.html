@@ -79,7 +79,8 @@
         //   ?fullscreen=true          the whole window, as when embedded
         //   ?source=false|true        medit's own source in the demo project,
         //                             off when embedded
-        //   ?renderer=canvas          the browser's text drawing, not SDL
+        //   ?renderer=sdl             SDL's drawing instead of the browser's
+        //                             text (the canvas renderer, the default)
         var options = new URLSearchParams(location.search);
         var embedded = window.self !== window.top;
         var option = function (name, otherwise) {
@@ -90,8 +91,8 @@
             document.body.classList.add('full');
         }
         var meditArguments = [];
-        // ?renderer=canvas: the browser's own text drawing instead of SDL's.
-        if (options.get('renderer') === 'canvas') {
+        // The browser's own text drawing, unless ?renderer=sdl.
+        if (options.get('renderer') !== 'sdl') {
             meditArguments.push('--canvas');
         }
         if (!option('vim', true)) {
