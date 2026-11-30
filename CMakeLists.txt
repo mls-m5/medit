@@ -166,6 +166,7 @@ file(
     COPY
     data/oblivion.json
     data/oblivion-bg-black.json
+    data/JetBrainsMono
     data/UbuntuMono-Regular.ttf
     data/Source_Code_Pro
     data/DejaVu
@@ -188,7 +189,8 @@ if (EMSCRIPTEN)
         -sALLOW_MEMORY_GROWTH=1
         -sSTACK_SIZE=1048576
         --shell-file ${CMAKE_SOURCE_DIR}/web/shell.html
-        "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/data/UbuntuMono-Regular.ttf@/data/UbuntuMono-Regular.ttf"
+        # JetBrains Mono (SIL OFL 1.1, its licence in data/JetBrainsMono)
+        "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/data/JetBrainsMono/JetBrainsMono-Regular.ttf@/data/JetBrainsMono-Regular.ttf"
         # For characters Ubuntu Mono lacks (box drawing, arrows, Greek...).
         "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/data/DejaVu/DejaVuSansMono.ttf@/data/DejaVuSansMono.ttf"
         "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/data/oblivion.json@/data/oblivion.json"
@@ -261,6 +263,12 @@ if (EMSCRIPTEN)
         TARGET medit-client
         APPEND
         PROPERTY LINK_DEPENDS ${CMAKE_SOURCE_DIR}/web/client.html)
+    # Its font, next to it (web/fonts: JetBrains Mono and its licence)
+    add_custom_command(
+        TARGET medit-client
+        POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+                ${CMAKE_SOURCE_DIR}/web/fonts ${CMAKE_BINARY_DIR}/client/fonts)
 endif()
 
 # === code playback ===================================================

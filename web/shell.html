@@ -6,6 +6,13 @@
     <title>medit</title>
     <link rel="icon" href="data:,">
     <style>
+        /* JetBrains Mono (SIL Open Font License 1.1: fonts/JetBrainsMono-OFL.txt),
+           for the canvas renderer */
+        @font-face {
+            font-family: "JetBrains Mono";
+            src: url("fonts/JetBrainsMono-Regular.woff2") format("woff2");
+            font-display: block;
+        }
         html, body {
             margin: 0;
             padding: 0;
@@ -142,6 +149,11 @@
                 event.stopImmediatePropagation();
             }
         }, true);
+        // The canvas renderer measures its cells from the font: again once
+        // JetBrains Mono has loaded (a resize makes it measure).
+        document.fonts.load('16px "JetBrains Mono"').then(function () {
+            window.dispatchEvent(new Event('resize'));
+        });
         // An IME composing a character: the canvas screen waits for it.
         document.addEventListener('compositionstart', function () {
             Module.meditComposing = true;

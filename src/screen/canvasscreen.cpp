@@ -24,7 +24,8 @@ namespace {
 /// The fonts asked for, the first the system has: monospace fonts common on
 /// each system, then the browser's own.
 constexpr auto fontFamilies =
-    R"(ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", )"
+    R"("JetBrains Mono", ui-monospace, "SF Mono", Menlo, Consolas, )"
+    R"("DejaVu Sans Mono", )"
     R"("Liberation Mono", "Ubuntu Mono", monospace)";
 
 /// The id of the hidden text field that takes the keyboard's text.

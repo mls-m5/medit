@@ -403,6 +403,14 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
     }
 
     std::string fontPath() {
+        // JetBrains Mono (data/JetBrainsMono, SIL OFL 1.1), then the older
+        // ones should it be missing
+        {
+            auto path = findFont("JetBrainsMono-Regular");
+            if (!path.empty()) {
+                return path.string();
+            }
+        }
         {
             auto path = findFont("SourceCodePro-Regular");
             if (!path.empty()) {
