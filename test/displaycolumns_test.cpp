@@ -1,6 +1,7 @@
 #include "files/file.h"
 #include "mls-unit-test/unittest.h"
 #include "mock/screen/mockscreen.h"
+#include "syntax/palette.h"
 #include "text/buffer.h"
 #include "text/displaycolumns.h"
 #include "views/editor.h"
@@ -159,6 +160,25 @@ TEST_CASE("the text area is shaded after the column limit") {
     EXPECT_EQ(shadedFrom(), 8u);
     view.editor.bufferView().columnLimit(0);
     EXPECT_EQ(shadedFrom(), 0u); // None
+}
+
+TEST_CASE("past the document's end the text's background goes on down") {
+    auto view = display_columns_test::View{"ab\n", "/tmp/c.txt", 20};
+    view.editor.bufferView().columnLimit(8);
+    auto formats = std::map<std::pair<size_t, size_t>, FormatType>{};
+    auto screen = MockScreen{};
+    screen.mock_draw_3.nice();
+    screen.mock_draw_3.onCall([&](size_t x, size_t y, FStringView text) {
+        for (size_t i = 0; i < text.size(); ++i) {
+            formats[{x + i, y}] = text.at(i).f;
+        }
+    });
+    view.editor.bufferView().draw(screen);
+    // Row 3 is past the end (two lines: "ab" and the empty last one).
+    auto at = [&](size_t x, size_t y) { return formats[std::pair{x, y}]; };
+    EXPECT_EQ(at(5, 3), Palette::standard);    // The text's
+    EXPECT_EQ(at(4 + 9, 3), Palette::outside); // Past the limit
+    EXPECT_EQ(at(0, 3), Palette::lineNumbers); // No number there
 }
 
 TEST_CASE("the cursor and clicks find the right character") {

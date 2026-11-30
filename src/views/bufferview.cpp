@@ -85,7 +85,9 @@ void BufferView::draw(IScreen &screen) {
                                 FChar{' ', Palette::outside}};
     }
 
-    auto bottomFill = FString{width(), FChar{' ', Palette::outside}};
+    const auto emptyRow =
+        FString{width() > _numberWidth ? width() - _numberWidth : 0,
+                FChar{' ', Palette::standard}};
 
     // The annotation of each visible buffer line (see annotationKind): one
     // pass over the diagnostics, not one per line.
@@ -179,7 +181,16 @@ void BufferView::draw(IScreen &screen) {
             }
         }
         else {
-            screen.draw(x(), y() + ty, bottomFill);
+            // Past the end: the text's background goes on down, without line
+            // numbers (where they stop, the document does), and so does the
+            // shading past the column limit.
+            screen.draw(x(), y() + ty, fillStr);
+            screen.draw(x() + _numberWidth, y() + ty, emptyRow);
+            if (overSize > 0 && static_cast<size_t>(maxWidth) >= xScroll()) {
+                screen.draw(x() + _numberWidth + maxWidth - xScroll(),
+                            y() + ty,
+                            overWidthFill);
+            }
         }
     }
 
