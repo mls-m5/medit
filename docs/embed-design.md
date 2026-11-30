@@ -62,6 +62,130 @@ The defaults are for a small editor on a page: one document, human keys, a
 status line and the palette, nothing else. The example page shows how to
 turn the rest on.
 
+## Examples
+
+### The least: an editor in a page
+
+```html
+<div id="editor" style="height: 20em"></div>
+<script src="https://mls-m5.github.io/medit/embed/medit-embed.js"></script>
+<script>
+  medit.create(document.getElementById("editor"), {
+      path: "hello.py",
+      text: "print('hello')\n",
+  });
+</script>
+```
+
+### Instead of a textarea in a form
+
+The text goes with the form, kept in a hidden field as one types:
+
+```html
+<form method="post" action="/snippets">
+  <input type="hidden" name="code" id="code">
+  <div id="editor" style="height: 15em"></div>
+  <button>Save</button>
+</form>
+<script>
+  const field = document.getElementById("code");
+  medit.create(document.getElementById("editor"), {path: "snippet.cpp"})
+      .then((editor) => {
+          editor.onChange((text) => { field.value = text; });
+      });
+</script>
+```
+
+### Saving to a server with Ctrl+S
+
+```js
+const editor = await medit.create(element, {
+    path: "notes.md",
+    text: await (await fetch("/api/notes")).text(),
+    keymap: "vim",
+});
+editor.onSave(async (text) => {
+    await fetch("/api/notes", {method: "PUT", body: text});
+});
+```
+
+### Two editors on one document
+
+Both show the same buffer, with each other's cursors:
+
+```js
+const options = {path: "shared.txt", text: "write here\n", share: true};
+const left = await medit.create(leftElement, options);
+const right = await medit.create(rightElement, options);
+// left.text() and right.text() are always the same
+```
+
+### Showing code, read-only
+
+```js
+await medit.create(element, {
+    path: "example.cpp",
+    text: exampleSource,
+    readOnly: true,
+    statusLine: false,
+    palette: false,
+});
+```
+
+### More of medit: the file tree and the console
+
+```js
+await medit.create(element, {
+    path: "main.cpp",
+    ownDocument: false, // other files may be opened
+    sidebar: true,
+    console: true,
+    keymap: "vim",
+});
+```
+
+### In a framework: made and destroyed with its component
+
+```js
+// React: one editor for the component's life
+useEffect(() => {
+    let editor;
+    medit.create(ref.current, {path: "a.js", text: props.text})
+        .then((made) => {
+            editor = made;
+            editor.onChange(props.onChange);
+        });
+    return () => editor?.destroy();
+}, []);
+```
+
+### In an iframe
+
+The page names itself as the parent; medit answers only it:
+
+```html
+<iframe id="medit" style="width: 100%; height: 20em; border: 0"
+        src="https://mls-m5.github.io/medit/?fullscreen=true&parent=https://example.com">
+</iframe>
+<script>
+  const frame = document.getElementById("medit");
+  const medit = "https://mls-m5.github.io";
+  window.addEventListener("message", (event) => {
+      if (event.origin !== medit) {
+          return;
+      }
+      if (event.data.type === "medit:ready") {
+          frame.contentWindow.postMessage(
+              {type: "medit:open", path: "main.cpp", text: "int main() {}\n"},
+              medit);
+      }
+      if (event.data.type === "medit:saved") {
+          console.log("saved", event.data.path, event.data.text);
+      }
+  });
+</script>
+```
+
 ## How it is built
 
 - **One medit per page.** `medit-embed.js` loads medit as a module
