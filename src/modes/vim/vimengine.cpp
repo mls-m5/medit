@@ -49,6 +49,17 @@ struct Text {
     bool isEmpty(size_t y) const {
         return len(y) == 0;
     }
+    /// Empty or only blanks: a paragraph's edge for ip and ap (not for {
+    /// and }, which want an empty line).
+    bool isBlank(size_t y) const {
+        for (size_t x = 0; x < len(y); ++x) {
+            const auto c = at({x, y});
+            if (c != ' ' && c != '\t') {
+                return false;
+            }
+        }
+        return true;
+    }
     Position lastChar(size_t y) const {
         const auto l = len(y);
         return {l ? l - 1 : 0, y};
@@ -506,17 +517,17 @@ std::optional<Range> quoteObject(const Text &text,
 std::optional<Range> paragraphObject(const Text &text,
                                      Position p,
                                      bool around) {
-    const auto empty = text.isEmpty(p.y());
+    const auto empty = text.isBlank(p.y());
     auto begin = p.y();
     auto end = p.y();
-    while (begin > 0 && text.isEmpty(begin - 1) == empty) {
+    while (begin > 0 && text.isBlank(begin - 1) == empty) {
         --begin;
     }
-    while (end + 1 < text.lines() && text.isEmpty(end + 1) == empty) {
+    while (end + 1 < text.lines() && text.isBlank(end + 1) == empty) {
         ++end;
     }
     if (around) {
-        while (end + 1 < text.lines() && text.isEmpty(end + 1) != empty) {
+        while (end + 1 < text.lines() && text.isBlank(end + 1) != empty) {
             ++end;
         }
     }

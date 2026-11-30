@@ -117,4 +117,23 @@ hello
 ```
 
 
+## dip and dap: a line with only blanks ends a paragraph
 
+```
+[N-dip]one
+two
+  
+three
+----
+ [N] 
+three
+```
+
+```
+[N-dap]one
+two
+  
+three
+----
+[N]three
+```
