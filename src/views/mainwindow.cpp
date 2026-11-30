@@ -437,6 +437,9 @@ void MainWindow::askToRemoveFile() {
         statusMessage(FString{"remove_file: no file selected"});
         return;
     }
+    if (!mayUse(path, "remove_file")) {
+        return;
+    }
     auto shown = path;
     const auto &root = _env->project().settings().root;
     if (!root.empty()) {
@@ -1341,6 +1344,9 @@ void MainWindow::gotoResult(int step) {
 }
 
 void MainWindow::askToRestart() {
+    if (!mayRestart("restart_medit")) {
+        return;
+    }
     auto unsaved = std::vector<std::string>{};
     for (auto &buffer : _env->core().files().buffers()) {
         if (buffer->isChanged() && !buffer->isUntouchedScratch()) {
@@ -1675,7 +1681,7 @@ void MainWindow::openProjectFile(const std::filesystem::path &path) {
 bool MainWindow::open(std::filesystem::path path,
                       std::optional<int> x,
                       std::optional<int> y) {
-    if (path.empty()) {
+    if (path.empty() || !mayUse(path, "open")) {
         return false;
     }
 
@@ -2485,6 +2491,45 @@ bool MainWindow::isWelcomeShown() {
         return false;
     }
     return true;
+}
+
+bool MainWindow::mayUse(const std::filesystem::path &path,
+                        std::string_view what) {
+    if (!_sharedSessionGuest) {
+        return true;
+    }
+    const auto &settings = _env->core().project().settings();
+    if (settings.shareOutsideProject == "on") {
+        return true;
+    }
+    // After "..", links and the working directory
+    auto error = std::error_code{};
+    const auto file = std::filesystem::weakly_canonical(
+        std::filesystem::absolute(path), error);
+    const auto root = std::filesystem::weakly_canonical(settings.root, error);
+    if (!error && !root.empty()) {
+        const auto relative = file.lexically_relative(root);
+        if (!relative.empty() && *relative.begin() != ".." &&
+            !relative.is_absolute()) {
+            return true;
+        }
+    }
+    statusMessage(FString{std::string{what} + ": " + path.string() +
+                              " is outside the project, which guests may "
+                              "not reach (share_outside_project)",
+                          Palette::error});
+    return false;
+}
+
+bool MainWindow::mayRestart(std::string_view what) {
+    if (!_sharedSessionGuest) {
+        return true;
+    }
+    statusMessage(FString{std::string{what} +
+                              ": not for a guest; it would restart medit for "
+                              "everyone",
+                          Palette::error});
+    return false;
 }
 
 void MainWindow::copyToClipboard(std::string text) {

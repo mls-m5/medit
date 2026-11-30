@@ -19,6 +19,9 @@ void handleUserResponse(std::shared_ptr<IEnvironment> env,
 
     const auto from = std::filesystem::path{si.at("from")};
     const auto to = std::filesystem::path{si.at("to")};
+    if (!env->mainWindow().mayUse(to, "rename_file")) {
+        return;
+    }
     const auto error = env->core().files().rename(from, to);
     if (error.empty()) {
         env->statusMessage(FString{"renamed to " + to.string()});

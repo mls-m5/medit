@@ -436,6 +436,16 @@ struct MainWindow : public Window {
     bool isConsoleBuffer(const Buffer &buffer) const;
     /// A log message: to the status line, or the tab of its channel
     void logMessage(const LogMessage &message);
+    /// Whether this window may open or write `path`: a guest of a shared
+    /// session only inside the project, unless share_outside_project is on.
+    /// When not, says so, with `what` ("open", "rename_file") first.
+    bool mayUse(const std::filesystem::path &path, std::string_view what);
+    /// Whether this window may restart medit (a guest would restart it for
+    /// everyone); when not, says so
+    bool mayRestart(std::string_view what);
+    bool isSharedSessionGuest() const {
+        return _sharedSessionGuest;
+    }
     /// A guest of a shared session: the server's messages are not for them
     void sharedSessionGuest(bool guest) {
         _sharedSessionGuest = guest;

@@ -442,6 +442,21 @@ std::vector<SettingInfo> createSchema() {
     };
     ret.push_back(std::move(approval));
 
+    auto outside = SettingInfo{};
+    outside.key = "share_outside_project";
+    outside.section = "Sharing";
+    outside.type = SettingInfo::Type::Choice;
+    outside.defaultValue = "off";
+    outside.choices = {"off", "on"};
+    outside.description = "Whether guests of a shared session may open, "
+                          "save or rename files outside the project.";
+    outside.global = true;
+    outside.set = [](ProjectSettings &settings, const std::string &value) {
+        settings.shareOutsideProject = value;
+        return std::string{};
+    };
+    ret.push_back(std::move(outside));
+
     return ret;
 }
 

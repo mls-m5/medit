@@ -397,6 +397,30 @@ TEST_CASE("the console's bar shows its tabs, and a click shows one") {
               "application");
 }
 
+TEST_CASE("a guest may open files in the project, not outside it") {
+    editing_keys_test::Fixture f{"abc\n"};
+    f.screen.mock_title_1.nice(); // The title follows the file
+    auto &window = f.window;
+    const auto root = window._env->core().project().settings().root;
+    const auto inside = root / "medit-guest-test.txt";
+    const auto outside =
+        std::filesystem::temp_directory_path() / "medit-guest-outside.txt";
+    std::ofstream{inside} << "inside\n";
+    std::ofstream{outside} << "outside\n";
+
+    window.sharedSessionGuest(true);
+    EXPECT_FALSE(window.open(outside));
+    EXPECT_FALSE(window.open(root / ".." / outside.filename()));
+    EXPECT_FALSE(window.mayRestart("restart_medit"));
+    EXPECT_TRUE(window.open(inside));
+
+    window.sharedSessionGuest(false); // The host may
+    EXPECT_TRUE(window.open(outside));
+
+    std::filesystem::remove(inside);
+    std::filesystem::remove(outside);
+}
+
 TEST_CASE("human mode undoes a word at a time") {
     editing_keys_test::Fixture f{"\n"};
     f.window.keymapOverride("human");

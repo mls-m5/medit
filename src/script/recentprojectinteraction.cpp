@@ -6,6 +6,7 @@
 #include "main.h"
 #include "script/staticcommandregister.h"
 #include "views/interactionhandling.h"
+#include "views/mainwindow.h"
 #include <filesystem>
 #include <iostream>
 
@@ -13,6 +14,9 @@ namespace {
 
 void handleRecentProjectResponse(std::shared_ptr<IEnvironment> env,
                                  const Interaction &i) {
+    if (!env->mainWindow().mayRestart("recent_projects")) {
+        return;
+    }
     auto project = i.lineAtCursor();
     auto settings = ProjectSettings{};
 

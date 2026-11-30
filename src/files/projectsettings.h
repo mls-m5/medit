@@ -105,6 +105,9 @@ struct ProjectSettings {
     std::string shareApproval;
     /// "web_root": the browser client's files (build/emscripten/client)
     std::string webRoot;
+    /// "share_outside_project": "on" lets guests open files outside the
+    /// project; "off" (unset, the default) does not
+    std::string shareOutsideProject;
 
     bool operator==(const ProjectSettings &) const = default;
 

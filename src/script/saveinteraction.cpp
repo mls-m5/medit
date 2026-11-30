@@ -21,6 +21,9 @@ void handleUserFileNameResponse(std::shared_ptr<IEnvironment> env,
     si.deserialize(i.text);
 
     auto path = si.at("file");
+    if (!env->mainWindow().mayUse(std::string{path}, "save")) {
+        return;
+    }
 
     if (path.empty()) {
         return;
