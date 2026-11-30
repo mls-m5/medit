@@ -53,7 +53,7 @@ later calls reuse it.
 | `readOnly` | `false` | Can be read, selected and copied, not changed |
 | `lineNumbers` | `true` | |
 | `statusLine` | `true` | The bottom row (mode, position) |
-| `palette` | `true` | Ctrl+P; with `ownDocument`, only commands for this document |
+| `palette` | `true` | Ctrl+P; with `ownDocument`, only commands for this document. `false`: none, and Ctrl+P goes to the browser |
 | `sidebar` | `false` | The file tree |
 | `console` | `false` | The console and its tabs |
 | `welcome` | `false` | The start screen when the text is empty |
@@ -132,11 +132,11 @@ through `postMessage`, as a second, thinner layer:
 | 5 | The iframe layer (`postMessage`, `parent`) | Playwright: a parent on another port gets `medit:saved`; one not named gets nothing |
 | later | jsDelivr releases | |
 
-## Open questions
+## Decided
 
-- Should `onChange` give the whole text each time, or only say that it
-  changed (with `text()` to read it)? The whole text is simplest for small
-  documents. For large ones, only a signal is better. The proposal is the
-  whole text, at most every 300 ms.
-- Which commands does the palette keep with `ownDocument`: editing, search,
-  vim or human, undo; not opening, building, git, sharing?
+- `onChange` gives the whole text, at most every 300 ms.
+- With `ownDocument`, the palette keeps editing, search and replace, vim or
+  human, undo and help; not opening files, building, running, git or
+  sharing.
+- The palette is on by default (it is how one finds the rest), and
+  `palette: false` turns it off.
