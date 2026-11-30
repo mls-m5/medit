@@ -3,6 +3,7 @@
 #include "core/outarchive.h"
 #include "core/profiler.h"
 #include "screen/cursorstyle.h"
+#include "screen/screenframe.h"
 #include "syntax/palette.h"
 #include <sstream>
 #include <string_view>
@@ -45,40 +46,8 @@ void DeserializeScreen::handle(std::string_view str) {
 
     auto method = arch.get<std::string>("method");
 
-    if (method == "draw") {
-        _screen->draw(arch.get<size_t>("x"),
-                      arch.get<size_t>("y"),
-                      arch.get<FString>("text"));
-        return;
-    }
-
-    if (method == "cursor") {
-        _screen->cursor(arch.get<size_t>("x"), arch.get<size_t>("y"));
-        return;
-    }
-
-    if (method == "cursorStyle") {
-        _screen->cursorStyle(arch.get<CursorStyle>("value"));
-        return;
-    }
-
-    if (method == "title") {
-        _screen->title(arch.get<std::string>("value"));
-        return;
-    }
-
-    if (method == "clear") {
-        _screen->clear();
-        return;
-    }
-
-    if (method == "clear") {
-        _screen->clear();
-        return;
-    }
-
-    if (method == "refresh") {
-        _screen->refresh();
+    if (method == "frame") {
+        arch.get<ScreenFrame>("value").apply(*_screen);
         return;
     }
 

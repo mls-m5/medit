@@ -2,12 +2,18 @@
 
 #include "iconnection.h"
 #include "screen/iscreen.h"
+#include "screen/screenframe.h"
 #include <atomic>
 #include <condition_variable>
 #include <mutex>
+#include <optional>
 #include <string_view>
+#include <utility>
 
-//! Screen used on server to serialize screen calls to binary form
+//! Screen used on server to serialize screen calls. What is drawn, the
+//! cursor, its style and the title are kept until refresh(), which sends
+//! them as one message (a ScreenFrame). Palettes and the clipboard are sent
+//! at once.
 class SerializeScreen : public IScreen {
 public:
     SerializeScreen(std::shared_ptr<IConnection> connection);
@@ -58,4 +64,10 @@ private:
     std::string _receivedData;
 
     CallbackT _callback;
+
+    ScreenFrame _frame;
+    /// What the client has, sent again only when changed
+    std::optional<std::string> _title;
+    std::optional<CursorStyle> _cursorStyle;
+    std::optional<std::pair<size_t, size_t>> _cursor;
 };

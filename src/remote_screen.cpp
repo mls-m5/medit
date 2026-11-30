@@ -1,4 +1,6 @@
 
+#include "screen/screenframe.cpp"
+
 #ifndef __EMSCRIPTEN__
 
 #include "remote/fifoconnection.cpp"

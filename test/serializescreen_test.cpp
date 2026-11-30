@@ -13,6 +13,9 @@ struct Fixture {
         output->mock_subscribe_1.expectNum(1);
         output->mock_subscribe_1.onCall(
             [this](IScreen::CallbackT f) { _callback = f; });
+        // Every frame places the cursor and refreshes
+        output->mock_cursor_2.nice();
+        output->mock_refresh_0.nice();
         return 0;
     }
 
@@ -33,7 +36,7 @@ TEST_SUIT_BEGIN(SerializeScreen)
 
     ;
 
-TEST_CASE("draw(...)") {
+TEST_CASE("draw(...) is sent at refresh()") {
     auto f = Fixture{};
 
     f.output->mock_draw_3.expectArgs(
@@ -42,8 +45,64 @@ TEST_CASE("draw(...)") {
                    str.front().f == 12;
         });
     f.output->mock_draw_3.expectNum(1);
+    f.output->mock_refresh_0.expectNum(1);
 
     f.ss.draw(10, 20, FString{"hello", 12});
+    f.ss.refresh();
+}
+
+TEST_CASE("nothing is sent before refresh()") {
+    auto f = Fixture{};
+
+    f.output->mock_draw_3.expectNum(0);
+    f.output->mock_cursor_2.expectNum(0);
+    f.output->mock_title_1.expectNum(0);
+
+    f.ss.draw(0, 0, FString{"hello"});
+    f.ss.cursor(1, 2);
+    f.ss.title("hello");
+}
+
+TEST_CASE("a frame keeps formats, wide characters and empty cells") {
+    auto f = Fixture{};
+
+    auto row = FString{"a", 3};
+    row += FString{"\xe5\x85\xa8", 4};  // 全, two columns
+    row.emplace_back(Utf8Char{}).f = 4; // the cell after it, empty
+    row += FString{"bc", 5};
+
+    auto drawn = FString{};
+    f.output->mock_draw_3.onCall(
+        [&drawn](auto, auto, FStringView str) { drawn = FString{str}; });
+    f.output->mock_draw_3.expectNum(1);
+
+    f.ss.draw(0, 0, row);
+    f.ss.refresh();
+
+    ASSERT_EQ(drawn.size(), row.size());
+    for (size_t i = 0; i < row.size(); ++i) {
+        EXPECT(drawn.at(i).c == row.at(i).c);
+        EXPECT_EQ(drawn.at(i).f, row.at(i).f);
+    }
+}
+
+TEST_CASE("a cell that is not UTF-8 is sent as U+FFFD") {
+    auto f = Fixture{};
+
+    auto row = FString{"a"};
+    row.emplace_back(Utf8Char{'\xff'});
+    row += FString{"b"};
+
+    auto drawn = FString{};
+    f.output->mock_draw_3.onCall(
+        [&drawn](auto, auto, FStringView str) { drawn = FString{str}; });
+
+    f.ss.draw(0, 0, row);
+    f.ss.refresh();
+
+    EXPECT_EQ(std::string{drawn},
+              "a\xef\xbf\xbd"
+              "b");
 }
 
 TEST_CASE("clear()") {
@@ -51,12 +110,25 @@ TEST_CASE("clear()") {
 
     fixture.output->mock_clear_0.expectNum(1);
     fixture.ss.clear();
+    fixture.ss.refresh();
 }
 
 TEST_CASE("refresh()") {
     auto fixture = Fixture{};
 
     fixture.output->mock_refresh_0.expectNum(1);
+    fixture.ss.refresh();
+}
+
+TEST_CASE("a refresh with nothing new is not sent") {
+    auto fixture = Fixture{};
+
+    fixture.output->mock_refresh_0.expectNum(2);
+    fixture.ss.cursor(1, 2);
+    fixture.ss.refresh();
+    fixture.ss.cursor(1, 2);
+    fixture.ss.refresh();
+    fixture.ss.cursor(1, 3);
     fixture.ss.refresh();
 }
 
@@ -69,9 +141,10 @@ TEST_CASE("cursor(...)") {
     f.output->mock_cursor_2.expectNum(1);
 
     f.ss.cursor(10, 20);
+    f.ss.refresh();
 }
 
-TEST_CASE("title(...)") {
+TEST_CASE("title(...) is sent when it changes") {
     auto f = Fixture{};
 
     f.output->mock_title_1.expectArgs([](auto x) -> bool {
@@ -80,6 +153,9 @@ TEST_CASE("title(...)") {
     f.output->mock_title_1.expectNum(1);
 
     f.ss.title("hello");
+    f.ss.refresh();
+    f.ss.title("hello");
+    f.ss.refresh();
 }
 
 TEST_CASE("cursorStyle(...)") {
@@ -91,6 +167,9 @@ TEST_CASE("cursorStyle(...)") {
     f.output->mock_cursorStyle_1.expectNum(1);
 
     f.ss.cursorStyle(CursorStyle::Beam);
+    f.ss.refresh();
+    f.ss.cursorStyle(CursorStyle::Beam);
+    f.ss.refresh();
 }
 
 TEST_CASE("palette(...)") {

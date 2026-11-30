@@ -19,58 +19,45 @@ SerializeScreen::~SerializeScreen() {
 
 void SerializeScreen::draw(size_t x, size_t y, FStringView str) {
     PROFILE_FUNCTION();
-    auto ss = std::ostringstream{};
-    {
-        auto arch = OutArchive{ss};
-        arch.set("method", "draw"s);
-        arch.set("x", static_cast<double>(x));
-        arch.set("y", static_cast<double>(y));
-        arch.set("text", str);
-    }
-    send(std::string_view{ss.str()});
+    _frame.rows.emplace_back(x, y, str);
 }
 
 void SerializeScreen::refresh() {
     PROFILE_FUNCTION();
+    auto cursor = std::pair{_frame.cursorX, _frame.cursorY};
+    if (!_frame.clear && _frame.rows.empty() && !_frame.title &&
+        !_frame.cursorStyle && _cursor == cursor) {
+        return; // The client already shows this
+    }
+    _cursor = cursor;
     auto ss = std::ostringstream{};
     {
         auto arch = OutArchive{ss};
-        arch.set("method", "refresh"s);
+        arch.set("method", "frame"s);
+        arch("value", _frame);
     }
+    _frame = {.cursorX = cursor.first, .cursorY = cursor.second};
     send(std::string_view{ss.str()});
 }
 
 void SerializeScreen::clear() {
     PROFILE_FUNCTION();
-    auto ss = std::ostringstream{};
-    {
-        auto arch = OutArchive{ss};
-        arch.set("method", "clear"s);
-    }
-    send(std::string_view{ss.str()});
+    _frame.clear = true;
+    _frame.rows.clear();
 }
 
 void SerializeScreen::cursor(size_t x, size_t y) {
-    PROFILE_FUNCTION();
-    auto ss = std::ostringstream{};
-    {
-        auto arch = OutArchive{ss};
-        arch.set("method", "cursor"s);
-        arch.set("x", static_cast<double>(x));
-        arch.set("y", static_cast<double>(y));
-    }
-    send(std::string_view{ss.str()});
+    _frame.cursorX = x;
+    _frame.cursorY = y;
 }
 
 void SerializeScreen::title(std::string title) {
-    PROFILE_FUNCTION();
-    auto ss = std::ostringstream{};
-    {
-        auto arch = OutArchive{ss};
-        arch.set("method", "title"s);
-        arch("value", title);
+    if (title == _title) {
+        _frame.title.reset();
+        return;
     }
-    send(std::string_view{ss.str()});
+    _title = title;
+    _frame.title = std::move(title);
 }
 
 void SerializeScreen::palette(const Palette &palette) {
@@ -104,14 +91,12 @@ size_t SerializeScreen::addStyle(const Color &foreground,
 }
 
 void SerializeScreen::cursorStyle(CursorStyle style) {
-    PROFILE_FUNCTION();
-    auto ss = std::ostringstream{};
-    {
-        auto arch = OutArchive{ss};
-        arch.set("method", "cursorStyle"s);
-        arch("value", style);
+    if (style == _cursorStyle) {
+        _frame.cursorStyle.reset();
+        return;
     }
-    send(std::string_view{ss.str()});
+    _cursorStyle = style;
+    _frame.cursorStyle = style;
 }
 
 void SerializeScreen::subscribe(CallbackT f) {
