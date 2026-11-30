@@ -35,7 +35,7 @@ jobs:
       - name: Build
         run: |
           source "$HOME/emsdk/emsdk_env.sh"
-          cmake --build build/emscripten --target medit -j "$(nproc)"
+          cmake --build build/emscripten --target medit medit-embed -j "$(nproc)"
 
       - name: Collect the page
         run: tools/web-site.sh build/emscripten site

@@ -31,7 +31,7 @@ the user's disk.
   editor.text();                  // the text now
   editor.text("new text");        // replaces it (one undo step)
   editor.onChange((text) => …);   // while typing, at most every 300 ms
-  editor.onSave((text) => …);     // Ctrl+S (and :w)
+  editor.onSave((text) => …);     // Ctrl+S
   editor.focus();
   editor.destroy();               // gone, its canvas removed
 </script>

@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>medit on a page</title>
+    <link rel="icon" href="data:,">
+    <style>
+        body {
+            margin: 0 auto;
+            padding: 16px;
+            max-width: 900px;
+            background: #1b1d1e;
+            color: #ccc;
+            font: 15px sans-serif;
+        }
+        h2 { font-size: 17px; margin-top: 28px; }
+        .editor { height: 160px; border-radius: 4px; overflow: hidden; }
+        .pair { display: flex; gap: 12px; }
+        .pair .editor { flex: 1; }
+        pre { background: #2b2f31; padding: 8px; min-height: 1.2em; white-space: pre-wrap; }
+        a { color: #9ab; }
+    </style>
+</head>
+<body>
+    <h1>medit on a page</h1>
+    <p>Each box is a medit, made with <code>medit.create</code>
+    (<a href="https://github.com/mls-m5/medit/blob/main/docs/embed-design.md">how</a>).</p>
+
+    <h2>Human keys, the text as it changes</h2>
+    <div class="editor" id="changing"></div>
+    <pre id="changed"></pre>
+
+    <h2>Vim keys: Ctrl+S saves</h2>
+    <div class="editor" id="saving"></div>
+    <pre id="saved"></pre>
+
+    <h2>Two editors on one document</h2>
+    <div class="pair">
+        <div class="editor" id="left"></div>
+        <div class="editor" id="right"></div>
+    </div>
+
+    <h2>Read-only</h2>
+    <div class="editor" id="readonly"></div>
+
+    <script src="medit-embed.js"></script>
+    <script>
+        (async function () {
+            const changing = await medit.create(document.getElementById('changing'), {
+                path: 'hello.py',
+                text: 'def hello(name):\n    print("hello", name)\n',
+            });
+            changing.onChange(function (text) {
+                document.getElementById('changed').textContent = text;
+            });
+
+            const saving = await medit.create(document.getElementById('saving'), {
+                path: 'notes.md',
+                text: '# Notes\n\nPress i to write, Escape, then Ctrl+S\n',
+                keymap: 'vim',
+            });
+            saving.onSave(function (text) {
+                document.getElementById('saved').textContent = text;
+            });
+
+            const shared = {path: 'shared.cpp', share: true,
+                            text: 'int main() {\n    return 0;\n}\n'};
+            await medit.create(document.getElementById('left'), shared);
+            await medit.create(document.getElementById('right'), shared);
+
+            await medit.create(document.getElementById('readonly'), {
+                path: 'example.cpp',
+                text: '// Can be selected and copied, not changed\nint answer = 42;\n',
+                readOnly: true,
+                palette: false,
+            });
+        })();
+    </script>
+</body>
+</html>

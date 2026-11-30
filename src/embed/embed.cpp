@@ -1,0 +1,244 @@
+// medit on any page (docs/embed-design.md): the editors a page makes with
+// medit.create (web/embed/medit-embed.js), each a window of its own on its
+// own canvas, sharing one core, as the users of a shared session do.
+
+#include "core/context.h"
+#include "core/coreenvironment.h"
+#include "core/jsjobqueue.h"
+#include "core/jstimer.h"
+#include "registerdefaultplugins.h"
+#include "screen/bufferedscreen.h"
+#include "screen/canvasscreen.h"
+#include "screen/iframescreen.h"
+#include "text/buffer.h"
+#include "text/history.h"
+#include "views/editor.h"
+#include "views/mainwindow.h"
+#include <chrono>
+#include <emscripten.h>
+#include <emscripten/bind.h>
+#include <emscripten/val.h>
+#include <filesystem>
+#include <fstream>
+#include <map>
+#include <memory>
+#include <string>
+
+namespace {
+
+using emscripten::val;
+namespace filesystem = std::filesystem;
+
+/// Where the editors' documents are, in memory
+const auto root = filesystem::path{"/embed"};
+
+struct PageEditor {
+    int id = 0;
+    std::shared_ptr<IScreen> canvas;
+    std::shared_ptr<IScreen> screen; ///< A BufferedScreen over the canvas
+    std::shared_ptr<MainWindow> window;
+    std::shared_ptr<bool> alive = std::make_shared<bool>(true);
+    val onChange = val::null();
+    val onSave = val::null();
+    size_t changeTimer = 0;
+    std::shared_ptr<Buffer> buffer; ///< Its document, listened to
+
+    Buffer &document() {
+        return window->currentEditor()->buffer();
+    }
+};
+
+struct Embed {
+    JsJobQueue jobs;
+    JsJobQueue gui;
+    JsTimer timer;
+    ThreadContext context{jobs, gui, timer};
+    std::unique_ptr<CoreEnvironment> core;
+    std::map<int, std::unique_ptr<PageEditor>> editors;
+    int lastId = 0;
+
+    Embed() {
+        filesystem::create_directories(root);
+        // Saving goes to the page (onSave), never by itself
+        std::ofstream{root / ".medit.json"} << R"({"autosave": "off"})";
+        core = std::make_unique<CoreEnvironment>(context, root);
+        registerDefaultPlugins(*core);
+        core->plugins().sort();
+        timer.start();
+        jobs.start();
+    }
+
+    PageEditor *find(int id) {
+        auto found = editors.find(id);
+        return found == editors.end() ? nullptr : found->second.get();
+    }
+};
+
+std::unique_ptr<Embed> embed;
+
+template <typename T>
+T option(const val &options, const char *name, T otherwise) {
+    auto value = options[name];
+    return value.isUndefined() || value.isNull() ? otherwise : value.as<T>();
+}
+
+void handleEvents(int id, const IScreen::EventListT &events) {
+    auto *editor = embed->find(id);
+    if (!editor) {
+        return;
+    }
+    {
+        // What this editor's user types is theirs (undo per user)
+        auto author = History::AuthorScope{static_cast<size_t>(id)};
+        for (auto &event : events) {
+            if (std::holds_alternative<NullEvent>(event)) {
+                continue;
+            }
+            editor->window->handleEvent(event);
+        }
+    }
+    editor->window->triggerRedraw();
+    embed->core->presenceChanged(static_cast<size_t>(id));
+}
+
+/// The text to the page's onChange, at most every 300 ms
+void changed(int id) {
+    auto *editor = embed->find(id);
+    if (!editor || editor->onChange.isNull()) {
+        return;
+    }
+    embed->timer.cancel(editor->changeTimer);
+    editor->changeTimer =
+        embed->timer.setTimeout(std::chrono::milliseconds{300}, [id] {
+            embed->gui.addTask([id] {
+                if (auto *editor = embed->find(id);
+                    editor && !editor->onChange.isNull()) {
+                    editor->changeTimer = 0;
+                    editor->onChange(editor->document().text());
+                }
+            });
+        });
+}
+
+int create(val canvas, val options) {
+    const auto id = ++embed->lastId;
+    auto editor = std::make_unique<PageEditor>();
+    editor->id = id;
+
+    // Its document: its own, or one shared by the editors that share it
+    const auto name = option<std::string>(options, "path", "untitled.txt");
+    const auto share = option<bool>(options, "share", false);
+    const auto directory =
+        share ? root / "shared" : root / ("editor-" + std::to_string(id));
+    const auto path = directory / filesystem::path{name}.filename();
+    filesystem::create_directories(directory);
+    if (!share || !filesystem::exists(path)) {
+        std::ofstream{path} << option<std::string>(options, "text", "");
+    }
+
+    editor->canvas = createCanvasScreen(canvas);
+    editor->screen = std::make_shared<BufferedScreen>(editor->canvas.get());
+    editor->window = std::make_shared<MainWindow>(
+        *embed->core, *editor->screen, embed->context);
+    editor->window->userId(static_cast<size_t>(id));
+    editor->screen->subscribe(
+        [id, alive = std::weak_ptr{editor->alive}](IScreen::EventListT events) {
+            embed->gui.addTask([id, alive, events = std::move(events)] {
+                if (!alive.expired()) {
+                    handleEvents(id, events);
+                }
+            });
+        });
+
+    editor->window->open(path);
+    editor->window->keymapOverride(
+        option<std::string>(options, "keymap", "human"));
+    editor->window->options({
+        .sidebar = option<bool>(options, "sidebar", false),
+        .console = option<bool>(options, "console", false),
+        .statusLine = option<bool>(options, "statusLine", true),
+        .lineNumbers = option<bool>(options, "lineNumbers", true),
+        .palette = option<bool>(options, "palette", true),
+        .ownDocument = option<bool>(options, "ownDocument", true),
+        .lockKeymap = option<bool>(options, "lockKeymap", false),
+        .readOnly = option<bool>(options, "readOnly", false),
+    });
+    editor->window->onSave([id](Buffer &buffer) {
+        if (auto *editor = embed->find(id);
+            editor && !editor->onSave.isNull()) {
+            editor->onSave(buffer.text());
+        }
+    });
+    editor->buffer = editor->document().shared_from_this();
+    editor->buffer->subscribe([id] { changed(id); }, editor.get());
+
+    embed->editors.emplace(id, std::move(editor));
+    return id;
+}
+
+std::string text(int id) {
+    auto *editor = embed->find(id);
+    return editor ? editor->document().text() : std::string{};
+}
+
+void setText(int id, std::string text) {
+    if (auto *editor = embed->find(id)) {
+        auto &buffer = editor->document();
+        auto writable = Buffer::Writable{buffer}; // Also when read-only
+        buffer.text(text);
+        editor->window->triggerRedraw();
+    }
+}
+
+void onChange(int id, val callback) {
+    if (auto *editor = embed->find(id)) {
+        editor->onChange = callback;
+    }
+}
+
+void onSave(int id, val callback) {
+    if (auto *editor = embed->find(id)) {
+        editor->onSave = callback;
+    }
+}
+
+void destroy(int id) {
+    auto found = embed->editors.find(id);
+    if (found == embed->editors.end()) {
+        return;
+    }
+    auto &editor = *found->second;
+    embed->timer.cancel(editor.changeTimer);
+    editor.buffer->unsubscribe(&editor);
+    embed->editors.erase(found); // Its window, screen and text field go
+}
+
+} // namespace
+
+EMSCRIPTEN_BINDINGS(medit_embed) {
+    emscripten::function("create", &create);
+    emscripten::function("text", &text);
+    emscripten::function("setText", &setText);
+    emscripten::function("onChange", &onChange);
+    emscripten::function("onSave", &onSave);
+    emscripten::function("destroy", &destroy);
+}
+
+int main() {
+    embed = std::make_unique<Embed>();
+    // Each frame: what is queued, then each editor drawn and its input read
+    emscripten_set_main_loop(
+        [] {
+            embed->gui.work(false);
+            for (auto &[id, editor] : embed->editors) {
+                editor->window->refreshScreen();
+                if (auto *frames =
+                        dynamic_cast<IFrameScreen *>(editor->canvas.get())) {
+                    frames->step();
+                }
+            }
+        },
+        0,
+        false);
+    return 0;
+}

@@ -271,6 +271,52 @@ if (EMSCRIPTEN)
                 ${CMAKE_SOURCE_DIR}/web/fonts ${CMAKE_BINARY_DIR}/client/fonts)
 endif()
 
+if (EMSCRIPTEN)
+    # medit on any page (docs/embed-design.md): a module that makes editors
+    # on the page's canvases. Into embed/ with its script, example page and
+    # font: medit-embed.js, index.html, medit-embed-core.js and .wasm.
+    add_executable(
+        medit-embed
+        src/embed/embed.cpp
+        src/registerdefaultplugins.cpp
+        )
+    target_link_libraries(
+        medit-embed
+        PRIVATE
+        lib_medit
+        medit_common
+        medit_plugins
+        )
+    set_target_properties(
+        medit-embed
+        PROPERTIES
+        OUTPUT_NAME "medit-embed-core"
+        RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/embed)
+    target_link_options(
+        medit-embed
+        PRIVATE
+        -sUSE_SDL=2
+        -sUSE_SDL_TTF=2
+        -lembind
+        -sMODULARIZE=1
+        -sEXPORT_NAME=createMeditModule
+        # The palette, in the module itself (no .data file to fetch)
+        "SHELL:--embed-file ${CMAKE_SOURCE_DIR}/data/oblivion.json@/data/oblivion.json"
+        -sENVIRONMENT=web
+        -sALLOW_MEMORY_GROWTH=1
+        -sSTACK_SIZE=1048576
+        )
+    add_custom_command(
+        TARGET medit-embed
+        POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy
+                ${CMAKE_SOURCE_DIR}/web/embed/medit-embed.js
+                ${CMAKE_SOURCE_DIR}/web/embed/index.html
+                ${CMAKE_BINARY_DIR}/embed/
+        COMMAND ${CMAKE_COMMAND} -E copy_directory
+                ${CMAKE_SOURCE_DIR}/web/fonts ${CMAKE_BINARY_DIR}/embed/fonts)
+endif()
+
 # === code playback ===================================================
 
 add_executable(
