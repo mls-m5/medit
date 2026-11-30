@@ -1,6 +1,6 @@
 # Design: logs with several streams
 
-Status: proposed.
+Status: steps 1 and 2 are done.
 
 ## Goals
 
@@ -136,8 +136,8 @@ are moved over.
 - **Before the first sink:** messages are kept, and given to each sink when it
   subscribes. At exit, those no sink took go to the terminal, as today.
 
-The log is a member of `CoreEnvironment`, not a global, apart from a fallback
-used before the core exists and after it is gone.
+The log is one per process, as the redirection of `std::cout` and
+`std::cerr` is, and there is one `CoreEnvironment` per process.
 
 ## Steps
 
@@ -149,7 +149,7 @@ used before the core exists and after it is gone.
 | 4 | File sink, `log_file` (off by default) | Only the chosen channels and levels end up in it |
 | later | `log_files`: a channel or console to a file of its own | |
 | 5 | Build, LSP, git and debugger output on their channels | |
-| later | A log view with a tab per channel | |
+| later | Tabs in the console, as in Qt Creator, to choose which log to see: one tab per channel (build, lsp, server, ...) and "all" | |
 
 ## Open questions
 

@@ -294,7 +294,7 @@ void MainData::start(const Settings &settings) {
         keepRunning = settings.keepRunning;
         linger = settings.linger;
         log(Channel::server)
-            << "medit " << meditVersion().text() << " listening on "
+            << "version " << meditVersion().text() << " listening on "
             << settings.address << ":" << settings.port;
         server->accept([this, settings](std::shared_ptr<IConnection> conn) {
             guiQueue->addTask([this, conn, settings] {
