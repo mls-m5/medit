@@ -195,6 +195,17 @@ TEST_CASE("global settings apply where the project does not set them") {
     EXPECT_EQ(settings.tabWidth, 6u);
 }
 
+TEST_CASE("global settings apply without a project file") {
+    using namespace settings_schema_test;
+    auto home = TemporaryHome{};
+    home.writeGlobal(R"({"web_root": "/srv/client", "tab_width": 6})");
+    auto settings = ProjectSettings{};
+    EXPECT_EQ(settings.load(home.directory.directory / "no-project.json"),
+              false);
+    EXPECT_EQ(settings.webRoot, "/srv/client");
+    EXPECT_EQ(settings.tabWidth, 6u);
+}
+
 TEST_CASE("the debug working directory is from the root, and created") {
     using namespace settings_schema_test;
     auto file = TemporaryFile{""};

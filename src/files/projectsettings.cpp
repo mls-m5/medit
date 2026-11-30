@@ -65,8 +65,40 @@ std::vector<std::string> buildDirectoryConfigurations(
 }
 } // namespace
 
+namespace {
+
+/// The global settings file's contents; an empty object without one
+Json readGlobalSettings() {
+    auto global = Json{Json::Object};
+    if (auto path = globalSettingsPath();
+        !path.empty() && std::filesystem::exists(path)) {
+        try {
+            auto file = std::ifstream{path};
+            file >> global;
+        }
+        catch (std::exception &error) {
+            logStatusMessage(path.string(), ": ", error.what());
+        }
+    }
+    return global;
+}
+
+} // namespace
+
 bool ProjectSettings::load(std::filesystem::path projectFile) {
     if (!std::filesystem::exists(projectFile)) {
+        // Without a project file the global settings still apply.
+        const auto global = readGlobalSettings();
+        for (auto &setting : settingsSchema()) {
+            if (!setting.global) {
+                continue;
+            }
+            const auto value = settingValue(global, setting);
+            if (auto error = setting.set(*this, value.value_or(""));
+                !error.empty()) {
+                logStatusMessage(error, " in ", globalSettingsPath());
+            }
+        }
         return false;
     }
 
@@ -105,17 +137,7 @@ bool ProjectSettings::load(std::filesystem::path projectFile) {
     }
 
     // Where the project does not set them: the global settings.
-    auto global = Json{Json::Object};
-    if (auto path = globalSettingsPath();
-        !path.empty() && std::filesystem::exists(path)) {
-        try {
-            auto file = std::ifstream{path};
-            file >> global;
-        }
-        catch (std::exception &error) {
-            logStatusMessage(path.string(), ": ", error.what());
-        }
-    }
+    const auto global = readGlobalSettings();
 
     userVariables.clear();
     if (auto it = json.find("variables");
