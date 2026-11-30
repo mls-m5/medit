@@ -166,6 +166,7 @@ file(
     data/oblivion-bg-black.json
     data/UbuntuMono-Regular.ttf
     data/Source_Code_Pro
+    data/DejaVu
     data/example_playback_scripts
     DESTINATION
     ${CMAKE_BINARY_DIR}/data
@@ -185,6 +186,8 @@ if (EMSCRIPTEN)
         -sSTACK_SIZE=1048576
         --shell-file ${CMAKE_SOURCE_DIR}/web/shell.html
         "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/data/UbuntuMono-Regular.ttf@/data/UbuntuMono-Regular.ttf"
+        # For characters Ubuntu Mono lacks (box drawing, arrows, Greek...).
+        "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/data/DejaVu/DejaVuSansMono.ttf@/data/DejaVuSansMono.ttf"
         "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/data/oblivion.json@/data/oblivion.json"
         # A project to try it on (web/shell.html opens welcome.md); medit's
         # own source comes in medit-source.data, below.

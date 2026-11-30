@@ -282,6 +282,11 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
         fontSize = static_cast<int>(fontSize * _pixelRatio + 0.5);
 #endif
         _screen.emplace(width, height, fontPath(), fontSize);
+        // For the characters the main font lacks (data/DejaVu, or the
+        // system's).
+        if (auto fallback = findFont("DejaVuSansMono"); !fallback.empty()) {
+            _screen->cache.fallbackFont(fallback.string());
+        }
         _styles.resize(16);
         resizeInternal(width, height);
 #ifdef __EMSCRIPTEN__

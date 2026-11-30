@@ -74,6 +74,10 @@ tools/web-site.sh build/emscripten build/site
 python3 -m http.server -d build/site 8000   # http://localhost:8000/
 ```
 
+The GUI draws characters its font (Source Code Pro, Ubuntu Mono in the
+browser) lacks from DejaVu Sans Mono (`data/DejaVu`, with its licence):
+arrows, box drawing, Greek, symbols. Not Chinese or Japanese.
+
 The page shows medit in a box in the middle; embedded in an `<iframe>` it
 fills the frame. Options in the address:
 

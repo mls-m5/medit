@@ -43,7 +43,18 @@ struct CharacterCache {
 
     void resize(int fontSize) {
         font = loadFont(filename, fontSize);
+        if (!_fallbackFilename.empty()) {
+            _fallback = ttf::Font{_fallbackFilename.c_str(), fontSize};
+        }
         refreshFontSize();
+    }
+
+    /// A font for the characters the main font lacks (e.g. DejaVu Sans Mono
+    /// for box drawing, arrows, Greek); drawn in the main font's cells.
+    void fallbackFont(const std::string &filename) {
+        _fallbackFilename = filename;
+        _fallback = ttf::Font{filename.c_str(), fontSize};
+        clearAtlas(); // Characters drawn as missing before may be there now.
     }
 
     /// The glyph for the character `c` (UTF-8), drawn into the atlas the first
@@ -92,6 +103,29 @@ private:
         charHeight = a->h;
     }
 
+    /// The code point of one UTF-8 character.
+    static uint32_t decode(std::string_view c) {
+        const auto b = [&](size_t i) {
+            return static_cast<uint32_t>(static_cast<unsigned char>(c[i]));
+        };
+        if (c.empty()) {
+            return 0;
+        }
+        if (b(0) < 0x80 || c.size() < 2) {
+            return b(0);
+        }
+        if (b(0) < 0xE0) {
+            return ((b(0) & 0x1F) << 6) | (b(1) & 0x3F);
+        }
+        if (b(0) < 0xF0 || c.size() < 4) {
+            return c.size() < 3 ? 0
+                                : ((b(0) & 0x0F) << 12) | ((b(1) & 0x3F) << 6) |
+                                      (b(2) & 0x3F);
+        }
+        return ((b(0) & 0x07) << 18) | ((b(1) & 0x3F) << 12) |
+               ((b(2) & 0x3F) << 6) | (b(3) & 0x3F);
+    }
+
     static uint32_t toKey(std::string_view c) {
         auto ret = uint32_t{0};
         for (size_t i = 0; i < c.size(); ++i) {
@@ -110,7 +144,16 @@ private:
 
     /// Draws `c` into the atlas, row by row ("shelves").
     Glyph add(sdl::RendererView renderer, const std::string &c) {
-        auto drawn = font.renderUTF8Blended(c.c_str(), {255, 255, 255, 255});
+        // From the fallback font when only it has the character.
+        auto *from = &font;
+        if (_fallback) {
+            const auto codePoint = decode(c);
+            if (!TTF_GlyphIsProvided32(font.get(), codePoint) &&
+                TTF_GlyphIsProvided32(_fallback.get(), codePoint)) {
+                from = &_fallback;
+            }
+        }
+        auto drawn = from->renderUTF8Blended(c.c_str(), {255, 255, 255, 255});
         if (!drawn) {
             return {};
         }
@@ -166,6 +209,8 @@ private:
     static constexpr int padding = 1;
 
     std::unordered_map<uint32_t, Glyph> _glyphs;
+    ttf::Font _fallback;
+    std::string _fallbackFilename;
     sdl::Surface _atlas;
     sdl::Texture _texture;
     int _shelfX = 0;
