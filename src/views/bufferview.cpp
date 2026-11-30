@@ -50,7 +50,13 @@ size_t getLineNumWidth(size_t numLines) {
 
 } // namespace
 
-BufferView::~BufferView() = default;
+BufferView::~BufferView() {
+    // The buffer may outlive this view: another window, another user of a
+    // shared session, still has it open.
+    if (_buffer) {
+        unsubscribe();
+    }
+}
 
 BufferView::BufferView(IView *parent, std::shared_ptr<Buffer> buffer)
     : ScrollView{parent}
