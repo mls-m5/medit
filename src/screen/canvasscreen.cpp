@@ -529,8 +529,8 @@ private:
         // from a wider fallback font. Wide characters each over two cells.
         for (size_t x = 0; x < line.size();) {
             const auto &c = line.at(x).c;
-            if (c == ' ') {
-                ++x;
+            if (c == ' ' || codePoint(c) == 0) {
+                ++x; // Blank, or a cell nothing was drawn in
                 continue;
             }
             const auto &fg = style(line.at(x).f).fg;
@@ -539,6 +539,7 @@ private:
                 auto end = x;
                 while (end < line.size() && charColumns(line.at(end).c) != 2 &&
                        line.at(end).c != ' ' &&
+                       codePoint(line.at(end).c) != 0 &&
                        style(line.at(end).f).fg == fg) {
                     text += line.at(end).c.toString();
                     ++end;
