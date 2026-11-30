@@ -86,8 +86,10 @@ private:
     /// piece at 0 with the whole row (see BufferedScreen).
     using Row = std::vector<std::pair<size_t, FString>>;
 
+    /// The rows drawn since the last frame; the others stay as they are on
+    /// the terminal (BufferedScreen sends only the rows that changed).
     struct Frame {
-        std::vector<Row> rows;
+        std::vector<std::optional<Row>> rows;
         size_t cursorX = 0;
         size_t cursorY = 0;
         bool clear = false; ///< Clear the terminal before drawing

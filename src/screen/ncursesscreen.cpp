@@ -194,23 +194,36 @@ void NCursesScreen::draw(size_t x, size_t y, FStringView str) {
     auto &row = _building.rows.at(y);
     // A piece from the start of the row covers what was drawn before it
     // (the screen buffer sends whole rows).
-    if (x == 0) {
-        row.clear();
+    if (!row || x == 0) {
+        row.emplace();
     }
-    row.emplace_back(x, FString{str.begin(), str.end()});
+    row->emplace_back(x, FString{str.begin(), str.end()});
 }
 
 void NCursesScreen::refresh() {
     PROFILE_FUNCTION();
-    // The latest frame: one the terminal did not get to yet is replaced.
-    // Moved, not copied: the screen buffer in front of this screen draws
-    // every row of each frame.
+    // A frame has only the rows drawn since the last one. One the terminal
+    // did not get to yet takes the new rows, so that none is lost.
     auto frame = std::move(_building);
     _building = {};
     _building.cursorX = frame.cursorX;
     _building.cursorY = frame.cursorY;
     auto lock = std::lock_guard{_mutex};
-    _ready = std::move(frame);
+    if (!_ready || frame.clear) {
+        _ready = std::move(frame);
+        return;
+    }
+    auto &ready = *_ready;
+    if (ready.rows.size() < frame.rows.size()) {
+        ready.rows.resize(frame.rows.size());
+    }
+    for (size_t y = 0; y < frame.rows.size(); ++y) {
+        if (frame.rows.at(y)) {
+            ready.rows.at(y) = std::move(frame.rows.at(y));
+        }
+    }
+    ready.cursorX = frame.cursorX;
+    ready.cursorY = frame.cursorY;
 }
 
 void NCursesScreen::clear() {
@@ -274,14 +287,14 @@ void NCursesScreen::render(const Frame &frame) {
         _shown.clear();
     }
     const auto height = this->height();
-    _shown.resize(std::min(frame.rows.size(), height));
+    _shown.resize(height);
     for (size_t y = 0; y < frame.rows.size() && y < height; ++y) {
         const auto &row = frame.rows.at(y);
-        if (sameRow(_shown.at(y), row)) {
-            continue; // Already on the terminal.
+        if (!row || sameRow(_shown.at(y), *row)) {
+            continue; // Not drawn, or already on the terminal.
         }
-        drawRow(y, row);
-        _shown.at(y) = row;
+        drawRow(y, *row);
+        _shown.at(y) = *row;
     }
     ::move(static_cast<int>(frame.cursorY), static_cast<int>(frame.cursorX));
     ::refresh();
@@ -366,7 +379,14 @@ Event NCursesScreen::getInput() {
         ::refresh();
         ::clear();
         init();
-        _shown.clear(); // Drawn again in full.
+        // The terminal is empty: what it showed is drawn again, as the
+        // editor sends only rows that change (and nothing when its size
+        // stays the same).
+        _shown.resize(std::min(_shown.size(), height()));
+        for (size_t y = 0; y < _shown.size(); ++y) {
+            drawRow(y, _shown.at(y));
+        }
+        ::refresh();
         auto r = ResizeEvent();
         r.width = ::COLS; // * 2; // TODO: Find out why * 2
         r.height = ::LINES;
