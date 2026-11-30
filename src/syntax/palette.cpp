@@ -4,6 +4,7 @@
 #include "syntax/color.h"
 #include "json/json.h"
 #include <algorithm>
+#include <array>
 #include <fstream>
 #include <string>
 #include <string_view>
@@ -146,11 +147,39 @@ bool Palette::update(IScreen &screen) {
         fixFormat("sign-added", BasicPalette::signAdded);
         fixFormat("sign-modified", BasicPalette::signModified);
         fixFormat("sign-removed", BasicPalette::signRemoved);
+        // Other users' colours; built in for a palette without them (an
+        // older copy, or one's own): without a style the cell has no colour
+        // at all.
+        constexpr auto userDefaults =
+            std::array<std::pair<std::string_view, std::string_view>,
+                       userColours>{{
+                {"#fcaf3e", "#ce5c00"}, // orange
+                {"#729fcf", "#204a87"}, // sky blue
+                {"#ad7fa8", "#5c3566"}, // plum
+                {"#8ae234", "#4e9a06"}, // chameleon
+                {"#fce94f", "#c4a000"}, // butter
+                {"#ef2929", "#a40000"}, // scarlet red
+            }};
+        auto styleOrDefault =
+            [&](const std::string &name, size_t index, Color fg, Color bg) {
+                if (auto style = getStyle(name)) {
+                    setFormat(screen, style, index);
+                    return;
+                }
+                auto style = Style{.color = fg, .background = bg};
+                setFormat(screen, &style, index);
+            };
         for (int i = 0; i < userColours; ++i) {
             const auto n = std::to_string(i + 1);
-            fixFormat("user-" + n, BasicPalette::userCursor + i);
-            fixFormat("user-" + n + "-selection",
-                      BasicPalette::userSelection + i);
+            const auto [light, dark] = userDefaults.at(i);
+            styleOrDefault("user-" + n,
+                           BasicPalette::userCursor + i,
+                           Color{"#2e3436"},
+                           Color{light});
+            styleOrDefault("user-" + n + "-selection",
+                           BasicPalette::userSelection + i,
+                           Color{"#eeeeec"},
+                           Color{dark});
         }
 
         auto standardStyle = _styles[standardFormatName];
