@@ -181,11 +181,11 @@ generate vim tests from real vim
       each; think through how it meets vim's visual block (Ctrl+Q)
 - [ ] Vim (docs/vim-review.md): done the parser, the engine, normal,
       insert and visual mode (4 of 1483 generated cases differ, known
-      limitations), / and ?. Left: modes made once per editor, the "keymap"
-      setting (vim/standard), the clipboard setting, macros (q, @), =,
-      d/foo<cr> (an operator with a search), Ctrl+O/Ctrl+I, Ctrl+Shift+Z
-      redo in the GUI, removing the old normal/visual code; Ctrl+Q blocks
-      later (2026-11-29)
+      limitations), / and ?, human mode ("keymap"), the old normal/visual
+      code removed. Left: modes made once per editor, the clipboard
+      setting, macros (q, @), =, d/foo<cr> (an operator with a search),
+      Ctrl+O/Ctrl+I, Ctrl+Shift+Z redo in the GUI; Ctrl+Q blocks later
+      (2026-11-30)
 - [x] Flaky: "an unchanged buffer follows its file, also in a subdirectory":
       Timer marked itself running only once its thread got going, so a
       timeout set right after start() was dropped (and a stop() right after

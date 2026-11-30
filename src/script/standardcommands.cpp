@@ -111,45 +111,6 @@ StandardCommands create() {
 
     // ------- Edit ----------
 
-    DEF(yank_line) {
-        auto &e = env->editor();
-        auto cursor = e.cursor();
-
-        auto &lines = e.buffer().lines();
-        auto repeats = e.mode().repetitions();
-        auto str = std::string{};
-
-        for (size_t i = cursor.y();
-             i < std::min(cursor.y() + repeats, lines.size());
-             ++i) {
-            auto line = lines.at(i);
-            str += line + "\n";
-        }
-        str.pop_back();
-        env->registers().save(standardRegister, str, true);
-        env->editor().clearSelection();
-    };
-
-    DEF(delete_line) {
-        env->standardCommands().yank_line(env);
-
-        auto &e = env->editor();
-        auto cursor = e.cursor();
-        REPEAT {
-            deleteLine(e.cursor());
-        }
-        e.cursor({e.buffer(), cursor.x(), cursor.y()});
-    };
-
-    DEF(clear_line) {
-        auto &e = env->editor();
-        auto cursor = e.cursor();
-        auto line = e.buffer().lineAt(cursor.y());
-        env->registers().save(standardRegister, std::string{line}, true);
-        auto range = CursorRange{home(cursor), end(cursor)};
-        erase(range);
-    };
-
     DEF(insert) {
         auto &e = env->editor();
         auto event = env->key();
@@ -159,43 +120,6 @@ StandardCommands create() {
     DEF(split) {
         auto &e = env->editor();
         e.cursor(split(e.cursor()));
-    };
-
-    DEF(yank) {
-        auto &e = env->editor();
-        auto selection = e.selection();
-        if (selection.empty()) {
-            env->registers().save(standardRegister,
-                                  content(e.cursor()).toString());
-        }
-        else {
-            env->registers().save(standardRegister, toString(selection));
-        }
-
-        e.cursor(selection.begin(), true);
-    };
-
-    DEF(yank_block) {
-        // Used in visual block
-        // Maybe find some way to merge this with "yank"
-        auto &e = env->editor();
-        auto selection = e.selection();
-        if (selection.empty()) {
-            env->registers().save(
-                standardRegister, content(e.cursor()).toString(), true);
-        }
-        else {
-            auto str = toString(selection);
-            if (str.empty()) {
-                return;
-            }
-            if (str.back() == '\n') {
-                str.pop_back();
-            }
-            env->registers().save(standardRegister, toString(selection), true);
-        }
-
-        e.cursor(selection.begin(), true);
     };
 
     DEF(backspace) {
@@ -226,24 +150,6 @@ StandardCommands create() {
         }
     };
 
-    DEF(erase_after) {
-        auto &e = env->editor();
-        auto selection = e.selection();
-        if (selection.empty()) {
-            auto str = std::string{};
-
-            REPEAT {
-                str += content(e.cursor());
-                e.cursor(erase(right(e.cursor())));
-            }
-            env->registers().save(standardRegister, str);
-        }
-        else {
-            env->registers().save(standardRegister, toString(selection));
-            e.cursor(erase(selection), true);
-        }
-    };
-
     DEF(erase_before_word) {
         // Mostly for ctrl+backspace
         auto &e = env->editor();
@@ -263,117 +169,6 @@ StandardCommands create() {
             env->registers().save(standardRegister, toString(selection));
             e.cursor(erase(selection), true);
         }
-    };
-
-    DEF(delete_until_end_of_line) {
-        auto &e = env->editor();
-        auto cursor = e.cursor();
-        auto end = cursor;
-
-        REPEAT_M1 {
-            end.y(end.y() + 1);
-        }
-
-        end = ::end(end);
-        env->registers().save(standardRegister, toString({cursor, end}));
-        erase({cursor, end});
-    };
-
-    DEF(change_until_end_of_line) {
-        auto &e = env->editor();
-        auto cursor = e.cursor();
-        auto end = cursor;
-
-        REPEAT_M1 {
-            end.y(end.y() + 1);
-        }
-
-        env->standardCommands().insert_mode(env);
-
-        end = ::end(end);
-        env->registers().save(standardRegister, toString({cursor, end}));
-        erase({cursor, end});
-    };
-
-    DEF(delete_word) {
-        auto &e = env->editor();
-        auto cursor = e.cursor();
-        auto end = cursor;
-
-        if (numRepeats(env) == 1) {
-
-            end = nextWord(cursor, false);
-        }
-
-        else {
-            REPEAT {
-                end = nextWord(end, true);
-            }
-        }
-
-        env->registers().save(standardRegister, toString({cursor, end}));
-        erase({cursor, end});
-    };
-
-    DEF(change_word) {
-        auto &e = env->editor();
-        auto cursor = e.cursor();
-        auto end = cursor;
-
-        end = right(wordEnd(cursor), false);
-        if (end.y() != cursor.y()) {
-            // Specific vim behaviour for the first time
-            end = cursor;
-        }
-        REPEAT_M1 {
-            end = right(wordEnd(end));
-        }
-
-        env->registers().save(standardRegister, toString({cursor, end}));
-        erase({cursor, end});
-
-        env->standardCommands().insert_mode(env);
-    };
-
-    DEF(paste_before) {
-        auto str = env->registers().load(standardRegister);
-        REPEAT {
-            auto cursor = env->editor().cursor();
-            if (str.isLine) {
-                insert({cursor.buffer(), 0, cursor.y()}, str.value + '\n');
-            }
-            else {
-                auto ss = std::istringstream{str.value};
-                cursor = insert(cursor, str.value);
-                env->editor().cursor(left(cursor));
-            }
-        }
-    };
-
-    DEF(paste) {
-        auto str = env->registers().load(standardRegister);
-        auto cursor = env->editor().cursor();
-        REPEAT {
-            if (str.isLine) {
-                insert({cursor.buffer(), Cursor::max, cursor.y()},
-                       '\n' + str.value);
-            }
-            else {
-                auto ss = std::istringstream{str.value};
-                cursor = right(cursor, false);
-                cursor = insert(cursor, str.value);
-                env->editor().cursor(cursor);
-            }
-        }
-
-        if (str.isLine) {
-            cursor.y(cursor.y() + 1);
-            env->editor().cursor(cursor);
-        }
-    };
-    DEF(join) {
-        auto &e = env->editor();
-        e.cursor(join(e.cursor()));
     };
 
     DEF(convert_to_upper) {
@@ -569,9 +364,6 @@ StandardCommands create() {
     DEF(undo) {
         env->editor().undo();
     };
-    DEF(undo_major) {
-        env->editor().undoMajor();
-    };
     DEF(redo) {
         env->editor().redo();
     };
@@ -611,29 +403,8 @@ StandardCommands create() {
     DEF(insert_mode) {
         env->editor().mode(createInsertMode());
     };
-    DEF(insert_at_beginning) {
-        auto &e = env->editor();
-        e.mode(createInsertMode());
-        e.cursor(firstNonSpaceOnLine(e.cursor()));
-    };
     DEF(normal_mode) {
         env->editor().mode(createNormalMode());
-    };
-    DEF(visual_mode) {
-        env->editor().mode(createVisualMode());
-    };
-    DEF(visual_block_mode) {
-        env->editor().mode(createVisualMode(true));
-    };
-    DEF(toggle_visual_end) {
-        auto &editor = env->editor();
-        auto anchor = editor.selectionAnchor();
-        if (!anchor) {
-            return;
-        }
-        auto cursor = editor.cursor();
-        editor.selectionAnchor(cursor);
-        editor.cursor(*anchor);
     };
 
     DEF(toggle_comment) {
@@ -669,14 +440,6 @@ StandardCommands create() {
         deindent(env);
     };
 
-    // -----------------------
-    DEF(select_word) {
-        auto &e = env->editor();
-        auto cursor = e.cursor();
-        auto range = CursorRange{cursor, right(wordEnd(cursor))};
-        e.selection(range);
-    };
-
     DEF(select_all) {
         auto &e = env->editor();
         e.mode(createVisualMode(true));
@@ -685,30 +448,6 @@ StandardCommands create() {
 
     DEF(new_file) {
         env->editor().buffer(env->core().files().create());
-    };
-
-    DEF(select_inner_word) {
-        auto &e = env->editor();
-        auto cursor = e.cursor();
-        auto range =
-            CursorRange{::wordBegin(cursor), ::right(::wordEnd(cursor))};
-        e.selection(range);
-    };
-
-    DEF(select_inner_paren) {
-        auto &e = env->editor();
-        auto cursor = e.cursor();
-        auto range = inner(cursor, "(", ")");
-        range.endPosition(left(range.end()));
-        e.selection(range);
-    };
-
-    DEF(select_around_paren) {
-        auto &e = env->editor();
-        auto cursor = e.cursor();
-        auto range = inner(cursor, "(", ")");
-        range.beginPosition(left(range.begin()));
-        e.selection(range);
     };
 
     DEF(back) {
@@ -803,11 +542,13 @@ StandardCommands create() {
 
     // Building blocks for keys, not for the palette.
     commands.keyOnly = {
-        "left",        "right",       "up",          "down",
-        "home",        "end",         "page_up",     "page_down",
-        "insert",      "backspace",   "erase",       "erase_before_word",
-        "erase_after", "split",       "close_brace", "copy_indentation",
-        "normal_mode", "insert_mode", "escape",      "follow_or_down",
+        "left",           "right",       "up",
+        "down",           "home",        "end",
+        "page_up",        "page_down",   "insert",
+        "backspace",      "erase",       "erase_before_word",
+        "split",          "close_brace", "copy_indentation",
+        "normal_mode",    "insert_mode", "escape",
+        "follow_or_down",
     };
     return commands;
 }

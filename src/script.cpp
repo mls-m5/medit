@@ -18,4 +18,3 @@
 #include "script/standardcommands.cpp"
 #include "script/staticcommandregister.cpp"
 #include "script/togglecomments.cpp"
-#include "script/vimcommands.cpp"

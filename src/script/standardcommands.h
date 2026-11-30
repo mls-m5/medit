@@ -23,25 +23,11 @@
     STD_DEF(page_up)                                                           \
     STD_DEF(page_down)                                                         \
     STD_DEF(switch_header)                                                     \
-    STD_DEF(yank_line)                                                         \
-    STD_DEF(delete_line)                                                       \
-    STD_DEF(delete_word)                                                       \
-    STD_DEF(change_word)                                                       \
-    STD_DEF(clear_line)                                                        \
     STD_DEF(insert)                                                            \
-    STD_DEF(insert_at_beginning)                                               \
     STD_DEF(split)                                                             \
-    STD_DEF(yank)                                                              \
-    STD_DEF(yank_block)                                                        \
     STD_DEF(backspace)                                                         \
     STD_DEF(erase)                                                             \
-    STD_DEF(erase_after)                                                       \
     STD_DEF(erase_before_word)                                                 \
-    STD_DEF(delete_until_end_of_line)                                          \
-    STD_DEF(change_until_end_of_line)                                          \
-    STD_DEF(paste_before)                                                      \
-    STD_DEF(paste)                                                             \
-    STD_DEF(join)                                                              \
     STD_DEF(convert_to_upper)                                                  \
     STD_DEF(convert_to_lower)                                                  \
     STD_DEF(toggle_case)                                                       \
@@ -57,7 +43,6 @@
     STD_DEF(copy_indentation)                                                  \
     STD_DEF(close_brace)                                                       \
     STD_DEF(undo)                                                              \
-    STD_DEF(undo_major)                                                        \
     STD_DEF(redo)                                                              \
     STD_DEF(build)                                                             \
     STD_DEF(configure)                                                         \
@@ -69,14 +54,7 @@
     STD_DEF(reveal_file_in_explorer)                                           \
     STD_DEF(insert_mode)                                                       \
     STD_DEF(normal_mode)                                                       \
-    STD_DEF(visual_mode)                                                       \
-    STD_DEF(visual_block_mode)                                                 \
-    STD_DEF(toggle_visual_end)                                                 \
     STD_DEF(toggle_comment)                                                    \
-    STD_DEF(select_word)                                                       \
-    STD_DEF(select_inner_word)                                                 \
-    STD_DEF(select_inner_paren)                                                \
-    STD_DEF(select_around_paren)                                               \
     STD_DEF(select_all)                                                        \
     STD_DEF(new_file)                                                          \
     STD_DEF(indent)                                                            \

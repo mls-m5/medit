@@ -10,7 +10,11 @@ state already is per editor), the clipboard setting, Ctrl+Q
 blocks, `d/foo<cr>` (an operator with a search), macros, `=`, the command
 line.
 
-## How it works today
+## How it worked before the rewrite
+
+The old code below was removed once the engine had all of it (normal and
+visual mode in `src/modes/vim`, the old `vimcommands.cpp` and the commands
+only it used).
 
 | Part | Where | What it does |
 |---|---|---|
