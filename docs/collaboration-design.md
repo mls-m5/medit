@@ -488,7 +488,8 @@ This needs three things:
 - **medit:** it serves its WebSocket on a Unix socket as well
   (`--host web --socket PATH`).
 - **sshd:** `StreamLocalBindUnlink yes`, so that a socket left from an
-  earlier tunnel is replaced.
+  earlier tunnel is replaced, and `StreamLocalBindMask 0117`, so that the
+  socket is the group's (nginx's) too; by default it is the owner's only.
 - **The directory:** `/run/medit` is shared with nginx's group, and nobody
   else can write in it.
 
