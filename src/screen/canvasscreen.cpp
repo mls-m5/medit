@@ -491,20 +491,29 @@ private:
         _cellWidth = std::max(1.0, std::round(advance));
         _context.set("letterSpacing",
                      std::to_string(_cellWidth - advance) + "px");
-        auto bar = _context.call<val>("measureText", std::string{"\u2502"});
-        auto ascent = bar["actualBoundingBoxAscent"];
-        auto descent = bar["actualBoundingBoxDescent"];
-        if (ascent.isUndefined() || descent.isUndefined() ||
-            ascent.as<double>() + descent.as<double>() < pixels * 0.8) {
+        // The height: the font's own ascent and descent, as a terminal (and
+        // SDL) has them, and below the baseline as far as _, j and g reach
+        // (in some fonts _ goes a pixel below the font's descent). Whole
+        // pixels, rounded up: every glyph stays in its own row, so a row
+        // drawn again never covers part of its neighbour's _ or j. (│ is a
+        // pixel taller than the font's ascent; it still covers its own
+        // cell, so lines meet whichever rows were drawn last.)
+        auto metrics = _context.call<val>("measureText", std::string{"M"});
+        auto fontAscent = metrics["fontBoundingBoxAscent"];
+        auto fontDescent = metrics["fontBoundingBoxDescent"];
+        if (fontAscent.isUndefined() || fontDescent.isUndefined()) {
             _ascent = std::round(pixels * 0.8);
             _cellHeight = std::ceil(pixels * 1.2);
             return;
         }
-        // A pixel shorter than the │: it reaches into the next row (drawn
-        // after the backgrounds) rather than leaving a seam between them.
-        _ascent = std::floor(ascent.as<double>());
-        _cellHeight =
-            std::floor(ascent.as<double>() + descent.as<double>()) - 1;
+        auto descent = fontDescent.as<double>();
+        for (auto glyph : {"_", "j", "g"}) {
+            auto box = _context.call<val>("measureText", std::string{glyph});
+            descent =
+                std::max(descent, box["actualBoundingBoxDescent"].as<double>());
+        }
+        _ascent = std::ceil(fontAscent.as<double>());
+        _cellHeight = _ascent + std::ceil(descent);
     }
 
     // ---- Drawing -----------------------------------------------------------
