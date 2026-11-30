@@ -129,6 +129,9 @@ struct MainWindow : public Window {
     void createConsoleTabs();
     void drawConsoleBar(IScreen &screen);
     size_t _userId = 0;
+    std::string _userName;
+    /// The other users' cursors in each editor's buffer, before drawing
+    void showOthers();
     std::function<void()> _onQuit;
     bool _gitBlame = false; ///< In the status line (git_blame)
 
@@ -418,9 +421,10 @@ struct MainWindow : public Window {
     void quit();
 
     /// This window's user (main gives each an id), for sharing
-    void userId(size_t id) {
-        _userId = id;
-    }
+    /// Also shows this window to the others (CoreEnvironment::presence)
+    void userId(size_t id);
+    /// The name the others see (a guest's, from asking to be let in)
+    void userName(std::string name);
     size_t userId() const {
         return _userId;
     }

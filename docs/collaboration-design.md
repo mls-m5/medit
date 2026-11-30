@@ -79,6 +79,15 @@ colour.
 
 ### Cursors and selections in the text
 
+Done: `CoreEnvironment` keeps each window's presence (`core/presence.h`):
+its user, name, and a function for its current buffer, cursor and
+selection. Before drawing, a window gives each editor the others' cursors in
+its buffer (`Editor::otherCursors`), and the editor draws them under its own
+selection. When a user's events have been handled, the others draw again.
+The palette has six user colours (`user-1` to `user-6`, with
+`-selection`). A guest's name is what they gave when asking to come in;
+otherwise "user N".
+
 `BufferView::draw` asks the registry for the other users whose current editor
 shows the same buffer. For each of them it draws:
 

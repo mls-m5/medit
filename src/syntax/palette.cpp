@@ -146,6 +146,12 @@ bool Palette::update(IScreen &screen) {
         fixFormat("sign-added", BasicPalette::signAdded);
         fixFormat("sign-modified", BasicPalette::signModified);
         fixFormat("sign-removed", BasicPalette::signRemoved);
+        for (int i = 0; i < userColours; ++i) {
+            const auto n = std::to_string(i + 1);
+            fixFormat("user-" + n, BasicPalette::userCursor + i);
+            fixFormat("user-" + n + "-selection",
+                      BasicPalette::userSelection + i);
+        }
 
         auto standardStyle = _styles[standardFormatName];
         screen.addStyle(standardStyle.color, standardStyle.background, 0);

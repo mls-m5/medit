@@ -464,6 +464,34 @@ TEST_CASE("Escape with nothing to cancel hides the console") {
     EXPECT_FALSE(f.window._env->showConsole());
 }
 
+TEST_CASE("each window shows the other users' cursors in its buffer") {
+    editing_keys_test::Fixture f{"one\ntwo\nthree\n"};
+    f.screen.mock_title_1.nice();
+    auto otherScreen = std::make_unique<MockScreen>();
+    otherScreen->mock_palette_1.expectNum(1);
+    otherScreen->mock_title_1.nice();
+    auto other = std::make_unique<MainWindow>(f.core, *otherScreen, f.context);
+    other->resize(100, 30);
+    f.window.userId(1);
+    other->userId(2);
+    other->userName("Anna");
+    other->currentEditor()->buffer(f.editor.buffer().shared_from_this());
+    other->currentEditor()->cursor(Cursor{f.editor.buffer(), 2, 1});
+
+    f.window.showOthers();
+    ASSERT_EQ(f.editor.otherCursors().size(), 1u);
+    EXPECT_EQ(f.editor.otherCursors().front().cursor, (Position{2, 1}));
+    EXPECT_EQ(f.editor.otherCursors().front().name, "Anna");
+    other->showOthers(); // Anna sees "user 1" at the start
+    ASSERT_EQ(other->currentEditor()->otherCursors().size(), 1u);
+    EXPECT_EQ(other->currentEditor()->otherCursors().front().name, "user 1");
+
+    // Gone with the window
+    other.reset();
+    f.window.showOthers();
+    EXPECT_EQ(f.editor.otherCursors().size(), 0u);
+}
+
 TEST_CASE("human mode undoes a word at a time") {
     editing_keys_test::Fixture f{"\n"};
     f.window.keymapOverride("human");

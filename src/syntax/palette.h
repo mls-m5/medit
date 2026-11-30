@@ -78,6 +78,9 @@ public:
         return _isChanged;
     }
 
+    /// How many colours other users' cursors cycle through
+    static constexpr int userColours = 6;
+
     enum BasicPalette : FormatType {
         standard = 1,
 
@@ -120,8 +123,13 @@ public:
         signModified,  ///< Lines changed since HEAD
         signRemoved,   ///< Lines removed since HEAD
 
+        /// Other users of a shared session: their cursors, then their
+        /// selections, in `userColours` colours (user id % userColours)
+        userCursor,
+        userSelection = userCursor + 6,
+
         /// Styles from here on are free for other uses.
-        firstFree = 32,
+        firstFree = 48,
     };
 
     void visit(Archive &arch);

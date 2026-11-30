@@ -6,6 +6,7 @@
 #include "core/logtype.h"
 #include "core/meditlog.h"
 #include "core/plugins.h"
+#include "core/presence.h"
 #include "files.h"
 #include "files/ifilesystem.h"
 #include "files/uniquefile.h"
@@ -39,6 +40,26 @@ public:
     Files &files();
 
     IDebugger *debugger();
+
+    /// The users' windows, for the others to show where they are. The GUI
+    /// thread only.
+    void presence(Presence presence) {
+        _presences[presence.user] = std::move(presence);
+    }
+    void removePresence(size_t user) {
+        _presences.erase(user);
+    }
+    const std::map<size_t, Presence> &presences() const {
+        return _presences;
+    }
+    /// `user` moved or changed something: the others draw again
+    void presenceChanged(size_t user) {
+        for (auto &[id, other] : _presences) {
+            if (id != user && other.redraw) {
+                other.redraw();
+            }
+        }
+    }
 
     /// Sharing this session, where possible; null otherwise
     class ISharing *sharing() const {
@@ -78,6 +99,7 @@ public:
 
 private:
     class ISharing *_sharing = nullptr;
+    std::map<size_t, Presence> _presences;
     std::map<std::pair<std::vector<std::filesystem::path>,
                        std::vector<std::filesystem::path>>,
              std::unique_ptr<IFileSystem>>

@@ -130,6 +130,54 @@
             "foreground": "scarletred1",
             "background": "#black"
         },
+        "user-1": {
+            "foreground": "aluminium7",
+            "background": "orange1"
+        },
+        "user-1-selection": {
+            "foreground": "aluminium1",
+            "background": "orange3"
+        },
+        "user-2": {
+            "foreground": "aluminium7",
+            "background": "skyblue1"
+        },
+        "user-2-selection": {
+            "foreground": "aluminium1",
+            "background": "skyblue3"
+        },
+        "user-3": {
+            "foreground": "aluminium7",
+            "background": "plum1"
+        },
+        "user-3-selection": {
+            "foreground": "aluminium1",
+            "background": "plum3"
+        },
+        "user-4": {
+            "foreground": "aluminium7",
+            "background": "chameleon1"
+        },
+        "user-4-selection": {
+            "foreground": "aluminium1",
+            "background": "chameleon3"
+        },
+        "user-5": {
+            "foreground": "aluminium7",
+            "background": "butter1"
+        },
+        "user-5-selection": {
+            "foreground": "aluminium1",
+            "background": "butter3"
+        },
+        "user-6": {
+            "foreground": "aluminium7",
+            "background": "scarletred1"
+        },
+        "user-6-selection": {
+            "foreground": "aluminium1",
+            "background": "scarletred3"
+        },
         "search-match": {
             "foreground": "aluminium1",
             "background": "chameleon3"

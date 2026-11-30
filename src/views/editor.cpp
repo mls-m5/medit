@@ -362,9 +362,56 @@ void Editor::draw(IScreen &screen) {
     }
 
     _bufferView.draw(screen);
+    drawOtherCursors(screen);
 
     if (auto sel = selection(); !sel.empty()) {
         _bufferView.drawSpecial(screen, sel, Palette::selection);
+    }
+}
+
+void Editor::drawOtherCursors(IScreen &screen) {
+    auto &buffer = this->buffer();
+    const auto &lines = buffer.lines();
+    auto clamp = [&](Position p) {
+        if (lines.empty()) {
+            return Position{0, 0};
+        }
+        const auto y = std::min(p.y(), lines.size() - 1);
+        return Position{std::min(p.x(), lines.at(y).size()), y};
+    };
+    for (auto &other : _others) {
+        const auto colour = static_cast<FormatType>(other.colour);
+        const auto cursor = clamp(other.cursor);
+        if (other.anchor) {
+            auto a = clamp(*other.anchor);
+            auto b = cursor;
+            if (std::pair{b.y(), b.x()} < std::pair{a.y(), a.x()}) {
+                std::swap(a, b);
+            }
+            if (a != b) {
+                _bufferView.drawSpecial(screen,
+                                        CursorRange{buffer, a, b},
+                                        Palette::userSelection + colour);
+            }
+        }
+        _bufferView.drawSpecial(
+            screen,
+            CursorRange{buffer, cursor, {cursor.x() + 1, cursor.y()}},
+            Palette::userCursor + colour);
+
+        // Their name after the end of the line, where there is room
+        if (other.name.empty() || lines.empty()) {
+            continue;
+        }
+        const auto end = _bufferView.cursorToScreen(
+            {lines.at(cursor.y()).size(), cursor.y()});
+        const auto &view = _bufferView;
+        const auto label =
+            FString{" ◂ " + other.name + " ", Palette::userCursor + colour};
+        if (end.y() >= view.y() && end.y() < view.y() + view.height() &&
+            end.x() + 2 + label.size() < view.x() + view.width()) {
+            screen.draw(end.x() + 2, end.y(), label);
+        }
     }
 }
 

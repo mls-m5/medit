@@ -169,6 +169,10 @@ struct User {
                     return;
                 }
                 handleEvents(e);
+                // Where this user is may have changed: the others show it.
+                if (!weak.expired()) {
+                    mainWindow->env().core().presenceChanged(id);
+                }
             });
         });
 
@@ -265,6 +269,7 @@ struct MainData
         size_t id = 0;
         std::shared_ptr<IConnection> connection;
         std::unique_ptr<SerializeScreen> screen;
+        std::string name; ///< What they said, when they asked
     };
     /// share (see ISharing); before the users, so they go first
     struct Shared {
@@ -668,6 +673,11 @@ void MainData::askToLetIn(size_t id,
     }
     // From the guest: shown as plain text, and not too much of it
     auto who = plainText(name, 40);
+    for (auto &w : shared->waiting) {
+        if (w.id == id) {
+            w.name = who;
+        }
+    }
     if (who.empty()) {
         who = "someone";
     }
@@ -726,6 +736,9 @@ void MainData::letIn(size_t id, bool yes) {
         *context,
         id,
         [this](size_t id, bool quit) { leave(id, quit); });
+    if (!waiting.name.empty()) {
+        guest->mainWindow->userName(waiting.name);
+    }
     users.push_back(std::move(guest));
     shared->guests.push_back(id);
     log(Channel::server) << "user " << id << " was let in (" << users.size()

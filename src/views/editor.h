@@ -175,6 +175,22 @@ public:
         return _verticalByColumn;
     }
 
+    /// Another user's cursor in this editor's buffer (a shared session),
+    /// drawn under this editor's own selection
+    struct OtherCursor {
+        Position cursor;
+        std::optional<Position> anchor;
+        int colour = 0; ///< 0 to Palette::userColours - 1
+        std::string name;
+    };
+    void otherCursors(std::vector<OtherCursor> others) {
+        _others = std::move(others);
+    }
+    const std::vector<OtherCursor> &otherCursors() const {
+        return _others;
+    }
+    void drawOtherCursors(IScreen &screen);
+
     /// Human mode rather than vim's as this editor's normal mode (see
     /// createNormalMode); set by its window, whose keymap it is.
     void human(bool value) {
@@ -216,6 +232,7 @@ private:
     Position _fittedCursor;
     bool _verticalByColumn = true;
     bool _human = false;
+    std::vector<OtherCursor> _others;
     /// The column j and k keep, for the position they left the cursor at.
     std::optional<std::pair<Position, size_t>> _wantedColumn;
     std::shared_ptr<IMode> _mode;

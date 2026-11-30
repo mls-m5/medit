@@ -307,6 +307,10 @@ MainWindow::MainWindow(CoreEnvironment &core,
 }
 
 MainWindow::~MainWindow() {
+    if (_userId) {
+        _env->core().removePresence(_userId);
+        _env->core().presenceChanged(_userId);
+    }
     _env->core().files().unsubscribeToBufferEvents(this);
     _env->core().unsubscribeToConsoleCallback(this);
 }
@@ -1418,6 +1422,7 @@ void MainWindow::draw(IScreen &screen) {
                                   : _layout.sidebarWidth ? (ascii ? "<" : "◂")
                                                          : (ascii ? ">" : "▸"));
     }
+    showOthers();
     for (auto &editor : _editors) {
         if (editor->height() > 0 && editor->width() >= 8)
             editor->draw(screen);
@@ -2584,6 +2589,60 @@ bool MainWindow::mayRestart(std::string_view what) {
                               "everyone",
                           Palette::error});
     return false;
+}
+
+void MainWindow::userId(size_t id) {
+    _userId = id;
+    if (_userName.empty()) {
+        _userName = "user " + std::to_string(id);
+    }
+    _env->core().presence({
+        .user = id,
+        .name = _userName,
+        .state =
+            [this] {
+                auto state = PresenceState{};
+                if (auto *editor = currentEditor()) {
+                    state.buffer = &editor->buffer();
+                    state.cursor = editor->cursor().pos();
+                    if (auto anchor = editor->selectionAnchor()) {
+                        state.anchor = anchor->pos();
+                    }
+                }
+                return state;
+            },
+        .redraw = [this] { triggerRedraw(); },
+    });
+}
+
+void MainWindow::userName(std::string name) {
+    _userName = std::move(name);
+    if (_userId) {
+        userId(_userId); // Shown again with the name
+    }
+}
+
+void MainWindow::showOthers() {
+    auto &core = _env->core();
+    for (auto &editor : _editors) {
+        auto others = std::vector<Editor::OtherCursor>{};
+        for (auto &[id, presence] : core.presences()) {
+            if (id == _userId || !presence.state) {
+                continue;
+            }
+            const auto state = presence.state();
+            if (state.buffer != &editor->buffer()) {
+                continue;
+            }
+            others.push_back({
+                .cursor = state.cursor,
+                .anchor = state.anchor,
+                .colour = static_cast<int>(id % Palette::userColours),
+                .name = presence.name,
+            });
+        }
+        editor->otherCursors(std::move(others));
+    }
 }
 
 void MainWindow::copyToClipboard(std::string text) {
