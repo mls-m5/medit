@@ -52,8 +52,6 @@ public:
         return _current;
     }
 
-    // TODO: Handle this for subclasses
-    bool mouseDown(int x, int y) override {
-        return false;
-    }
+    /// A click on a row chooses it, as Enter does.
+    bool mouseDown(int x, int y) override;
 };

@@ -25,7 +25,9 @@ public:
     //! @see IKeySink
     bool keyPress(std::shared_ptr<IEnvironment>) override;
     void updateCursor(IScreen &) const override;
-    bool mouseDown(int, int) override {
+    /// A click on a row of the list chooses it.
+    bool mouseDown(int x, int y) override {
+        _list->list().mouseDown(x, y);
         return true;
     }
 

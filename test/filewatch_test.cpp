@@ -1802,6 +1802,50 @@ TEST_CASE("a popup's text field does not change the window's title") {
     EXPECT_EQ(window.currentEditor()->bufferView().columnLimitShown(), 80u);
 }
 
+TEST_CASE("a click on a row of Ctrl+O's list or the palette chooses it") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    screen.mock_draw_3.nice();
+    screen.mock_cursorStyle_1.nice();
+    screen.mock_cursor_2.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    auto key = [&](KeyEvent event) {
+        window._env->key(event);
+        window.keyPress(window._env);
+    };
+    file_watch_test::write(f.project / "a.txt", "a\n");
+    file_watch_test::write(f.project / "b.txt", "b\n");
+    f.core.project().refreshNow();
+    window.resize(100, 30);
+
+    key({Key::KeyCombination, 'O', Modifiers::Ctrl});
+    window.draw(screen); // Places the list
+    auto &list = window._locator->list();
+    const auto values = window._locator->shownValues();
+    const auto b = std::find(values.begin(), values.end(), "b.txt");
+    ASSERT_EQ(static_cast<bool>(b != values.end()), true);
+    const auto row = static_cast<int>(b - values.begin());
+    window.mouseDown(static_cast<int>(list.x()) + 1,
+                     static_cast<int>(list.y()) + row);
+    EXPECT_EQ(window.currentEditor()->path(), f.project / "b.txt");
+    EXPECT_TRUE(window.popup() == nullptr || window.popup()->isClosed());
+    window.draw(screen); // As after every event: the closed popup goes.
+
+    key({Key::KeyCombination, 'P', Modifiers::Ctrl});
+    for (char c : std::string_view{"help"}) {
+        key({Key::Text, c});
+    }
+    window.draw(screen);
+    auto &commands = window._commandPalette->list();
+    window.mouseDown(static_cast<int>(commands.x()) + 1,
+                     static_cast<int>(commands.y()));
+    EXPECT_NE(window.currentEditor()->buffer().text().find("# medit help"),
+              std::string::npos);
+}
+
 TEST_CASE("find in project lists the matches, Enter opens one, F8 the next") {
     file_watch_test::Fixture f;
     MockScreen screen;

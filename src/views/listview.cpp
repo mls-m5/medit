@@ -127,3 +127,22 @@ void ListView::current(size_t value) {
 
     fitCursor();
 }
+
+bool ListView::mouseDown(int mouseX, int mouseY) {
+    if (mouseX < static_cast<int>(x()) ||
+        mouseX >= static_cast<int>(x() + width()) ||
+        mouseY < static_cast<int>(y()) ||
+        mouseY >= static_cast<int>(y() + height())) {
+        return false;
+    }
+    const auto row = yScroll() + static_cast<size_t>(mouseY) - y();
+    if (row >= _lines.size()) {
+        return false;
+    }
+    current(row);
+    if (_callback) {
+        auto &line = _lines.at(row);
+        _callback(line.text, row, line.content);
+    }
+    return true;
+}
