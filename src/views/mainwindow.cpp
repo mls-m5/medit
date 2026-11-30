@@ -2524,6 +2524,14 @@ bool MainWindow::isWelcomeShown() {
     if (!_welcome) {
         return false;
     }
+    // Over the lounge: for as long as nobody has written in it (also again
+    // when it is emptied), and gone when the editor shows something else
+    if (auto lounge = _welcomeBuffer.lock();
+        lounge && lounge == _env->core().existingLounge()) {
+        auto *editor = currentEditor();
+        return editor && &editor->buffer() == lounge.get() &&
+               lounge->text().empty();
+    }
     // Gone for good once the editor shows something else or it changes.
     auto buffer = _welcomeBuffer.lock();
     auto *editor = currentEditor();
@@ -2661,6 +2669,10 @@ void MainWindow::showLounge() {
         return;
     }
     editor->buffer(lounge);
+    // While nobody has written in it, the start screen says where this is.
+    showWelcome();
+    _welcome->note("the lounge: everyone joining starts here; write to the "
+                   "others, or open a file");
     // The empty buffer the window started with is not worth keeping (as in
     // open()).
     if (previous->isUntouchedScratch() &&

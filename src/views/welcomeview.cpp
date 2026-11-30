@@ -73,6 +73,10 @@ void WelcomeView::draw(IScreen &screen) {
         }
         rows.emplace_back();
     }
+    if (!_note.empty()) {
+        rows.push_back(FString{_note, Palette::string});
+        rows.emplace_back();
+    }
     rows.push_back(FString{human ? "human mode: typing types"
                                  : "vim mode: i to type, Escape for commands",
                            Palette::standard});

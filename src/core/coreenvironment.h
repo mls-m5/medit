@@ -64,6 +64,10 @@ public:
     /// The lounge: one buffer in memory where everyone connecting to a
     /// shared session lands (made the first time it is asked for)
     std::shared_ptr<Buffer> lounge();
+    /// The lounge if it has been made, else null
+    std::shared_ptr<Buffer> existingLounge() const {
+        return _lounge.lock();
+    }
 
     /// Sharing this session, where possible; null otherwise
     class ISharing *sharing() const {
