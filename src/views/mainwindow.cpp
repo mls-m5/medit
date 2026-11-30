@@ -130,6 +130,7 @@ StaticCommandRegister MainWindowReg{{
          env->mainWindow().nextConsoleTab(-1);
      }},
     {"share", [](auto &&env) { env->mainWindow().share(); }},
+    {"lounge", [](auto &&env) { env->mainWindow().showLounge(); }},
     {"stop_sharing", [](auto &&env) { env->mainWindow().stopSharing(); }},
     {"help",
      [](auto &&env) {
@@ -2647,6 +2648,29 @@ void MainWindow::showOthers() {
 
 void MainWindow::copyToClipboard(std::string text) {
     _screen.clipboardData(std::move(text));
+}
+
+void MainWindow::showLounge() {
+    auto *editor = currentEditor();
+    if (!editor) {
+        return;
+    }
+    auto lounge = _env->core().lounge();
+    auto previous = editor->buffer().shared_from_this();
+    if (previous == lounge) {
+        return;
+    }
+    editor->buffer(lounge);
+    // The empty buffer the window started with is not worth keeping (as in
+    // open()).
+    if (previous->isUntouchedScratch() &&
+        std::none_of(_editors.begin(), _editors.end(), [&](const auto &e) {
+            return &e->buffer() == previous.get();
+        })) {
+        _env->core().files().close(previous);
+    }
+    updateTitle();
+    triggerRedraw();
 }
 
 void MainWindow::share() {

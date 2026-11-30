@@ -77,6 +77,15 @@ colour.
 
 ## Seeing each other
 
+### The lounge
+
+Everyone who connects to a shared session lands in the same buffer: the
+lounge, a buffer that lives in memory for the session and is never written
+to disk (`MemoryFile`). People meet there, see each other's cursors, and can
+write notes to each other. A file the server was started with is opened too,
+behind it (back, or Ctrl+Tab). The host who starts sharing stays where they
+are; `lounge` in the palette goes there.
+
 ### Cursors and selections in the text
 
 Done: `CoreEnvironment` keeps each window's presence (`core/presence.h`):

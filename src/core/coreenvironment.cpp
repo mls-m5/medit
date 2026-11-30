@@ -3,9 +3,11 @@
 #include "core/logtype.h"
 #include "core/meditlog.h"
 #include "files/config.h"
+#include "files/memoryfile.h"
 #include "files/project.h"
 #include "files/restrictedfilesystem.h"
 #include "plugin/idebugger.h"
+#include "text/buffer.h"
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
@@ -79,6 +81,16 @@ IFileSystem &CoreEnvironment::restrictedFileSystem(
             *_fileSystem, std::move(roots), std::move(denied));
     }
     return *fileSystem;
+}
+
+std::shared_ptr<Buffer> CoreEnvironment::lounge() {
+    if (auto lounge = _lounge.lock()) {
+        return lounge;
+    }
+    auto lounge = _files.create();
+    lounge->assignFile(std::make_unique<MemoryFile>("lounge"));
+    _lounge = lounge;
+    return lounge;
 }
 
 Project &CoreEnvironment::project() {

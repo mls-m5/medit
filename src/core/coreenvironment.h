@@ -61,6 +61,10 @@ public:
         }
     }
 
+    /// The lounge: one buffer in memory where everyone connecting to a
+    /// shared session lands (made the first time it is asked for)
+    std::shared_ptr<Buffer> lounge();
+
     /// Sharing this session, where possible; null otherwise
     class ISharing *sharing() const {
         return _sharing;
@@ -100,6 +104,7 @@ public:
 private:
     class ISharing *_sharing = nullptr;
     std::map<size_t, Presence> _presences;
+    std::weak_ptr<Buffer> _lounge;
     std::map<std::pair<std::vector<std::filesystem::path>,
                        std::vector<std::filesystem::path>>,
              std::unique_ptr<IFileSystem>>

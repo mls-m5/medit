@@ -459,6 +459,10 @@ struct MainWindow : public Window {
         _sharedSessionGuest = guest;
     }
 
+    /// The current editor shows the lounge, the buffer everyone in a shared
+    /// session starts in (CoreEnvironment::lounge)
+    void showLounge();
+
     /// share / stop_sharing (see ISharing)
     void share();
     void stopSharing();

@@ -139,7 +139,12 @@ struct User {
         , connection{conn} {
         nativeScreen = std::move(serialized);
         conn->onClose([leave, id] { leave(id, false); });
-        setup(settings, core, context, leave);
+        // Everyone connecting lands in the lounge, not the start screen; a
+        // file the server was started with is opened behind it.
+        auto own = settings;
+        own.showWelcome = false;
+        setup(own, core, context, leave);
+        mainWindow->showLounge();
         // One of several: what each switches is their own
         mainWindow->sharedSession(true);
         mainWindow->sharedSessionGuest(true);

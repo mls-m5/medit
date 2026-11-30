@@ -497,6 +497,27 @@ TEST_CASE("each window shows the other users' cursors in its buffer") {
     EXPECT_FALSE(row("◂ Anna").has_value());
 }
 
+TEST_CASE("everyone in the lounge shares one buffer, kept in memory") {
+    editing_keys_test::Fixture f{"abc\n"};
+    f.screen.mock_title_1.nice();
+    auto otherScreen = MockScreen{};
+    otherScreen.mock_palette_1.expectNum(1);
+    otherScreen.mock_title_1.nice();
+    auto other = MainWindow{f.core, otherScreen, f.context};
+    other.resize(100, 30);
+
+    f.window.showLounge();
+    other.showLounge();
+    auto &lounge = f.window.currentEditor()->buffer();
+    EXPECT_EQ(&lounge, &other.currentEditor()->buffer());
+    insert(Cursor{lounge, 0, 0}, FString{"hello there"});
+    EXPECT_EQ(other.currentEditor()->buffer().text(), "hello there");
+    EXPECT_TRUE(lounge.save()); // "Saved": it stays in memory
+    EXPECT_FALSE(
+        std::filesystem::exists(f.window.currentEditor()->buffer().path()));
+    EXPECT_EQ(f.window.currentEditor()->headerText(), "lounge");
+}
+
 TEST_CASE("human mode undoes a word at a time") {
     editing_keys_test::Fixture f{"\n"};
     f.window.keymapOverride("human");

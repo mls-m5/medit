@@ -1,5 +1,6 @@
 #include "views/editor.h"
 #include "files/ifile.h"
+#include "files/memoryfile.h"
 #include "files/unsavablefile.h"
 #include "modes/imode.h"
 #include "modes/normalmode.h"
@@ -460,6 +461,9 @@ std::string Editor::headerText() {
     auto name = std::string{};
     if (auto *unsavable = dynamic_cast<UnsavableFile *>(file)) {
         name = unsavable->title();
+    }
+    else if (auto *memory = dynamic_cast<MemoryFile *>(file)) {
+        return memory->title(); // Never unsaved: it is all in memory
     }
     else {
         auto path = file->path();
