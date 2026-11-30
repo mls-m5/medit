@@ -478,18 +478,24 @@ TEST_CASE("each window shows the other users' cursors in its buffer") {
     other->currentEditor()->buffer(f.editor.buffer().shared_from_this());
     other->currentEditor()->cursor(Cursor{f.editor.buffer(), 2, 1});
 
-    f.window.showOthers();
-    ASSERT_EQ(f.editor.otherCursors().size(), 1u);
-    EXPECT_EQ(f.editor.otherCursors().front().cursor, (Position{2, 1}));
-    EXPECT_EQ(f.editor.otherCursors().front().name, "Anna");
-    other->showOthers(); // Anna sees "user 1" at the start
-    ASSERT_EQ(other->currentEditor()->otherCursors().size(), 1u);
-    EXPECT_EQ(other->currentEditor()->otherCursors().front().name, "user 1");
+    // What is drawn: Anna's name after the line her cursor is on
+    auto rows = drawnRows(f);
+    constexpr auto none = std::string::npos;
+    auto row = [&](std::string_view text) {
+        for (auto &[y, content] : rows) {
+            if (content.find(text) != std::string::npos) {
+                return y;
+            }
+        }
+        return none;
+    };
+    ASSERT_NE(row("◂ Anna"), none);
+    EXPECT_EQ(row("◂ Anna"), row("two"));
 
     // Gone with the window
     other.reset();
-    f.window.showOthers();
-    EXPECT_EQ(f.editor.otherCursors().size(), 0u);
+    rows = drawnRows(f);
+    EXPECT_EQ(row("◂ Anna"), none);
 }
 
 TEST_CASE("human mode undoes a word at a time") {

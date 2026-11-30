@@ -186,9 +186,6 @@ public:
     void otherCursors(std::vector<OtherCursor> others) {
         _others = std::move(others);
     }
-    const std::vector<OtherCursor> &otherCursors() const {
-        return _others;
-    }
     void drawOtherCursors(IScreen &screen);
 
     /// Human mode rather than vim's as this editor's normal mode (see
