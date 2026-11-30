@@ -8,6 +8,7 @@ generate vim tests from real vim
 - [ ] Separata vyer för att kunna bygga med flera agenter samtidigt i worktrees. Så att man kan välja vilken 
 - [ ] Inbyggd terminal där man kan köra claude code. (stort projekt)
 - [ ] När man skriver breakpoints så kommer gdbs felmeddelanden upp på skärmen istället för i terminalen (bug)
+- [ ] Scroll thumb för open och palett-vyn
 
 - [x] Show/hide console
 - [x] Resize window
