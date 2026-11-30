@@ -577,6 +577,19 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
                               1,
                               static_cast<int>(cellHeight)});
                 break;
+            case CursorStyle::Underline: {
+                // vim's r: a line under the character, as thick as a beam
+                // is wide, at least two pixels.
+                const auto thickness =
+                    std::max(2, static_cast<int>(cellHeight) / 8);
+                _renderer.fillRect(sdl::Rect{
+                    static_cast<int>(cellWidth * _cursorPos.x()),
+                    static_cast<int>(cellHeight * (_cursorPos.y() + 1)) -
+                        thickness,
+                    static_cast<int>(cellWidth),
+                    thickness});
+                break;
+            }
             case CursorStyle::Hidden:
                 break;
             default:
