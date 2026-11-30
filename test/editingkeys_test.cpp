@@ -414,6 +414,14 @@ TEST_CASE("a guest may open files in the project, not outside it") {
     EXPECT_FALSE(window.mayRestart("restart_medit"));
     EXPECT_TRUE(window.open(inside));
 
+    // Underneath too: what bypasses the window's checks still goes through
+    // its file system (RestrictedFileSystem).
+    EXPECT_EQ(window._env->core().files().open(outside, &window.fileSystem()),
+              nullptr);
+    EXPECT_FALSE(window.fileSystem().write(outside, "planted"));
+    EXPECT_NE(window._env->core().files().open(inside, &window.fileSystem()),
+              nullptr);
+
     window.sharedSessionGuest(false); // The host may
     EXPECT_TRUE(window.open(outside));
 

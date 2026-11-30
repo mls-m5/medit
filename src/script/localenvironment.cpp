@@ -20,6 +20,10 @@ CoreEnvironment &LocalEnvironment::core() {
     return _core;
 }
 
+IFileSystem &LocalEnvironment::fileSystem() {
+    return _mainWindow.fileSystem();
+}
+
 const StandardCommands &LocalEnvironment::standardCommands() const {
     return StandardCommands::get();
 }

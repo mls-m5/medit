@@ -38,6 +38,8 @@ add_library(
     text.cpp
     files/file.cpp
     files/localfilesystem.cpp
+    files/restrictedfilesystem.cpp
+    script/ienvironment.cpp
     files/memoryfilesystem.cpp
     )
 

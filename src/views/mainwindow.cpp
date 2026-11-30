@@ -465,7 +465,7 @@ void MainWindow::askToRemoveFile() {
         if (!yes) {
             return;
         }
-        auto error = _env->core().files().remove(path);
+        auto error = _env->core().files().remove(path, &fileSystem());
         statusMessage(FString{error.empty() ? "removed " + shown.string()
                                             : "remove_file: " + error});
         updateTitle();
@@ -1695,19 +1695,34 @@ bool MainWindow::open(std::filesystem::path path,
     auto buffer = std::shared_ptr<Buffer>{};
     for (auto &open : _env->core().files().buffers()) {
         if (open->path() == path) {
-            buffer = open;
+            // Open already, perhaps by another user: only if this window may
+            // see it too.
+            auto &fileSystem = this->fileSystem();
+            if (!open->file() || &fileSystem == &_env->core().fileSystem() ||
+                dynamic_cast<UnsavableFile *>(open->file()) ||
+                fileSystem.stat(open->path()).exists) {
+                buffer = open;
+            }
+            else {
+                return false;
+            }
             break;
         }
     }
 
     if (!buffer) {
         path = std::filesystem::absolute(path);
-        if (!std::filesystem::is_regular_file(path)) {
+        auto &fileSystem = this->fileSystem();
+        const auto info = fileSystem.stat(path);
+        if (!info.exists || info.isDirectory) {
             statusMessage(
                 FString{"trying to open non existing path " + path.string()});
             return false;
         }
-        buffer = _env->core().files().open(path);
+        buffer = _env->core().files().open(path, &fileSystem);
+        if (!buffer) {
+            return false;
+        }
     }
 
     // The empty buffer medit started with goes away when a file opens: it
@@ -2519,6 +2534,17 @@ bool MainWindow::mayUse(const std::filesystem::path &path,
                               "not reach (share_outside_project)",
                           Palette::error});
     return false;
+}
+
+IFileSystem &MainWindow::fileSystem() {
+    auto &core = _env->core();
+    const auto &settings = core.project().settings();
+    if (!_sharedSessionGuest || settings.shareOutsideProject == "on") {
+        return core.fileSystem();
+    }
+    // The project; later also the folders a setting lists
+    auto roots = std::vector<std::filesystem::path>{settings.root};
+    return core.restrictedFileSystem(std::move(roots));
 }
 
 bool MainWindow::mayRestart(std::string_view what) {

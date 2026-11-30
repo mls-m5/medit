@@ -94,8 +94,11 @@ void Changes::apply(IEnvironment &env) {
 
     // Handle files that is not opens
     for (auto it = changes.begin(); it != changes.end(); ++it) {
-        auto buffer =
-            env.core().files().open(env.project().settings().root / it->file);
+        auto buffer = env.core().files().open(
+            env.project().settings().root / it->file, &env.fileSystem());
+        if (!buffer) {
+            continue; // Not this user's to change
+        }
 
         for (auto &c : it->changes) {
             c.apply(*buffer);

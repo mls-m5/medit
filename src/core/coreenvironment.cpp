@@ -4,6 +4,7 @@
 #include "core/meditlog.h"
 #include "files/config.h"
 #include "files/project.h"
+#include "files/restrictedfilesystem.h"
 #include "plugin/idebugger.h"
 #include <algorithm>
 #include <filesystem>
@@ -67,6 +68,16 @@ IDebugger *CoreEnvironment::debugger() {
     }
 
     return {};
+}
+
+IFileSystem &CoreEnvironment::restrictedFileSystem(
+    std::vector<std::filesystem::path> roots) {
+    auto &fileSystem = _restrictedFileSystems[roots];
+    if (!fileSystem) {
+        fileSystem = std::make_unique<RestrictedFileSystem>(*_fileSystem,
+                                                            std::move(roots));
+    }
+    return *fileSystem;
 }
 
 Project &CoreEnvironment::project() {

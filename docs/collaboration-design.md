@@ -321,13 +321,24 @@ runs all the time (the hub below), without SSH.
     (`MainWindow::mayUse`): open, save as, `rename_file` and `remove_file`.
     `restart_medit` and `recent_projects` are refused for guests whatever
     the setting, as they would restart medit for everyone.
-  - **Next, the hard limit:** a restricted `IFileSystem`, a decorator
+  - **The hard limit (done):** a restricted `IFileSystem`, a decorator
     around the real one that refuses every path outside its roots (after
     `..` and links). Each guest's window gets one, and what the guest does
     (open, save, rename, remove, the file tree, find in project) goes
     through it, so a path that a check above forgets is still refused. The
     shared buffers stay with the core: the limit is on what a guest asks to
-    open or write, not on buffers the host already has open.
+    open or write. A buffer the host has open outside the project is not
+    given to a guest either.
+    - Built as `RestrictedFileSystem` (`src/files`). The core keeps one for
+      each set of roots for as long as it lives, as a buffer opened through
+      it keeps it for saving. `MainWindow::fileSystem()` (and
+      `IEnvironment::fileSystem()`) gives a window its own. `Files::open`,
+      `save`, `rename` and `remove` take it.
+    - Without sharing, and for the host, nothing is limited.
+  - **Next: more folders.** A global setting, `share_allowed_paths`, a list
+    of folders that guests may also reach (a shared library next to the
+    project, say). `MainWindow::fileSystem()` already makes the roots as a
+    list: the project's root, then these.
 - **The host quitting** (medit started normally, then shared) ends sharing
   and medit, instead of leaving medit running unseen in their terminal.
 - **Done:** `share`, `stop_sharing`, the settings, waiting to be let in, and

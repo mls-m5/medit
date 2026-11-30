@@ -4,6 +4,8 @@
 #include "files/diskstate.h"
 #include "files/filewatcher.h"
 #include "meditfwd.h"
+
+class IFileSystem;
 #include "text/diagnostics.h"
 #include <filesystem>
 #include <functional>
@@ -31,12 +33,18 @@ public:
     Files &operator=(Files &&) = delete;
     ~Files();
 
-    std::shared_ptr<Buffer> open(std::filesystem::path);
+    /// `fileSystem`: whose access it is (a window's, see
+    /// MainWindow::fileSystem); the core's when null. Null when it may not
+    /// open `path`.
+    std::shared_ptr<Buffer> open(std::filesystem::path,
+                                 IFileSystem *fileSystem = nullptr);
     std::shared_ptr<Buffer> create();
 
     /// Use this when saving a buffer that does not have a file
     /// @return true if saved successfull
-    bool save(Buffer &, std::filesystem::path);
+    bool save(Buffer &,
+              std::filesystem::path,
+              IFileSystem *fileSystem = nullptr);
 
     using BufferSubscriptionCallbackT = std::function<void(BufferEvent)>;
 
@@ -71,12 +79,15 @@ public:
     /// `to` is relative to the directory of `from`. Never replaces an existing
     /// file. A buffer whose file is not saved yet is only renamed.
     /// @returns an error message, empty on success
-    std::string rename(std::filesystem::path from, std::filesystem::path to);
+    std::string rename(std::filesystem::path from,
+                       std::filesystem::path to,
+                       IFileSystem *fileSystem = nullptr);
 
     /// Deletes the file `path` on disk and closes its buffer, if any, also
     /// with unsaved changes (ask first). Not for directories.
     /// @returns an error message, empty on success
-    std::string remove(std::filesystem::path path);
+    std::string remove(std::filesystem::path path,
+                       IFileSystem *fileSystem = nullptr);
 
     /// Forgets the buffer and emits BufferEvent::Close for it, so that views
     /// stop showing it. Used for a file deleted on disk without unsaved

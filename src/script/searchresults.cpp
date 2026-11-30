@@ -194,7 +194,7 @@ std::pair<size_t, size_t> replaceResults(IEnvironment &env,
     auto replaced = size_t{0};
     auto files = size_t{0};
     for (auto &[path, places] : byPath) {
-        auto buffer = env.core().files().open(path);
+        auto buffer = env.core().files().open(path, &env.fileSystem());
         if (!buffer || (buffer->file() && buffer->file()->isReadOnly())) {
             continue;
         }

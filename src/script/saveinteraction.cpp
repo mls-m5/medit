@@ -47,7 +47,7 @@ void handleUserFileNameResponse(std::shared_ptr<IEnvironment> env,
     }
 
     try {
-        if (!env->core().files().save(*buffer, path)) {
+        if (!env->core().files().save(*buffer, path, &env->fileSystem())) {
             // Just use single handling since errors was already handled
             throw std::runtime_error{"file is not saveable"};
         }

@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <functional>
 #include <iosfwd>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -57,6 +58,11 @@ public:
         return *_fileSystem;
     }
 
+    /// fileSystem() kept to `roots` (RestrictedFileSystem), for the guests
+    /// of a shared session. One for each set of roots, kept as long as the
+    /// core, as the buffers opened through it keep it. The GUI thread only.
+    IFileSystem &restrictedFileSystem(std::vector<std::filesystem::path> roots);
+
     /// Every log message for the windows (each routes it to its console's
     /// tabs, its status line), until unsubscribeToConsoleCallback(ref)
     void subscribeToLogCallback(std::function<void(const LogMessage &)> f,
@@ -70,6 +76,8 @@ public:
 
 private:
     class ISharing *_sharing = nullptr;
+    std::map<std::vector<std::filesystem::path>, std::unique_ptr<IFileSystem>>
+        _restrictedFileSystems;
 
     ThreadContext *_context =
         nullptr; // TODO: Handle lifetime of CoreEnvironment better

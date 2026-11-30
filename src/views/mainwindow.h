@@ -443,6 +443,10 @@ struct MainWindow : public Window {
     /// Whether this window may restart medit (a guest would restart it for
     /// everyone); when not, says so
     bool mayRestart(std::string_view what);
+    /// What this window's files go through: the core's, or for a guest of a
+    /// shared session one kept to the project (see RestrictedFileSystem),
+    /// unless share_outside_project is on
+    IFileSystem &fileSystem();
     bool isSharedSessionGuest() const {
         return _sharedSessionGuest;
     }

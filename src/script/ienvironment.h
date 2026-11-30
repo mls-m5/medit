@@ -7,6 +7,7 @@
 #include <memory>
 
 class ConsoleCommands;
+class IFileSystem;
 
 // Things common to the whole application
 class IEnvironment : public std::enable_shared_from_this<IEnvironment> {
@@ -23,6 +24,10 @@ public:
     [[nodiscard]] virtual CoreEnvironment &core() = 0;
 
     [[nodiscard]] virtual MainWindow &mainWindow() = 0;
+
+    /// What this user's files go through (a guest's is kept to the project,
+    /// see MainWindow::fileSystem); the core's by default
+    [[nodiscard]] virtual IFileSystem &fileSystem();
 
     //! Return the editor active in the current context
     [[nodiscard]] virtual Editor &editor() = 0;

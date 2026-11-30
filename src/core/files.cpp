@@ -113,13 +113,13 @@ void Files::finishCheck(const std::filesystem::path &path,
     }
 }
 
-std::string Files::remove(std::filesystem::path path) {
+std::string Files::remove(std::filesystem::path path, IFileSystem *via) {
     _tv();
     if (path.empty()) {
         return "no file given";
     }
     path = path.lexically_normal();
-    auto &fileSystem = _core.fileSystem();
+    auto &fileSystem = via ? *via : _core.fileSystem();
     const auto info = fileSystem.stat(path);
     auto buffer = find(path);
     if (info.isDirectory) {
@@ -154,8 +154,13 @@ void Files::close(std::shared_ptr<Buffer> buffer) {
     emitBufferSubscriptionEvent({buffer, path, BufferEvent::Close});
 }
 
-std::shared_ptr<Buffer> Files::open(std::filesystem::path path) {
+std::shared_ptr<Buffer> Files::open(std::filesystem::path path,
+                                    IFileSystem *via) {
     _tv();
+    // Not even a buffer someone else has open, if this one may not see it
+    if (via && !via->stat(path).exists) {
+        return nullptr;
+    }
 
     if (auto buffer = find(path)) {
         emitBufferSubscriptionEvent(
@@ -169,7 +174,7 @@ std::shared_ptr<Buffer> Files::open(std::filesystem::path path) {
     // TODO: Maybe subscribe to buffer changes here and publish them or just
     // use theme to update highlighting
 
-    _buffers.push_back(Buffer::open(path, _core.fileSystem()));
+    _buffers.push_back(Buffer::open(path, via ? *via : _core.fileSystem()));
     if (_buffers.back()->file()) {
         watchFile(_buffers.back()->file()->path());
     }
@@ -201,7 +206,8 @@ std::shared_ptr<Buffer> Files::find(std::filesystem::path path) {
 }
 
 std::string Files::rename(std::filesystem::path from,
-                          std::filesystem::path to) {
+                          std::filesystem::path to,
+                          IFileSystem *via) {
     _tv();
 
     if (to.empty()) {
@@ -215,7 +221,7 @@ std::string Files::rename(std::filesystem::path from,
         return {};
     }
 
-    auto &fileSystem = _core.fileSystem();
+    auto &fileSystem = via ? *via : _core.fileSystem();
     if (find(to) || fileSystem.stat(to).exists) {
         return to.string() + " already exists";
     }
@@ -271,11 +277,11 @@ std::shared_ptr<Buffer> Files::create() {
     return _buffers.back();
 }
 
-bool Files::save(Buffer &buffer, std::filesystem::path path) {
+bool Files::save(Buffer &buffer, std::filesystem::path path, IFileSystem *via) {
     _tv();
 
     buffer.assignFile(std::make_unique<File>(std::filesystem::absolute(path),
-                                             _core.fileSystem()));
+                                             via ? *via : _core.fileSystem()));
     if (!buffer.save()) {
         return false;
     }

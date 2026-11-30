@@ -72,6 +72,8 @@ public:
         return _mainWindow;
     }
 
+    IFileSystem &fileSystem() override;
+
     const StandardCommands &standardCommands() const override;
 
     InteractionHandling &interactions() override;

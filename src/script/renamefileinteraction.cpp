@@ -22,7 +22,7 @@ void handleUserResponse(std::shared_ptr<IEnvironment> env,
     if (!env->mainWindow().mayUse(to, "rename_file")) {
         return;
     }
-    const auto error = env->core().files().rename(from, to);
+    const auto error = env->core().files().rename(from, to, &env->fileSystem());
     if (error.empty()) {
         env->statusMessage(FString{"renamed to " + to.string()});
     }
