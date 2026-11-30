@@ -211,24 +211,31 @@ MainWindow::MainWindow(CoreEnvironment &core,
         this);
     _env->core().subscribeToLogCallback(
         [this](LogType type, std::string data) {
-            _env->context().guiQueue().addTask(
-                [this, data = std::move(data), type] {
-                    if (type == LogType::StatusMessage) {
-                        _env->statusMessage(FString{data});
-                    }
-                    else {
-                        // Shown, but the focus stays where the user types:
-                        // a message from a plugin must not take the keys.
-                        showConsole(false);
-                        // TODO: Create some nice formatting for errors and add
-                        // that. The current is unusable
-                        _console->buffer().pushBack(FString{data});
-                        _console->cursor(
-                            Cursor(_console->buffer(),
-                                   0,
-                                   _console->buffer().lines().size() - 1));
-                    }
-                });
+            // The window may be gone when the task runs (a user of a
+            // shared session left).
+            _env->context().guiQueue().addTask([this,
+                                                alive = std::weak_ptr{_alive},
+                                                data = std::move(data),
+                                                type] {
+                if (alive.expired()) {
+                    return;
+                }
+                if (type == LogType::StatusMessage) {
+                    _env->statusMessage(FString{data});
+                }
+                else {
+                    // Shown, but the focus stays where the user types:
+                    // a message from a plugin must not take the keys.
+                    showConsole(false);
+                    // TODO: Create some nice formatting for errors and add
+                    // that. The current is unusable
+                    _console->buffer().pushBack(FString{data});
+                    _console->cursor(
+                        Cursor(_console->buffer(),
+                               0,
+                               _console->buffer().lines().size() - 1));
+                }
+            });
         },
         this);
 
