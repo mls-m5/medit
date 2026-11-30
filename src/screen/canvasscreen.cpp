@@ -28,6 +28,8 @@ constexpr auto fontFamilies =
     R"("Liberation Mono", "Ubuntu Mono", monospace)";
 
 /// The id of the hidden text field that takes the keyboard's text.
+/// The first screen's text field; web/shell.html focuses it. Others get
+/// "medit-input-2" and so on.
 constexpr auto inputId = "medit-input";
 
 std::string cssColor(const Color &color) {
@@ -71,11 +73,26 @@ std::vector<Utf8Char> characters(const std::string &text) {
     return ret;
 }
 
+class CanvasScreen;
+
+/// Every canvas screen on the page: what the document and the window tell
+/// (a button let go anywhere, a new window size) goes to each.
+std::vector<CanvasScreen *> &screens() {
+    static auto screens = std::vector<CanvasScreen *>{};
+    return screens;
+}
+
 class CanvasScreen : public IScreen, public IFrameScreen {
 public:
-    CanvasScreen()
-        : _canvas{val::global("Module")["canvas"]}
-        , _context{_canvas.call<val>("getContext", std::string{"2d"})} {
+    explicit CanvasScreen(val canvas)
+        : _canvas{std::move(canvas)}
+        , _context{_canvas.call<val>("getContext", std::string{"2d"})}
+        , _number{++_made} {
+        // An id to find it by: the events below are registered on selectors
+        if (_canvas["id"].as<std::string>().empty()) {
+            _canvas.set("id", "medit-canvas-" + std::to_string(_number));
+        }
+        _canvasSelector = "#" + _canvas["id"].as<std::string>();
         createInput();
         showRenderer();
         _styles.resize(16);
@@ -84,7 +101,27 @@ public:
     }
 
     ~CanvasScreen() override {
-        emscripten_html5_remove_all_event_listeners();
+        // Only this screen's: other screens on the page go on.
+        const auto input = "#" + _inputId;
+        emscripten_set_keydown_callback(input.c_str(), nullptr, true, nullptr);
+        for (auto *set : {emscripten_set_mousedown_callback_on_thread,
+                          emscripten_set_mousemove_callback_on_thread}) {
+            set(_canvasSelector.c_str(),
+                nullptr,
+                true,
+                nullptr,
+                EM_CALLBACK_THREAD_CONTEXT_CALLING_THREAD);
+        }
+        emscripten_set_wheel_callback(
+            _canvasSelector.c_str(), nullptr, true, nullptr);
+        std::erase(screens(), this);
+        if (screens().empty()) {
+            emscripten_set_mouseup_callback(
+                EMSCRIPTEN_EVENT_TARGET_DOCUMENT, nullptr, true, nullptr);
+            emscripten_set_resize_callback(
+                EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr, false, nullptr);
+        }
+        _input.call<void>("remove");
     }
 
     // @see IScreen
@@ -214,7 +251,10 @@ private:
     void createInput() {
         auto document = val::global("document");
         _input = document.call<val>("createElement", std::string{"textarea"});
-        _input.set("id", std::string{inputId});
+        _inputId = _number == 1
+                       ? std::string{inputId}
+                       : std::string{inputId} + "-" + std::to_string(_number);
+        _input.set("id", _inputId);
         _input.call<void>(
             "setAttribute", std::string{"aria-label"}, std::string{"medit"});
         _input.set("spellcheck", false);
@@ -228,6 +268,26 @@ private:
                         "height: 1px; opacity: 0; border: 0; padding: 0; "
                         "resize: none; overflow: hidden;"});
         document["body"].call<void>("appendChild", _input);
+        // Pasted text and an IME composing a character, kept on this field
+        // (read in readText): each screen its own.
+        EM_ASM(
+            {
+                const input = document.getElementById(UTF8ToString($0));
+                input.addEventListener(
+                    'paste', function(event) {
+                        input.meditPaste =
+                            event.clipboardData.getData('text/plain');
+                        event.preventDefault();
+                        event.stopPropagation();
+                    });
+                input.addEventListener(
+                    'compositionstart',
+                    function() { input.meditComposing = true; });
+                input.addEventListener(
+                    'compositionend',
+                    function() { input.meditComposing = false; });
+            },
+            _inputId.c_str());
         focus();
     }
 
@@ -249,15 +309,20 @@ private:
     }
 
     void listen() {
-        const auto input = std::string{"#"} + inputId;
+        const auto input = "#" + _inputId;
+        const auto *canvas = _canvasSelector.c_str();
         emscripten_set_keydown_callback(input.c_str(), this, true, onKey);
-        emscripten_set_mousedown_callback("#canvas", this, true, onMouseDown);
-        emscripten_set_mousemove_callback("#canvas", this, true, onMouseMove);
-        emscripten_set_mouseup_callback(
-            EMSCRIPTEN_EVENT_TARGET_DOCUMENT, this, true, onMouseUp);
-        emscripten_set_wheel_callback("#canvas", this, true, onWheel);
-        emscripten_set_resize_callback(
-            EMSCRIPTEN_EVENT_TARGET_WINDOW, this, false, onResize);
+        emscripten_set_mousedown_callback(canvas, this, true, onMouseDown);
+        emscripten_set_mousemove_callback(canvas, this, true, onMouseMove);
+        emscripten_set_wheel_callback(canvas, this, true, onWheel);
+        // The document's and the window's: once, for every screen
+        if (screens().empty()) {
+            emscripten_set_mouseup_callback(
+                EMSCRIPTEN_EVENT_TARGET_DOCUMENT, nullptr, true, onMouseUp);
+            emscripten_set_resize_callback(
+                EMSCRIPTEN_EVENT_TARGET_WINDOW, nullptr, false, onResize);
+        }
+        screens().push_back(this);
     }
 
     static EM_BOOL onKey(int, const EmscriptenKeyboardEvent *e, void *data) {
@@ -284,10 +349,14 @@ private:
         return true; // Not also to the browser (Ctrl+F, Tab, F5...).
     }
 
-    /// The cell under a mouse event on the canvas.
+    /// The cell under a mouse event, from where the canvas is on the page
+    /// (the event may be the document's: a button let go elsewhere).
     std::pair<int, int> cellAt(const EmscriptenMouseEvent &e) const {
-        return {static_cast<int>(std::floor(e.targetX * _ratio / _cellWidth)),
-                static_cast<int>(std::floor(e.targetY * _ratio / _cellHeight))};
+        auto box = _canvas.call<val>("getBoundingClientRect");
+        const auto x = e.clientX - box["left"].as<double>();
+        const auto y = e.clientY - box["top"].as<double>();
+        return {static_cast<int>(std::floor(x * _ratio / _cellWidth)),
+                static_cast<int>(std::floor(y * _ratio / _cellHeight))};
     }
 
     static EM_BOOL onMouseDown(int, const EmscriptenMouseEvent *e, void *data) {
@@ -312,14 +381,16 @@ private:
         return true;
     }
 
-    static EM_BOOL onMouseUp(int, const EmscriptenMouseEvent *e, void *data) {
-        auto &self = *static_cast<CanvasScreen *>(data);
-        if (!self._buttonDown) {
-            return false;
+    /// The document's: to the screen whose canvas the button went down on
+    static EM_BOOL onMouseUp(int, const EmscriptenMouseEvent *e, void *) {
+        for (auto *self : screens()) {
+            if (!self->_buttonDown) {
+                continue;
+            }
+            self->_buttonDown = false;
+            auto [x, y] = self->cellAt(*e);
+            self->_events.push_back(MouseUpEvent{1, x, y});
         }
-        self._buttonDown = false;
-        auto [x, y] = self.cellAt(*e);
-        self._events.push_back(MouseUpEvent{1, x, y});
         return false;
     }
 
@@ -343,8 +414,10 @@ private:
         return true;
     }
 
-    static EM_BOOL onResize(int, const EmscriptenUiEvent *, void *data) {
-        static_cast<CanvasScreen *>(data)->_shouldFit = true;
+    static EM_BOOL onResize(int, const EmscriptenUiEvent *, void *) {
+        for (auto *self : screens()) {
+            self->_shouldFit = true;
+        }
         return false;
     }
 
@@ -352,14 +425,12 @@ private:
     /// pasted (web/shell.html keeps it from the paste event). Not while an
     /// IME is composing a character.
     void readText() {
-        auto module = val::global("Module");
-        if (!module["meditPaste"].isUndefined() &&
-            !module["meditPaste"].isNull()) {
-            _events.push_back(
-                PasteEvent{module["meditPaste"].as<std::string>()});
-            module.set("meditPaste", val::null());
+        auto pasted = _input["meditPaste"];
+        if (!pasted.isUndefined() && !pasted.isNull()) {
+            _events.push_back(PasteEvent{pasted.as<std::string>()});
+            _input.set("meditPaste", val::null());
         }
-        if (module["meditComposing"].isTrue()) {
+        if (_input["meditComposing"].isTrue()) {
             return;
         }
         const auto text = _input["value"].as<std::string>();
@@ -626,13 +697,22 @@ private:
     CallbackT _callback;
     EventListT _events;
     bool _buttonDown = false;
+
+    static inline int _made = 0; ///< Screens made, for their ids
+    int _number = 0;
+    std::string _canvasSelector; ///< "#medit-canvas-2"
+    std::string _inputId;
     double _wheelPixels = 0;
 };
 
 } // namespace
 
 std::unique_ptr<IScreen> createCanvasScreen() {
-    return std::make_unique<CanvasScreen>();
+    return createCanvasScreen(val::global("Module")["canvas"]);
+}
+
+std::unique_ptr<IScreen> createCanvasScreen(emscripten::val canvas) {
+    return std::make_unique<CanvasScreen>(std::move(canvas));
 }
 
 #endif
