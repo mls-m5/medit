@@ -1,6 +1,7 @@
 # Design: medit as a server with thin clients in the browser
 
-Status: proposed. Steps 1 and 2 of the protocol work are done (see "Today").
+Status: proposed. The protocol work (see "Today") and stage 1 step 1, the thin
+client in the terminal, are done.
 
 ## Goals
 
@@ -60,22 +61,19 @@ Problems that remain:
 | `SerializeScreen::clipboardData()` | Sends a request and waits for the answer | The GUI thread waits on the network; browsers can only read the clipboard asynchronously |
 | Disconnect | The `User` stays | Its screen keeps writing to a closed socket |
 | Quit | Sets the global `shouldQuit` | One user's quit stops the server for everyone |
-| `thinMain` | Always `createGuiScreen()`; `--cli` and `--connect` set the same `settings.style` | No thin client in a terminal |
 | Undo | One history per buffer, shared | Undo takes back someone else's edit |
 | Others | Not shown | You cannot see where others are |
 | Protocol | No version | A mismatched client fails in odd ways |
 
 ## Stage 1: a thin client in the browser
 
-### 1. A thin client in the terminal
+### 1. A thin client in the terminal (done)
 
-Split the settings into what to show and where it runs. `--cli` and `--gui`
-choose the screen. `--connect` and `--host` choose the connection. For
-example, `medit --connect tcp --cli` gives an `NCursesScreen` under
-`DeserializeScreen`.
-
-This is small, and it lets the whole path be tested without a display, in
-`tmux`.
+`--cli` and `--gui` choose the screen (`Settings::terminal`). `--connect` and
+`--host` choose the connection, in either order. `medit --connect tcp --cli`
+gives an `NCursesScreen` under `DeserializeScreen`, and without a display the
+thin client uses the terminal anyway. This lets the whole path be tested
+without a display, in `tmux`.
 
 ### 2. Fix the connection basics
 
@@ -212,7 +210,7 @@ local echo is not enough.
 
 | Step | What | Test |
 |---|---|---|
-| 1 | Thin client with `--cli` | Run `--host tcp` and `--connect tcp --cli` in tmux |
+| 1 | Thin client with `--cli` (done) | Run `--host tcp` and `--connect tcp --cli` in tmux |
 | 2 | Write queue, full redraw for slow clients, disconnect, quit, clipboard, version | Unit tests with a fake connection; drop a client mid-session |
 | 3 | `--host web` with Beast: HTTP files and `/ws` | A test client that opens a WebSocket and reads frames |
 | 4 | `medit-client` wasm target and page | Playwright against a local server: type, take a screenshot |
