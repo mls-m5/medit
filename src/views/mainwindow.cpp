@@ -1412,6 +1412,19 @@ void MainWindow::draw(IScreen &screen) {
     if (_inputFocus != &_sidebar)
         _completeView->draw(screen);
 
+    // Over the editor's text, below its title row.
+    if (isWelcomeShown()) {
+        auto *editor = currentEditor();
+        const auto top = editor->bufferView().y();
+        _welcome->x(editor->x());
+        _welcome->y(top);
+        _welcome->width(editor->width());
+        _welcome->height(editor->y() + editor->height() > top
+                             ? editor->y() + editor->height() - top
+                             : 0);
+        _welcome->draw(screen);
+    }
+
     if (_popup) {
         _popup->draw(screen);
     }
@@ -1741,6 +1754,11 @@ bool MainWindow::mouseDown(int x, int y) {
             _popup->mouseDown(x, y);
         }
         return true; // Nothing behind a popup gets clicks.
+    }
+    if (isWelcomeShown() && _welcome->isButton(x, y)) {
+        switchVimMode();
+        triggerRedraw();
+        return true;
     }
     if (_layout.consoleRows > 0 &&
         y == static_cast<int>(_layout.editorHeight)) {
@@ -2115,6 +2133,32 @@ void MainWindow::applyKeymap(bool human) {
         editor->mode(createNormalMode());
     }
     triggerRedraw();
+}
+
+void MainWindow::showWelcome() {
+    auto *editor = currentEditor();
+    if (!editor) {
+        return;
+    }
+    _welcome = std::make_unique<WelcomeView>(this);
+    _welcomeBuffer = editor->buffer().shared_from_this();
+    _welcomeRevision = editor->buffer().history().revision();
+    triggerRedraw();
+}
+
+bool MainWindow::isWelcomeShown() {
+    if (!_welcome) {
+        return false;
+    }
+    // Gone for good once the editor shows something else or it changes.
+    auto buffer = _welcomeBuffer.lock();
+    auto *editor = currentEditor();
+    if (!buffer || !editor || &editor->buffer() != buffer.get() ||
+        buffer->history().revision() != _welcomeRevision) {
+        _welcome.reset();
+        return false;
+    }
+    return true;
 }
 
 void MainWindow::switchVimMode() {

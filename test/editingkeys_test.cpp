@@ -9,8 +9,10 @@
 #include "views/findbar.h"
 #include <fstream>
 #include <iterator>
+#include <map>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace editing_keys_test {
 
@@ -43,6 +45,41 @@ struct Fixture : sidebar_focus_test::WindowFixture {
         }
     }
 };
+
+/// The rows of the screen as drawn, by row: one character a cell.
+std::map<size_t, std::string> drawnRows(Fixture &f) {
+    auto cells = std::map<size_t, std::vector<std::string>>{};
+    f.screen.mock_draw_3.nice();
+    f.screen.mock_cursorStyle_1.nice();
+    f.screen.mock_cursor_2.nice();
+    f.screen.mock_draw_3.onCall([&](size_t x, size_t y, FStringView text) {
+        auto &row = cells[y];
+        for (const auto &c : text) {
+            if (row.size() <= x) {
+                row.resize(x + 1, " ");
+            }
+            row[x++] = std::string{std::string_view{c.c}};
+        }
+    });
+    f.window.draw(f.screen);
+    auto rows = std::map<size_t, std::string>{};
+    for (auto &[y, row] : cells) {
+        for (auto &cell : row) {
+            rows[y] += cell;
+        }
+    }
+    return rows;
+}
+
+bool contains(const std::map<size_t, std::string> &rows,
+              std::string_view text) {
+    for (auto &[y, row] : rows) {
+        if (row.find(text) != std::string::npos) {
+            return true;
+        }
+    }
+    return false;
+}
 
 } // namespace editing_keys_test
 
@@ -284,6 +321,54 @@ TEST_CASE("help opens the built-in help, read-only") {
               std::string::npos);
     ASSERT_NE(editor.buffer().file(), nullptr);
     EXPECT_TRUE(editor.buffer().file()->isReadOnly());
+}
+
+TEST_CASE("the start screen shows until something changes, then never") {
+    editing_keys_test::Fixture f{""};
+    f.window.showWelcome();
+    auto rows = editing_keys_test::drawnRows(f);
+    EXPECT_TRUE(editing_keys_test::contains(rows, "|_| |_| |_|"));
+    EXPECT_TRUE(editing_keys_test::contains(rows, "vim mode"));
+    EXPECT_TRUE(editing_keys_test::contains(rows, "Switch to human mode"));
+    EXPECT_TRUE(editing_keys_test::contains(rows, "Ctrl+P"));
+    EXPECT_TRUE(editing_keys_test::contains(rows, "all commands"));
+
+    // A key that changes nothing keeps it; typing removes it.
+    f.key({Key::Text, 'l'});
+    EXPECT_TRUE(f.window.isWelcomeShown());
+    f.type("ihello");
+    EXPECT_FALSE(f.window.isWelcomeShown());
+    rows = editing_keys_test::drawnRows(f);
+    EXPECT_FALSE(editing_keys_test::contains(rows, "all commands"));
+    f.type("\x1b"); // Not back when the buffer is empty again.
+    f.key({Key::Escape});
+    f.type("dd");
+    EXPECT_FALSE(f.window.isWelcomeShown());
+}
+
+TEST_CASE("the start screen's button switches to human mode and back") {
+    editing_keys_test::Fixture f{""};
+    struct Reset {
+        ~Reset() {
+            humanKeymap(false);
+        }
+    } reset;
+    f.window.showWelcome();
+    editing_keys_test::drawnRows(f); // Places the button.
+    // Its middle: found on the row that has it.
+    auto rows = editing_keys_test::drawnRows(f);
+    auto clicked = false;
+    for (auto &[y, row] : rows) {
+        if (auto x = row.find("Switch to human mode"); x != std::string::npos) {
+            f.window.mouseDown(static_cast<int>(x + 3), static_cast<int>(y));
+            clicked = true;
+        }
+    }
+    ASSERT_EQ(clicked, true);
+    EXPECT_EQ(static_cast<std::string>(f.editor.mode().name()), "human");
+    rows = editing_keys_test::drawnRows(f);
+    EXPECT_TRUE(editing_keys_test::contains(rows, "Switch to vim mode"));
+    EXPECT_TRUE(editing_keys_test::contains(rows, "human mode: typing types"));
 }
 
 TEST_SUIT_END

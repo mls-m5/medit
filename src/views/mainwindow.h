@@ -14,6 +14,7 @@
 #include "views/popup.h"
 #include "views/quicklist.h"
 #include "views/sidebar.h"
+#include "views/welcomeview.h"
 #include "views/window.h"
 #include <chrono>
 #include <map>
@@ -91,6 +92,10 @@ struct MainWindow : public Window {
     std::optional<std::string> _appliedGitBlame;
     std::optional<std::string> _appliedKeymap;
     std::optional<std::string> _keymapOverride;
+    /// The start screen, and the buffer and revision it was shown for.
+    std::unique_ptr<WelcomeView> _welcome;
+    std::weak_ptr<Buffer> _welcomeBuffer;
+    long _welcomeRevision = 0;
     /// Until when the bottom row says how to get vim back (human mode).
     std::chrono::steady_clock::time_point _humanHintUntil;
     /// How long that hint shows; shorter in tests.
@@ -356,6 +361,11 @@ struct MainWindow : public Window {
     void toggleGitBlame();
     /// Vim's modes or human mode ("keymap"), kept in the global settings.
     void switchVimMode();
+    /// The start screen over the current editor, until anything changes
+    /// there (see WelcomeView); for a start without a file.
+    void showWelcome();
+    /// Whether the start screen is shown now.
+    bool isWelcomeShown();
     /// The keymap for this session whatever the settings say (--keymap,
     /// ?vim=false in the browser): "vim" or "human".
     void keymapOverride(std::string keymap);

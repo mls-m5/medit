@@ -21,3 +21,4 @@
 #include "views/scrollview.cpp"
 #include "views/settingswindow.cpp"
 #include "views/sidebar.cpp"
+#include "views/welcomeview.cpp"

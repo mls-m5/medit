@@ -122,6 +122,9 @@ struct User {
 
         if (settings.file.empty()) {
             mainWindow->updateLocatorBuffer();
+            if (settings.showWelcome) {
+                mainWindow->showWelcome();
+            }
         }
         else if (std::filesystem::is_directory(settings.file)) {
             // Handled elsewhere
