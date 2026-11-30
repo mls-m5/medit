@@ -48,6 +48,9 @@ CoreEnvironment::CoreEnvironment(ThreadContext &context,
 CoreEnvironment::~CoreEnvironment() {
     _consoleCallback = {};
     unsubscribeToLog();
+    // The plugins first: they use the files (and the project), which are
+    // destroyed before them as members.
+    _plugins.clear();
 }
 
 ICommandRunner &CoreEnvironment::commandRunner() {
@@ -99,10 +102,12 @@ Project &CoreEnvironment::project() {
 
 void CoreEnvironment::subscribeToLogCallback(
     std::function<void(const LogMessage &)> f, void *ref) {
+    auto lock = std::lock_guard{_consoleMutex};
     _consoleCallback.push_back({f, ref});
 }
 
 void CoreEnvironment::unsubscribeToConsoleCallback(void *ref) {
+    auto lock = std::lock_guard{_consoleMutex};
     auto it = std::remove_if(_consoleCallback.begin(),
                              _consoleCallback.end(),
                              [ref](auto &&a) { return a.second == ref; });
@@ -120,7 +125,14 @@ void CoreEnvironment::printToAllLogs(LogType type, std::string text) {
 }
 
 void CoreEnvironment::printToAllLogs(const LogMessage &message) {
-    for (auto &cb : _consoleCallback) {
+    // Logged from any thread (a language server's, the network's) while a
+    // window may be leaving: a copy, taken under the lock
+    auto callbacks = decltype(_consoleCallback){};
+    {
+        auto lock = std::lock_guard{_consoleMutex};
+        callbacks = _consoleCallback;
+    }
+    for (auto &cb : callbacks) {
         if (cb.first) {
             cb.first(message);
         }

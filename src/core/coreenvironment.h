@@ -132,6 +132,7 @@ private:
     UniqueFile _errorTtyPath;
     FifoFileListener _consoleInFile;
     FifoFileListener _errorInFile;
+    std::mutex _consoleMutex;
     std::vector<std::pair<std::function<void(const LogMessage &)>, void *>>
-        _consoleCallback;
+        _consoleCallback; ///< Behind _consoleMutex
 };

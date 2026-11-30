@@ -226,15 +226,17 @@ MainWindow::MainWindow(CoreEnvironment &core,
         nullptr,
         this);
     _env->core().subscribeToLogCallback(
-        [this](const LogMessage &message) {
-            // The window may be gone when the task runs (a user of a
-            // shared session left).
-            _env->context().guiQueue().addTask(
-                [this, alive = std::weak_ptr{_alive}, message] {
-                    if (!alive.expired()) {
-                        logMessage(message);
-                    }
-                });
+        // Called on any thread, perhaps as this window is destroyed: it
+        // touches nothing of the window's until the task on the GUI thread
+        // knows it is still there.
+        [gui = &_env->context().guiQueue(),
+         alive = std::weak_ptr{_alive},
+         this](const LogMessage &message) {
+            gui->addTask([this, alive, message] {
+                if (!alive.expired()) {
+                    logMessage(message);
+                }
+            });
         },
         this);
 

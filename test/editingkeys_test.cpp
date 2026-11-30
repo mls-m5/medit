@@ -10,6 +10,7 @@
 #include "text/cursorrangeops.h"
 #include "views/editor.h"
 #include "views/findbar.h"
+#include <atomic>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -516,6 +517,30 @@ TEST_CASE("everyone in the lounge shares one buffer, kept in memory") {
     EXPECT_FALSE(
         std::filesystem::exists(f.window.currentEditor()->buffer().path()));
     EXPECT_EQ(f.window.currentEditor()->headerText(), "lounge");
+}
+
+TEST_CASE("logging from another thread while windows come and go") {
+    // A language server logs on its thread while a user of a shared
+    // session quits: the windows' list of log callbacks changed under it.
+    editing_keys_test::Fixture f{"abc\n"};
+    f.screen.mock_title_1.nice();
+    auto stop = std::atomic<bool>{false};
+    auto logger = std::thread{[&] {
+        while (!stop) {
+            f.core.printToAllLogs(LogMessage{
+                .channel = std::string{Channel::lsp}, .text = "busy"});
+        }
+    }};
+    for (int i = 0; i < 40; ++i) {
+        auto screen = MockScreen{};
+        screen.mock_palette_1.expectNum(1);
+        screen.mock_title_1.nice();
+        auto window = std::make_unique<MainWindow>(f.core, screen, f.context);
+        window.reset();
+    }
+    stop = true;
+    logger.join();
+    EXPECT_TRUE(true); // No crash
 }
 
 TEST_CASE("human mode undoes a word at a time") {
