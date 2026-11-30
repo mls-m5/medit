@@ -88,8 +88,9 @@ These apply to every transport:
   state.
 - **Disconnect:** the connection reports that it closed, and the `User` is
   removed on the GUI thread.
-- **Quit:** in a server, quitting closes your own session. The server stops on
-  a signal (Ctrl+C in its terminal) or a `stop_server` command.
+- **Quit:** in a server, quitting closes your own session. The server stops
+  when the last person leaves (see "When the session ends" in
+  `docs/collaboration-design.md`) or on a signal.
 - **Clipboard:** the server never waits for the client.
   - Copying sends `set/clipboard` as today.
   - The client's paste arrives as a `PasteEvent`, as the canvas screen already
@@ -142,61 +143,21 @@ the same `CanvasScreen`, `browserKey()` and shell code.
   address. This stops other pages in the same browser from connecting.
 - **TLS:** use a reverse proxy (Caddy, nginx) or an SSH tunnel. The docs show
   both. medit does not do TLS itself.
+- **The internet:** to open a session to the internet for a while with a long
+  password, see `docs/collaboration-design.md`.
 - **What a session can do:** anyone who has the token can run the console,
   build commands and write files as the server's user. The docs say so plainly.
 
 ## Stage 2: working together
 
-### Users
-
-A user has a name and a colour. The name defaults to the client's system user
-or "guest N"; the colour is picked from the palette. A `Users` registry in
-`CoreEnvironment` lists who is connected, with each user's current buffer and
-cursor (`TrackedPosition`).
-
-### Others' cursors and selections
-
-`BufferView` gets the other users' cursors in that buffer from the registry.
-It draws each one as a cell in the user's colour, plus their selection. A
-change in the registry asks the other users' windows to redraw. Each user's
-`BufferedScreen` then sends only the changed rows.
-
-### Following someone
-
-The command `follow <user>` makes your current editor show that user's buffer
-and scroll position, and keeps doing so as they move. Any key of your own
-stops following. A list of users (a palette or a sidebar) has "follow" and
-"go to" actions.
-
-### Undo per user
-
-This is the design we agreed on:
-
-- Each history item records its author. Each user has their own undo and
-  redo stacks of their own steps.
-- **When your latest step is still the last item in the history** (always the
-  case when you edit alone), undo steps back as today. Undo works exactly as
-  now for one user.
-- **Otherwise**, undo makes the inverse of your step and moves it through the
-  later edits by others (`movePosition`, as cursors are moved). It then
-  appends the result as a new edit by you. Your text comes back and theirs
-  stays.
-- **When the inverse touches text that someone else has since changed**, undo
-  is refused with a clear message ("can't undo: Anna changed this text since").
-  It does not guess.
-- **Steps:** a step is everything one user did between two `markMajor` calls
-  of their own. A vim insert is one step even when others' edits are
-  interleaved in the history, because the step is made of that user's own
-  items, not of a range of the history.
-- **Format on save** stays as it is: it is part of the step of the user who
-  saved.
-- **Redo** is the same in reverse. Your redo stack is cleared when you make a
-  new edit.
-
-### Settings
-
-Window layout, keymap (vim or human), theme and font size are per user. Project
-settings (`.medit.json`) are shared, as they are files.
+See `docs/collaboration-design.md`:
+- users;
+- others' cursors;
+- following;
+- undo per user;
+- what is shared;
+- when the session ends;
+- opening a session to the internet with a password.
 
 ## Stage 3, later: latency
 
@@ -215,6 +176,3 @@ local echo is not enough.
 | 3 | `--host web` with Beast: HTTP files and `/ws` | A test client that opens a WebSocket and reads frames |
 | 4 | `medit-client` wasm target and page | Playwright against a local server: type, take a screenshot |
 | 5 | Address, token and origin checks; docs | A connection without a token, or with the wrong origin, is refused |
-| 6 | Users registry, others' cursors | Two clients; a screenshot shows both cursors |
-| 7 | `follow` | Two clients |
-| 8 | Undo per user | History tests with two authors, including a refused undo |
