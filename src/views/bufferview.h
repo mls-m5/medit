@@ -48,6 +48,11 @@ public:
     size_t columnLimit() const {
         return _maxWrapLength;
     }
+    /// The limit as it applies: only to text with line numbers, not to text
+    /// fields and lists (popups, the console).
+    size_t columnLimitShown() const {
+        return _showLines ? _maxWrapLength : 0;
+    }
 
     /// A one-column scroll indicator at the right edge, with marks for lines
     /// with errors. The column is reserved while it is shown, also when all

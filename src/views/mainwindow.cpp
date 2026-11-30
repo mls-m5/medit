@@ -2085,10 +2085,11 @@ void MainWindow::refreshScreen() {
 }
 
 void MainWindow::updateTitle() {
-    auto editor = currentEditor();
-    if (!currentEditor()) {
+    // The editor being worked in, not a popup's text field.
+    if (_currentEditor >= _editors.size()) {
         return;
     }
+    auto *editor = _editors.at(_currentEditor).get();
 
     if (auto file = editor->file()) {
         auto path = file->path();

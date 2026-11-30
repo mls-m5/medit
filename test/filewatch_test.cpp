@@ -1766,6 +1766,41 @@ TEST_CASE("the button in the title row shows and hides the tree") {
     EXPECT_FALSE(window._sidebar.visible());
 }
 
+TEST_CASE("a popup's text field does not change the window's title") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    auto title = std::string{};
+    screen.mock_title_1.onCall([&](std::string text) { title = text; });
+    screen.mock_draw_3.nice();
+    screen.mock_cursorStyle_1.nice();
+    screen.mock_cursor_2.nice();
+    screen.mock_clear_0.nice();
+    screen.mock_refresh_0.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    auto key = [&](KeyEvent event) {
+        window._env->key(event);
+        window.keyPress(window._env);
+    };
+    file_watch_test::write(f.project / "a.txt", "one\n");
+    window.open(f.project / "a.txt");
+    window.resize(100, 30);
+    window.refreshScreen();
+    EXPECT_EQ(title, "a.txt - medit");
+
+    key({Key::KeyCombination, 'P', Modifiers::Ctrl}); // The palette
+    key({Key::Text, 'x'});
+    window.triggerRedraw();
+    window.refreshScreen();
+    EXPECT_EQ(title, "a.txt - medit");
+    // Its list shows no column limit.
+    EXPECT_EQ(window._commandPalette->bufferView().columnLimitShown(), 0u);
+    EXPECT_EQ(window.currentEditor()->bufferView().columnLimitShown(), 0u);
+    key({Key::Escape});
+    EXPECT_EQ(window.currentEditor()->bufferView().columnLimitShown(), 80u);
+}
+
 TEST_CASE("find in project lists the matches, Enter opens one, F8 the next") {
     file_watch_test::Fixture f;
     MockScreen screen;
