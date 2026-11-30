@@ -2201,10 +2201,19 @@ void MainWindow::statusMessage(FStringView str) {
     auto &timer = _env->core().context().timer();
     timer.cancel(_statusTimerHandle);
 
-    _statusTimerHandle = timer.setTimeout(5s, [this] {
-        _statusMessage = {};
-        triggerRedraw();
-    });
+    // On the GUI thread, and only if the window is still there (a user of a
+    // shared session may have quit within the five seconds)
+    _statusTimerHandle = timer.setTimeout(5s,
+                                          [gui = &_env->context().guiQueue(),
+                                           alive = std::weak_ptr{_alive},
+                                           this] {
+                                              gui->addTask([alive, this] {
+                                                  if (!alive.expired()) {
+                                                      _statusMessage = {};
+                                                      triggerRedraw();
+                                                  }
+                                              });
+                                          });
 
     triggerRedraw();
 }

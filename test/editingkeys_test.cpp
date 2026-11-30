@@ -11,6 +11,7 @@
 #include "views/editor.h"
 #include "views/findbar.h"
 #include <atomic>
+#include <chrono>
 #include <fstream>
 #include <iterator>
 #include <map>
@@ -540,6 +541,25 @@ TEST_CASE("logging from another thread while windows come and go") {
     }
     stop = true;
     logger.join();
+    EXPECT_TRUE(true); // No crash
+}
+
+TEST_CASE("a status message's timer does nothing for a window that is gone") {
+    // The timer cleared the message from its own thread, five seconds
+    // later, also in a window a user of a shared session had closed.
+    editing_keys_test::Fixture f{"abc\n"};
+    f.screen.mock_title_1.nice();
+    f.timer.start();
+    {
+        auto screen = MockScreen{};
+        screen.mock_palette_1.expectNum(1);
+        screen.mock_title_1.nice();
+        auto window = MainWindow{f.core, screen, f.context};
+        window.statusMessage(FString{"bye"});
+    }
+    std::this_thread::sleep_for(std::chrono::milliseconds{5300});
+    f.gui.work(false);
+    f.timer.stop();
     EXPECT_TRUE(true); // No crash
 }
 
