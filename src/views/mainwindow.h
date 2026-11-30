@@ -364,6 +364,9 @@ struct MainWindow : public Window {
     /// The start screen over the current editor, until anything changes
     /// there (see WelcomeView); for a start without a file.
     void showWelcome();
+    /// The file location under the console's cursor ("main.cpp:120:5"),
+    /// opened if the file exists. @return whether there was one.
+    bool openConsoleLocation();
     /// Whether the start screen is shown now.
     bool isWelcomeShown();
     /// The keymap for this session whatever the settings say (--keymap,

@@ -123,4 +123,23 @@ TEST_CASE("a line and a column after a colon, as in other editors") {
     EXPECT_FALSE(where.line.has_value());
 }
 
+TEST_CASE("a file location under a column in a compiler's message") {
+    const auto line =
+        std::string{"src/main.cpp:120:5: error: expected ';' (in x.h:3)"};
+    auto where = fileLocationAt(line, 4); // In "main"
+    ASSERT_EQ(where.has_value(), true);
+    EXPECT_EQ(where->text, "src/main.cpp");
+    EXPECT_EQ(where->line.value_or(0), 120u);
+    EXPECT_EQ(where->column.value_or(0), 5u);
+
+    where = fileLocationAt(line, line.find("x.h")); // Without the brackets
+    ASSERT_EQ(where.has_value(), true);
+    EXPECT_EQ(where->text, "x.h");
+    EXPECT_EQ(where->line.value_or(0), 3u);
+
+    EXPECT_FALSE(fileLocationAt(line, line.find("error")).has_value());
+    EXPECT_FALSE(fileLocationAt(line, line.find(' ')).has_value());
+    EXPECT_FALSE(fileLocationAt(line, 1000).has_value());
+}
+
 TEST_SUIT_END

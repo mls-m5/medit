@@ -19,3 +19,4 @@
 #include "text/utf8caseconversion.cpp"
 #include "text/utf8char.cpp"
 #include "text/utf8charops.cpp"
+#include "text/filelocation.cpp"

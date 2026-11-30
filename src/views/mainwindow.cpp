@@ -34,6 +34,7 @@
 #include "text/annotations.h"
 #include "text/cursorops.h"
 #include "text/cursorrangeops.h"
+#include "text/filelocation.h"
 #include "text/fstring.h"
 #include "text/fstringview.h"
 #include "views/bufferswitcher.h"
@@ -1808,8 +1809,54 @@ bool MainWindow::mouseDown(int x, int y) {
     }
     if (_env->showConsole() && _console->mouseDown(x, y)) {
         _inputFocus = _console.get();
+        // A compiler's "src/main.cpp:120:5: error": to the file there.
+        openConsoleLocation();
         triggerRedraw();
         return true;
+    }
+    return false;
+}
+
+bool MainWindow::openConsoleLocation() {
+    const auto cursor = _console->cursor();
+    auto &buffer = _console->buffer();
+    if (cursor.y() >= buffer.lines().size()) {
+        return false;
+    }
+    // The cursor's character as a byte in the line (UTF-8).
+    const auto &line = buffer.lineAt(cursor.y());
+    auto text = std::string{};
+    auto byte = size_t{0};
+    for (size_t i = 0; i < line.size(); ++i) {
+        if (i == cursor.x()) {
+            byte = text.size();
+        }
+        text += std::string{std::string_view{line.at(i).c}};
+    }
+    if (cursor.x() >= line.size()) {
+        return false;
+    }
+    auto where = fileLocationAt(text, byte);
+    if (!where) {
+        return false;
+    }
+    // As it is written, or from the project's root or medit's working
+    // directory (where builds often print paths from).
+    auto path = std::filesystem::path{where->text};
+    auto candidates = std::vector<std::filesystem::path>{path};
+    if (path.is_relative()) {
+        candidates = {_env->core().project().settings().root / path,
+                      std::filesystem::current_path() / path};
+    }
+    for (auto &candidate : candidates) {
+        auto error = std::error_code{};
+        if (std::filesystem::is_regular_file(candidate, error)) {
+            open(candidate.lexically_normal(),
+                 static_cast<int>(where->column.value_or(1) - 1),
+                 static_cast<int>(*where->line - 1));
+            _inputFocus = currentEditor();
+            return true;
+        }
     }
     return false;
 }

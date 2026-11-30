@@ -1,4 +1,6 @@
 #pragma once
+
+#include "text/filelocation.h"
 #include <optional>
 #include <string>
 #include <utility>
@@ -15,17 +17,6 @@ struct QuickListItem {
     size_t emphasisStart = 0; // Matches from here score higher (file names)
     FString hint;             // Shown right-aligned and not matched
 };
-
-/// Where in a file "main.cpp:120" or "main.cpp:120:5" points (from 1).
-struct LineSuffix {
-    std::string text; ///< Before the numbers ("main.cpp")
-    std::optional<size_t> line;
-    std::optional<size_t> column;
-};
-
-/// "main.cpp:120:5": the name, the line and the column, as other editors
-/// take them; the whole text as the name when there are no numbers.
-LineSuffix splitLineSuffix(const std::string &text);
 
 /// A search field with a list below it. The list is filtered with fuzzy
 /// matching as the user types; the best matches come first.

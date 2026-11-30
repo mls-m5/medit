@@ -11,7 +11,7 @@ generate vim tests from real vim
 - [x] Quick-open
   - [x] A line (and column) after a colon in the locator (Ctrl+O), e.g.
         `main.cpp:120:5`, opens the file there
-- [ ] Click a file name with a line (and column) in the console's output,
+- [x] Click a file name with a line (and column) in the console's output,
       e.g. `src/main.cpp:120:5: error`, to go there
 - [ ] Vim
   - [x] Rewrite the vim engine (one model for counts, operators and motions

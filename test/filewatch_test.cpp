@@ -1707,6 +1707,29 @@ TEST_CASE("Ctrl+O opens a file at the line and column after a colon") {
     EXPECT_EQ(window.currentEditor()->cursor().pos(), Position(0, 3));
 }
 
+TEST_CASE("a file location clicked in the console opens the file there") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    file_watch_test::write(f.project / "a.txt", "one\ntwo\nthree\n");
+    auto &console = *window._console;
+    console.buffer().text(std::string{
+        "building...\na.txt:3:2: error: something\nmissing.cpp:1: x\n"});
+
+    console.cursor(Cursor{console.buffer(), 5, 1}); // On "a.txt:3:2"
+    EXPECT_TRUE(window.openConsoleLocation());
+    EXPECT_EQ(window.currentEditor()->path(), f.project / "a.txt");
+    EXPECT_EQ(window.currentEditor()->cursor().pos(), Position(1, 2));
+
+    console.cursor(Cursor{console.buffer(), 2, 2}); // A file that is not there
+    EXPECT_FALSE(window.openConsoleLocation());
+    console.cursor(Cursor{console.buffer(), 0, 0}); // No location
+    EXPECT_FALSE(window.openConsoleLocation());
+}
+
 TEST_CASE("find in project lists the matches, Enter opens one, F8 the next") {
     file_watch_test::Fixture f;
     MockScreen screen;
