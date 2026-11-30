@@ -221,40 +221,13 @@ struct User {
                 }
 
                 if (*key != Key::Unknown) {
-                    handleKey(c, *mainWindow, *screen);
+                    mainWindow->handleEvent(c);
                 }
             }
             else {
-                handleKey(c, *mainWindow, *screen);
+                mainWindow->handleEvent(c);
             }
             mainWindow->triggerRedraw();
-        }
-    }
-
-    void handleKey(Event e, MainWindow &mainWindow, IScreen &screen) {
-        // TODO: Consider moving this function to mainWindow
-        if (auto c = std::get_if<KeyEvent>(&e)) {
-            mainWindow._env->key(*c);
-            mainWindow.keyPress(mainWindow.env().shared_from_this());
-            mainWindow.resize();
-        }
-        if (auto p = std::get_if<PasteEvent>(&e)) {
-            mainWindow.paste(p->text);
-        }
-        if (auto p = std::get_if<ResizeEvent>(&e)) {
-            mainWindow.resize(p->width, p->height);
-        }
-        if (auto ce = std::get_if<MouseDownEvent>(&e)) {
-            mainWindow.mouseDown(ce->x, ce->y);
-        }
-        if (auto ce = std::get_if<MouseMoveEvent>(&e)) {
-            mainWindow.mouseMove(ce->x, ce->y);
-        }
-        if (auto ce = std::get_if<MouseUpEvent>(&e)) {
-            mainWindow.mouseUp(ce->x, ce->y);
-        }
-        if (auto ce = std::get_if<MouseWheelEvent>(&e)) {
-            mainWindow.mouseWheel(ce->x, ce->y, ce->steps);
         }
     }
 };

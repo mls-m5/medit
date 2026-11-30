@@ -2681,6 +2681,32 @@ void MainWindow::copyToClipboard(std::string text) {
     _screen.clipboardData(std::move(text));
 }
 
+void MainWindow::handleEvent(const Event &event) {
+    if (auto key = std::get_if<KeyEvent>(&event)) {
+        _env->key(*key);
+        keyPress(_env);
+        resize();
+    }
+    if (auto paste = std::get_if<PasteEvent>(&event)) {
+        this->paste(paste->text);
+    }
+    if (auto size = std::get_if<ResizeEvent>(&event)) {
+        resize(size->width, size->height);
+    }
+    if (auto mouse = std::get_if<MouseDownEvent>(&event)) {
+        mouseDown(mouse->x, mouse->y);
+    }
+    if (auto mouse = std::get_if<MouseMoveEvent>(&event)) {
+        mouseMove(mouse->x, mouse->y);
+    }
+    if (auto mouse = std::get_if<MouseUpEvent>(&event)) {
+        mouseUp(mouse->x, mouse->y);
+    }
+    if (auto wheel = std::get_if<MouseWheelEvent>(&event)) {
+        mouseWheel(wheel->x, wheel->y, wheel->steps);
+    }
+}
+
 void MainWindow::showLounge() {
     auto *editor = currentEditor();
     if (!editor) {

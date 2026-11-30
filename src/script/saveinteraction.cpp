@@ -99,6 +99,7 @@ void saveInteraction(std::shared_ptr<IEnvironment> env) {
             return;
         }
         env->mainWindow().saved(path);
+        env->mainWindow().userSaved(e.buffer());
         env->mainWindow().statusMessage(FString{"Saved to "} + path.string());
         return;
     }

@@ -136,6 +136,7 @@ struct MainWindow : public Window {
 
     bool _sharedSession = false;
     bool _sharedSessionGuest = false;
+    std::function<void(Buffer &)> _onSave;
     Options _options;
     /// With Options::ownDocument: the document it is kept to
     std::filesystem::path _ownDocument;
@@ -480,6 +481,20 @@ struct MainWindow : public Window {
     void options(Options options);
     const Options &options() const {
         return _options;
+    }
+
+    /// An event from its screen: a key, the mouse, pasted text, a new size
+    void handleEvent(const Event &event);
+
+    /// Called when the user saves a buffer (not by autosave): an editor on
+    /// a web page hands the text to the page (docs/embed-design.md)
+    void onSave(std::function<void(Buffer &)> f) {
+        _onSave = std::move(f);
+    }
+    void userSaved(Buffer &buffer) {
+        if (_onSave) {
+            _onSave(buffer);
+        }
     }
 
     /// The current editor shows the lounge, the buffer everyone in a shared
