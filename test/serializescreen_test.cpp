@@ -3,9 +3,11 @@
 #include "mls-unit-test/unittest.h"
 #include "mock/screen/mockscreen.h"
 #include "screen/deserializescreen.h"
+#include "screen/hello.h"
 #include "screen/serializescreen.h"
 #include "syntax/palette.h"
 #include <chrono>
+#include <cstdlib>
 #include <future>
 #include <sstream>
 
@@ -332,6 +334,33 @@ TEST_CASE("clipboardData() falls back to the last copy without an answer") {
     // A message that can't be read does not throw out of the connection
     connection->callback("{ not json");
     connection->callback(R"({"events": [{"event_type": 1}]})");
+}
+
+TEST_CASE("who: a client without a form introduces itself") {
+    auto f = Fixture{};
+    auto name = std::string{};
+    auto message = std::string{"unset"};
+    f.ss.onIntroduce([&](std::string n, std::string m) {
+        name = std::move(n);
+        message = std::move(m);
+    });
+    f.ss.askWho();
+    const auto *user = std::getenv("USER");
+    const auto expected = std::string{user ? user : ""};
+    EXPECT_EQ(name, expected);
+    EXPECT_EQ(message, "");
+
+    // With a form: what it gives
+    f.ds->onWho([&] { f.ds->introduce("Anna", "here for the review"); });
+    f.ss.askWho();
+    EXPECT_EQ(name, "Anna");
+    EXPECT_EQ(message, "here for the review");
+}
+
+TEST_CASE("text from a guest is shown as plain text, and not too much") {
+    EXPECT_EQ(plainText("Anna\n\x1b[31m", 40), "Anna[31m");
+    EXPECT_EQ(plainText("\xff\xfeok", 40), "ok"); // Not UTF-8: dropped
+    EXPECT_EQ(plainText("åäö全角", 4), "åäö全");  // Characters, not bytes
 }
 
 TEST_CASE("key callback") {

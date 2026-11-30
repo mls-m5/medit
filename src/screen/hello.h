@@ -5,6 +5,7 @@
 #include <exception>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 /// The first message both ways (docs/version-design.md):
@@ -17,6 +18,36 @@ inline void writeHello(Archive &arch, const Version &version) {
         "version",
         std::vector<long long>{version.major, version.minor, version.step});
     arch.set("build", version.build);
+}
+
+/// Text from the other side to show as it is: whole UTF-8 characters only,
+/// no control characters, at most `maxCharacters` of them
+inline std::string plainText(std::string_view text, size_t maxCharacters) {
+    auto result = std::string{};
+    size_t characters = 0;
+    for (size_t i = 0; i < text.size() && characters < maxCharacters;) {
+        const auto c = static_cast<unsigned char>(text[i]);
+        size_t size = c < 0x80    ? 1
+                      : c >= 0xf0 ? 4
+                      : c >= 0xe0 ? 3
+                      : c >= 0xc0 ? 2
+                                  : 0;
+        if (size == 0 || i + size > text.size()) {
+            ++i; // Not the start of a character
+            continue;
+        }
+        auto whole = true;
+        for (size_t k = 1; k < size; ++k) {
+            whole = whole &&
+                    (static_cast<unsigned char>(text[i + k]) & 0xc0) == 0x80;
+        }
+        if (whole && !(size == 1 && (c < 0x20 || c == 0x7f))) {
+            result.append(text.substr(i, size));
+            ++characters;
+        }
+        i += whole ? size : 1;
+    }
+    return result;
 }
 
 /// The version in a hello, or none when it has none that can be read

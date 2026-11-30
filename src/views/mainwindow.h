@@ -456,7 +456,9 @@ struct MainWindow : public Window {
     void stopSharing();
     /// Asks whether to let `who` into the shared session; `answer` gets
     /// true to let them in. Escape leaves them waiting.
-    void askToLetIn(std::string who, std::function<void(bool)> answer);
+    void askToLetIn(std::string who,
+                    std::string message,
+                    std::function<void(bool)> answer);
     /// Puts `text` on the clipboard of this window's screen
     void copyToClipboard(std::string text);
 

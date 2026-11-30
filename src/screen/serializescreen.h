@@ -48,6 +48,13 @@ public:
 
     std::string clipboardData() override;
 
+    /// Asks the client who it is ("who"); the answer goes to the callback
+    /// given to onIntroduce, on the connection's thread: a name and a
+    /// message, as the client gave them (see plainText)
+    void askWho();
+    void onIntroduce(
+        std::function<void(std::string name, std::string message)> f);
+
     //! Set clipboard data on clients computer
     void clipboardData(std::string) override;
 
@@ -76,6 +83,8 @@ private:
     /// The client said hello with a version that can talk to this one;
     /// before that its messages are not handled. The network thread only.
     bool _greeted = false;
+    std::function<void(std::string, std::string)>
+        _introduced; ///< _callbackMutex
 
     ScreenFrame _frame;
     /// What the client has, sent again only when changed

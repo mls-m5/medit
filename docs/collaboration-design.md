@@ -301,12 +301,13 @@ runs all the time (the hub below), without SSH.
   Turning away closes the connection.
 - **`stop_sharing`** stops ssh and the server, and disconnects every user
   that came through it.
-- **Asking to come in with a name and a message:** before a guest's
-  connection asks to be let in, the browser page asks for a name and a short
-  message ("Anna: here for the review"). It remembers the name in
+- **Asking to come in with a name and a message** (done): the server asks a
+  waiting guest "who" (`SerializeScreen::askWho`), and the host is asked only
+  once the guest answers ("introduce"). The browser page asks for a name and
+  a short message ("Anna: here for the review"); a thin client without a
+  form answers with the system's user name. It remembers the name in
   `localStorage`, and the message is shown in the host's question. Both are
-  limited in length and shown as plain text. They are sent in the client's
-  hello (`name`, `message`). The name is also the user's name in the session
+  limited in length and shown as plain text. They are sent in the answer, `introduce`. The name is also the user's name in the session
   (see Users).
 - **Files outside the project:** a guest's window may only open files under
   the project's root (after resolving `..` and links), unless the host's

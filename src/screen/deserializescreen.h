@@ -24,6 +24,14 @@ public:
     void unsubscribe() override;
     void waitForClose() override {}
 
+    /// What the server's "who" (asking to be let in) does; without one the
+    /// client introduces itself with the system's user name at once
+    void onWho(std::function<void()> f) {
+        _who = std::move(f);
+    }
+    /// Tells the server who this is (the answer to "who")
+    void introduce(std::string name, std::string message);
+
 private:
     void handle(std::string_view);
 
@@ -40,4 +48,5 @@ private:
     bool _incompatible = false;
     /// The server said hello with a version that can talk to this one
     bool _greeted = false;
+    std::function<void()> _who;
 };

@@ -2558,9 +2558,12 @@ void MainWindow::stopSharing() {
     statusMessage(FString{sharing->stopSharing()});
 }
 
-void MainWindow::askToLetIn(std::string who, std::function<void(bool)> answer) {
+void MainWindow::askToLetIn(std::string who,
+                            std::string message,
+                            std::function<void(bool)> answer) {
     showChoice(
-        FString{who + " wants to join"},
+        FString{who + " wants to join" +
+                (message.empty() ? std::string{} : ": " + message)},
         [] {
             return std::vector<QuickListItem>{
                 {.text = FString{"let in"}, .value = "yes"},

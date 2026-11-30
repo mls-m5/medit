@@ -51,6 +51,7 @@ using TimerType = JsTimer;
 #include "remote/tcpserver.h"
 #include "remote/webserver.h"
 #include "screen/deserializescreen.h"
+#include "screen/hello.h"
 #include "screen/ncursesscreen.h"
 #include "screen/serializescreen.h"
 
@@ -263,7 +264,7 @@ struct MainData
     struct Waiting {
         size_t id = 0;
         std::shared_ptr<IConnection> connection;
-        std::unique_ptr<IScreen> screen; ///< A SerializeScreen on it
+        std::unique_ptr<SerializeScreen> screen;
     };
     /// share (see ISharing); before the users, so they go first
     struct Shared {
@@ -287,6 +288,11 @@ struct MainData
     }
     void sharedConnection(std::shared_ptr<IConnection> connection);
     void letIn(size_t id, bool yes);
+    /// Asks the host (or anyone, see share_approval) about a guest who said
+    /// who they are
+    void askToLetIn(size_t id,
+                    const std::string &name,
+                    const std::string &message);
     User *user(size_t id) {
         for (auto &user : users) {
             if (user->id == id) {
@@ -634,6 +640,42 @@ void MainData::sharedConnection(std::shared_ptr<IConnection> connection) {
     shared->waiting.push_back({id, connection, std::move(screen)});
     log(Channel::server) << "user " << id << " is waiting to be let in";
 
+    if (shared->approval == "none") {
+        letIn(id, true);
+        return;
+    }
+    // Asked when the guest has said who they are
+    auto &waitingScreen = *shared->waiting.back().screen;
+    waitingScreen.draw(0, 0, FString{"medit: waiting to be let in..."});
+    waitingScreen.refresh();
+    waitingScreen.onIntroduce([this, id](std::string name,
+                                         std::string message) {
+        guiQueue->addTask(
+            [this, id, name = std::move(name), message = std::move(message)] {
+                askToLetIn(id, name, message);
+            });
+    });
+    waitingScreen.askWho();
+}
+
+void MainData::askToLetIn(size_t id,
+                          const std::string &name,
+                          const std::string &message) {
+    if (!shared || std::none_of(shared->waiting.begin(),
+                                shared->waiting.end(),
+                                [id](auto &w) { return w.id == id; })) {
+        return;
+    }
+    // From the guest: shown as plain text, and not too much of it
+    auto who = plainText(name, 40);
+    if (who.empty()) {
+        who = "someone";
+    }
+    who += " (user " + std::to_string(id) + ")";
+    const auto said = plainText(message, 120);
+    log(Channel::server) << who << " asks to be let in"
+                         << (said.empty() ? "" : ": " + said);
+
     auto approvers = std::vector<User *>{};
     if (shared->approval == "host" || shared->approval.empty()) {
         if (auto *host = user(shared->host)) {
@@ -645,17 +687,13 @@ void MainData::sharedConnection(std::shared_ptr<IConnection> connection) {
             approvers.push_back(u.get());
         }
     }
-    if (shared->approval == "none" || approvers.empty()) {
+    if (approvers.empty()) {
         letIn(id, true);
         return;
     }
-    auto &waitingScreen = *shared->waiting.back().screen;
-    waitingScreen.draw(0, 0, FString{"medit: waiting to be let in..."});
-    waitingScreen.refresh();
     for (auto *approver : approvers) {
         approver->mainWindow->askToLetIn(
-            "someone (user " + std::to_string(id) + ")",
-            [this, id](bool yes) { letIn(id, yes); });
+            who, said, [this, id](bool yes) { letIn(id, yes); });
     }
 }
 

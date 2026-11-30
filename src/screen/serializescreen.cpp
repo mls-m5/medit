@@ -150,6 +150,21 @@ void SerializeScreen::clipboardData(std::string text) {
     send(std::string_view{ss.str()});
 }
 
+void SerializeScreen::askWho() {
+    auto ss = std::ostringstream{};
+    {
+        auto arch = OutArchive{ss};
+        arch.set("method", "who"s);
+    }
+    send(ss.str());
+}
+
+void SerializeScreen::onIntroduce(
+    std::function<void(std::string, std::string)> f) {
+    auto lock = std::unique_lock(_callbackMutex);
+    _introduced = std::move(f);
+}
+
 void SerializeScreen::send(std::string_view str) {
     PROFILE_FUNCTION();
     _connection->write(str);
@@ -213,6 +228,18 @@ void SerializeScreen::handle(std::string_view str) {
     }
     if (!_greeted) {
         return; // Nothing before a hello that can talk to this
+    }
+
+    if (arch.get<std::string>("method") == "introduce") {
+        auto name = std::string{};
+        auto message = std::string{};
+        arch("name", name);
+        arch("message", message);
+        auto lock = std::unique_lock(_callbackMutex);
+        if (_introduced) {
+            _introduced(std::move(name), std::move(message));
+        }
+        return;
     }
 
     long id = 0;

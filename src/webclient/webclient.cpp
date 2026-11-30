@@ -166,6 +166,14 @@ struct Client {
         std::make_shared<BrowserWebSocket>(webSocketUrl());
 
     Client() {
+        // Asked to be let in: the page asks for a name and a message
+        // (web/client.html), and step() sends them once given.
+        deserialize->onWho([] {
+            auto ask = val::module_property("meditAskWho");
+            if (!ask.isUndefined()) {
+                ask();
+            }
+        });
         connection->onClose([] {
             status("disconnected from the server: reload the page to "
                    "connect again");
@@ -187,7 +195,17 @@ int main() {
     client = std::make_unique<Client>();
     emscripten_set_main_loop(
         [] {
-            if (client && client->frames) {
+            if (!client) {
+                return;
+            }
+            auto introduce = val::module_property("meditIntroduce");
+            if (!introduce.isUndefined() && !introduce.isNull()) {
+                client->deserialize->introduce(
+                    introduce["name"].as<std::string>(),
+                    introduce["message"].as<std::string>());
+                val::global("Module").set("meditIntroduce", val::null());
+            }
+            if (client->frames) {
                 client->frames->step();
             }
         },

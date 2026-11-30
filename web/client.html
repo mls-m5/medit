@@ -35,11 +35,40 @@
         #status:empty {
             display: none;
         }
+        /* Asked to be let in: who you are (docs/collaboration-design.md) */
+        #who {
+            position: fixed;
+            top: 30%;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 16px 20px;
+            background: #2b2f31;
+            color: #ddd;
+            font: 14px sans-serif;
+            border-radius: 6px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+        }
+        #who input {
+            display: block;
+            width: 22em;
+            margin: 4px 0 12px;
+            padding: 4px;
+            font: 14px sans-serif;
+        }
     </style>
 </head>
 <body>
     <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
     <div id="status">Connecting to medit...</div>
+    <form id="who" hidden>
+        <label>Your name
+            <input id="who-name" maxlength="40" autocomplete="nickname">
+        </label>
+        <label>A message for the host (optional)
+            <input id="who-message" maxlength="120">
+        </label>
+        <button type="submit">Ask to join</button>
+    </form>
     <script>
         var statusElement = document.getElementById('status');
         // The keys' target: the canvas screen's text field.
@@ -60,6 +89,28 @@
                 focusEditor();
             },
         };
+        // The server asks who you are before letting you in: the name is
+        // remembered in this browser; webclient.cpp sends both.
+        var whoForm = document.getElementById('who');
+        var whoName = document.getElementById('who-name');
+        var whoMessage = document.getElementById('who-message');
+        Module.meditAskWho = function () {
+            try {
+                whoName.value = localStorage.getItem('medit-name') || '';
+            } catch (e) {}
+            whoForm.hidden = false;
+            (whoName.value ? whoMessage : whoName).focus();
+        };
+        whoForm.addEventListener('submit', function (event) {
+            event.preventDefault();
+            try {
+                localStorage.setItem('medit-name', whoName.value);
+            } catch (e) {}
+            Module.meditIntroduce = {name: whoName.value,
+                                     message: whoMessage.value};
+            whoForm.hidden = true;
+            focusEditor();
+        });
         // An IME composing a character: the canvas screen waits for it.
         document.addEventListener('compositionstart', function () {
             Module.meditComposing = true;
@@ -72,8 +123,10 @@
             Module.meditPaste = event.clipboardData.getData('text/plain');
             event.preventDefault();
         });
-        window.addEventListener('click', function () {
-            focusEditor();
+        window.addEventListener('click', function (event) {
+            if (!event.target.closest('#who')) {
+                focusEditor();
+            }
         });
     </script>
     {{{ SCRIPT }}}

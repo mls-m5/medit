@@ -8,6 +8,7 @@
 #include "screen/hello.h"
 #include "screen/screenframe.h"
 #include "syntax/palette.h"
+#include <cstdlib>
 #include <iostream>
 #include <sstream>
 #include <string_view>
@@ -96,6 +97,17 @@ void DeserializeScreen::handle(std::string_view str) {
         return; // Nothing before the server's hello
     }
 
+    if (method == "who") {
+        if (_who) {
+            _who();
+        }
+        else {
+            const auto *user = std::getenv("USER");
+            introduce(user ? user : "", "");
+        }
+        return;
+    }
+
     if (method == "frame") {
         arch.get<ScreenFrame>("value").apply(*_screen);
         return;
@@ -121,6 +133,17 @@ void DeserializeScreen::handle(std::string_view str) {
         send(oss.str());
         return;
     }
+}
+
+void DeserializeScreen::introduce(std::string name, std::string message) {
+    auto oss = std::ostringstream{};
+    {
+        auto oarch = OutArchive{oss};
+        oarch.set("method", std::string{"introduce"});
+        oarch.set("name", std::move(name));
+        oarch.set("message", std::move(message));
+    }
+    send(oss.str());
 }
 
 void DeserializeScreen::send(std::string_view str) {
