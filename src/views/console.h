@@ -13,7 +13,8 @@
 struct Console {
     FString openingMessage;
     Command command;
-    Buffer *buffer = nullptr;
+    /// The console's tab it writes to: "build", "application", "git"...
+    std::string tab = "build";
     /// Called on the gui thread with the exit code when the command finished.
     std::function<void(int exitCode)> callback;
     bool shouldShowConsole = true;

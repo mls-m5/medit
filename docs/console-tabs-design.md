@@ -1,6 +1,7 @@
 # Design: tabs in the console
 
-Status: proposed.
+Status: steps 1 and 2 are done. The bar is on the line above the console
+(where a drag resizes it), so the console keeps its rows.
 
 ## Goals
 
@@ -53,13 +54,13 @@ Status: proposed.
 ## The bar
 
 ```
- Build  Application•  medit  LSP•                               ✕
+ ─ Build ─ Application• ─ medit ─ LSP• ──────────────────────────────
 ```
 
 - It is one row at the top of the console. The current tab is in the
   standard colour, the others dimmed.
-- **Mouse:** a click on a tab shows it. A click on `✕` hides the console, like
-  `show_console`.
+- **Mouse:** a click on a tab shows it; a drag elsewhere on the line resizes
+  the console, as before. (A `✕` to hide it is left for later.)
 - **Keys**, with the console focused (F6 or a click): Ctrl+PageDown and
   Ctrl+PageUp go to the next and previous tab.
 - **Commands:** `console_next_tab`, `console_previous_tab` and

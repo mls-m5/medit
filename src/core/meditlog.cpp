@@ -154,13 +154,6 @@ private:
     std::streambuf *_terminalBuffer = std::cerr.rdbuf();
 };
 
-LogType legacyType(const LogMessage &message) {
-    if (message.channel == Channel::status) {
-        return LogType::StatusMessage;
-    }
-    return message.level >= LogLevel::error ? LogType::Error : LogType::Info;
-}
-
 } // namespace
 
 bool LogFilter::matches(const LogMessage &message) const {
@@ -222,24 +215,12 @@ void impl::logInternal(LogType type, std::string text) {
     logMessage(std::move(message));
 }
 
-void subscribeToLog(std::function<void(LogType, std::string_view)> callback) {
+void subscribeToLog(std::function<void(const LogMessage &)> callback) {
     auto &log = Log::instance();
     unsubscribeToLog();
     log.originalOut = std::cout.rdbuf(&log.outBuffer);
     log.originalError = std::cerr.rdbuf(&log.errorBuffer);
-    auto filter = LogFilter{.channels = {std::string{Channel::editor},
-                                         std::string{Channel::status},
-                                         std::string{Channel::build},
-                                         std::string{Channel::lsp},
-                                         std::string{Channel::git},
-                                         std::string{Channel::debugger},
-                                         std::string{Channel::out},
-                                         std::string{Channel::err}}};
-    log.legacySink =
-        addLogSink(std::move(filter),
-                   [callback = std::move(callback)](const LogMessage &message) {
-                       callback(legacyType(message), message.text);
-                   });
+    log.legacySink = addLogSink({}, std::move(callback));
 }
 
 void unsubscribeToLog() {

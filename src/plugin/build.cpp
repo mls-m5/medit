@@ -38,7 +38,6 @@ void runInConsole(std::shared_ptr<IEnvironment> env,
         .openingMessage =
             FString{title + ": ", Palette::comment} + FString{expanded},
         .command = Command::shell(expanded, directory),
-        .buffer = &env->console().buffer(),
         .callback =
             [then](int exitCode) {
                 if (then) {

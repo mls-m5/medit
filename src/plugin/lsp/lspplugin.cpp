@@ -161,10 +161,9 @@ LspPlugin::Instance::Instance(LspConfiguration c, LspPlugin *parent)
                 });
         }});
 
-    client->subscribe(
-        std::function{[this, parent](const ShowMessageParams &params) {
-            parent->_core->printToAllLogs(LogType::Info, params.message);
-        }});
+    client->subscribe(std::function{[](const ShowMessageParams &params) {
+        log(Channel::lsp) << params.message;
+    }});
 
     client->callback([](auto j) {
         std::cerr << "Unhandled callback\n";
@@ -417,7 +416,7 @@ void LspPlugin::requestSemanticsToken(std::shared_ptr<Buffer> buffer,
             auto ss = std::ostringstream{};
             ss << "Lsp error: " << getErrorCodeName(error.code) << ": ";
             ss << error.message << std::endl;
-            _core->printToAllLogs(LogType::Error, ss.str());
+            log(Channel::lsp, LogLevel::error) << ss.str();
         });
 }
 

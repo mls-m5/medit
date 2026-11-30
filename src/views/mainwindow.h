@@ -1,4 +1,7 @@
 #pragma once
+#include "core/meditlog.h"
+#include <string_view>
+#include <tuple>
 
 #include "text/displaycolumns.h"
 
@@ -103,7 +106,28 @@ struct MainWindow : public Window {
     /// Human mode or vim's modes in every editor, from now on.
     void applyKeymap(bool human);
     bool _human = false;
+
+    /// The console's tabs (docs/console-tabs-design.md): one output each
+    struct ConsoleTab {
+        std::string name;  ///< "build": what commands and code call it
+        std::string label; ///< "Build": on the bar
+        std::vector<std::string> channels; ///< The log's channels shown here
+        std::shared_ptr<Buffer> buffer;
+        bool always = false; ///< On the bar before it has had output
+        bool used = false;   ///< Has had output, or was shown
+        bool unread = false; ///< Output since it was last shown
+        bool error = false;  ///< ... and some of it an error
+    };
+
     bool _sharedSession = false;
+    bool _sharedSessionGuest = false;
+    std::vector<ConsoleTab> _consoleTabs;
+    size_t _currentConsoleTab = 0;
+    /// Where each shown tab is on the bar: first column, end, index
+    std::vector<std::tuple<size_t, size_t, size_t>> _consoleTabSpans;
+    ConsoleTab *consoleTab(std::string_view name);
+    void createConsoleTabs();
+    void drawConsoleBar(IScreen &screen);
     size_t _userId = 0;
     std::function<void()> _onQuit;
     bool _gitBlame = false; ///< In the status line (git_blame)
@@ -400,6 +424,23 @@ struct MainWindow : public Window {
     size_t userId() const {
         return _userId;
     }
+    /// Shows the tab (in the console, when the console is shown)
+    void showConsoleTab(std::string_view name);
+    /// To the next (1) or previous (-1) tab on the bar
+    void nextConsoleTab(int direction);
+    /// A line on a tab ("build", "application", "git"...); a hidden tab
+    /// gets a mark
+    void consoleWrite(std::string_view name, FString line);
+    /// The tab's buffer (the current one's for an unknown name)
+    Buffer &consoleBuffer(std::string_view name);
+    bool isConsoleBuffer(const Buffer &buffer) const;
+    /// A log message: to the status line, or the tab of its channel
+    void logMessage(const LogMessage &message);
+    /// A guest of a shared session: the server's messages are not for them
+    void sharedSessionGuest(bool guest) {
+        _sharedSessionGuest = guest;
+    }
+
     /// share / stop_sharing (see ISharing)
     void share();
     void stopSharing();

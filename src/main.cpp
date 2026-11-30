@@ -141,6 +141,7 @@ struct User {
         setup(settings, core, context, leave);
         // One of several: what each switches is their own
         mainWindow->sharedSession(true);
+        mainWindow->sharedSessionGuest(true);
     }
 #endif
 

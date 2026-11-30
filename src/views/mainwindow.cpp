@@ -7,6 +7,7 @@
 #include "core/isharing.h"
 #include "core/itimer.h"
 #include "core/logtype.h"
+#include "core/meditlog.h"
 #include "core/plugins.h"
 #include "files/config.h"
 #include "files/diskcheck.h"
@@ -117,6 +118,16 @@ StaticCommandRegister MainWindowReg{{
     {"toggle_git_blame",
      [](auto &&env) { env->mainWindow().toggleGitBlame(); }},
     {"switch_vim_mode", [](auto &&env) { env->mainWindow().switchVimMode(); }},
+    {"console_next_tab",
+     [](auto &&env) {
+         env->mainWindow().showConsole(false);
+         env->mainWindow().nextConsoleTab(1);
+     }},
+    {"console_previous_tab",
+     [](auto &&env) {
+         env->mainWindow().showConsole(false);
+         env->mainWindow().nextConsoleTab(-1);
+     }},
     {"share", [](auto &&env) { env->mainWindow().share(); }},
     {"stop_sharing", [](auto &&env) { env->mainWindow().stopSharing(); }},
     {"help",
@@ -171,7 +182,7 @@ MainWindow::MainWindow(CoreEnvironment &core,
         editor->showHeader(true, _env->core().project().settings().root);
     }
     _console->showLines(false);
-    _console->buffer().assignFile(std::make_unique<UnsavableFile>("Console"));
+    createConsoleTabs();
     _env->console(_console.get());
     applyEditorSettings();
     // The tree and an open locator follow the project's file list, and the
@@ -213,32 +224,15 @@ MainWindow::MainWindow(CoreEnvironment &core,
         nullptr,
         this);
     _env->core().subscribeToLogCallback(
-        [this](LogType type, std::string data) {
+        [this](const LogMessage &message) {
             // The window may be gone when the task runs (a user of a
             // shared session left).
-            _env->context().guiQueue().addTask([this,
-                                                alive = std::weak_ptr{_alive},
-                                                data = std::move(data),
-                                                type] {
-                if (alive.expired()) {
-                    return;
-                }
-                if (type == LogType::StatusMessage) {
-                    _env->statusMessage(FString{data});
-                }
-                else {
-                    // Shown, but the focus stays where the user types:
-                    // a message from a plugin must not take the keys.
-                    showConsole(false);
-                    // TODO: Create some nice formatting for errors and add
-                    // that. The current is unusable
-                    _console->buffer().pushBack(FString{data});
-                    _console->cursor(
-                        Cursor(_console->buffer(),
-                               0,
-                               _console->buffer().lines().size() - 1));
-                }
-            });
+            _env->context().guiQueue().addTask(
+                [this, alive = std::weak_ptr{_alive}, message] {
+                    if (!alive.expired()) {
+                        logMessage(message);
+                    }
+                });
         },
         this);
 
@@ -564,7 +558,7 @@ void MainWindow::switchBuffer(int step) {
     for (auto &buffer : _env->core().files().buffers()) {
         if (std::find(buffers.begin(), buffers.end(), buffer) ==
                 buffers.end() &&
-            buffer.get() != &_console->buffer()) {
+            !isConsoleBuffer(*buffer)) {
             buffers.push_back(buffer);
         }
     }
@@ -704,7 +698,7 @@ void MainWindow::showAnnotations() {
     const auto &root = _env->core().project().settings().root;
     auto add = [&](Buffer &buffer) {
         auto *file = buffer.file();
-        if (!file || &buffer == &_console->buffer()) {
+        if (!file || isConsoleBuffer(buffer)) {
             return;
         }
         auto name = file->path();
@@ -1424,7 +1418,7 @@ void MainWindow::draw(IScreen &screen) {
     if (_layout.consoleRows > 0) {
         if (_console->height() > 0 && _console->width() >= 8)
             _console->draw(screen);
-        screen.draw(0, _layout.editorHeight, _splitString);
+        drawConsoleBar(screen);
     }
 
     if (_inputFocus != &_sidebar)
@@ -1573,6 +1567,14 @@ bool MainWindow::keyPress(std::shared_ptr<IEnvironment> env) {
     }
     if (env->key() == KeyEvent{Key::KeyCombination, 'G', Modifiers::Ctrl}) {
         startResizingPanels();
+        return true;
+    }
+    // The console's tabs, while it has the focus
+    if (_env->showConsole() && _inputFocus == _console.get() &&
+        (env->key() == KeyEvent{Key::PageDown, {}, Modifiers::Ctrl} ||
+         env->key() == KeyEvent{Key::PageUp, {}, Modifiers::Ctrl})) {
+        nextConsoleTab(env->key().key == Key::PageDown ? 1 : -1);
+        triggerRedraw();
         return true;
     }
     const auto sidebarOrEditorFocused =
@@ -1796,7 +1798,16 @@ bool MainWindow::mouseDown(int x, int y) {
     }
     if (_layout.consoleRows > 0 &&
         y == static_cast<int>(_layout.editorHeight)) {
-        _drag = Drag::Console; // The line above the console.
+        // The tabs are on the line above the console; elsewhere on it a
+        // drag resizes.
+        for (auto &[first, end, index] : _consoleTabSpans) {
+            if (x >= static_cast<int>(first) && x < static_cast<int>(end)) {
+                showConsoleTab(_consoleTabs.at(index).name);
+                triggerRedraw();
+                return true;
+            }
+        }
+        _drag = Drag::Console;
         return true;
     }
     if (_sidebar.visible() && x >= 0 && y >= 0 &&
@@ -2151,6 +2162,166 @@ void MainWindow::statusMessage(FStringView str) {
 void MainWindow::escape() {
     _env->showConsole(false);
     _inputFocus = currentEditor();
+}
+
+void MainWindow::createConsoleTabs() {
+    auto add = [this](std::string name,
+                      std::string label,
+                      std::vector<std::string_view> channels,
+                      bool always) {
+        auto tab = ConsoleTab{.name = std::move(name),
+                              .label = std::move(label),
+                              .always = always};
+        for (auto channel : channels) {
+            tab.channels.emplace_back(channel);
+        }
+        tab.buffer = _env->core().files().create();
+        tab.buffer->assignFile(std::make_unique<UnsavableFile>(tab.label));
+        _consoleTabs.push_back(std::move(tab));
+    };
+    // docs/console-tabs-design.md
+    add("build", "Build", {Channel::build}, true);
+    add("application", "Application", {}, false);
+    add("medit", "medit", {Channel::editor, Channel::out, Channel::err}, true);
+    add("lsp", "LSP", {Channel::lsp}, false);
+    add("git", "Git", {Channel::git}, false);
+    add("debugger", "Debugger", {Channel::debugger}, false);
+    add("server", "Server", {Channel::server}, false);
+    _currentConsoleTab = 0;
+    _console->buffer(_consoleTabs.front().buffer);
+}
+
+MainWindow::ConsoleTab *MainWindow::consoleTab(std::string_view name) {
+    for (auto &tab : _consoleTabs) {
+        if (tab.name == name) {
+            return &tab;
+        }
+    }
+    return nullptr;
+}
+
+bool MainWindow::isConsoleBuffer(const Buffer &buffer) const {
+    for (auto &tab : _consoleTabs) {
+        if (tab.buffer.get() == &buffer) {
+            return true;
+        }
+    }
+    return &buffer == &_console->buffer();
+}
+
+Buffer &MainWindow::consoleBuffer(std::string_view name) {
+    auto *tab = consoleTab(name);
+    return tab ? *tab->buffer : _console->buffer();
+}
+
+void MainWindow::showConsoleTab(std::string_view name) {
+    for (size_t i = 0; i < _consoleTabs.size(); ++i) {
+        auto &tab = _consoleTabs.at(i);
+        if (tab.name != name) {
+            continue;
+        }
+        tab.used = true;
+        tab.unread = false;
+        tab.error = false;
+        if (i != _currentConsoleTab) {
+            _currentConsoleTab = i;
+            _console->buffer(tab.buffer);
+            _console->cursor(
+                Cursor{*tab.buffer, 0, tab.buffer->lines().size() - 1});
+        }
+        return;
+    }
+}
+
+void MainWindow::nextConsoleTab(int direction) {
+    const auto count = _consoleTabs.size();
+    for (size_t step = 1; step < count; ++step) {
+        const auto index =
+            (_currentConsoleTab + count +
+             static_cast<size_t>(direction > 0 ? step : count - step)) %
+            count;
+        auto &tab = _consoleTabs.at(index);
+        if (tab.always || tab.used) {
+            showConsoleTab(tab.name);
+            return;
+        }
+    }
+}
+
+void MainWindow::consoleWrite(std::string_view name, FString line) {
+    auto *tab = consoleTab(name);
+    if (!tab) {
+        tab = consoleTab("medit");
+    }
+    const auto isError =
+        !line.empty() && line.front().f == static_cast<int>(Palette::error);
+    tab->used = true;
+    tab->buffer->pushBack(std::move(line));
+    if (tab == &_consoleTabs.at(_currentConsoleTab)) {
+        _console->cursor(
+            Cursor{*tab->buffer, 0, tab->buffer->lines().size() - 1});
+    }
+    else {
+        tab->unread = true;
+        tab->error = tab->error || isError;
+    }
+    triggerRedraw();
+}
+
+void MainWindow::logMessage(const LogMessage &message) {
+    if (message.channel == Channel::status) {
+        _env->statusMessage(FString{message.text});
+        return;
+    }
+    // The server's messages (addresses, tokens) are the host's.
+    if (message.channel == Channel::server && _sharedSessionGuest) {
+        return;
+    }
+    auto name = std::string{"medit"};
+    for (auto &tab : _consoleTabs) {
+        if (std::find(tab.channels.begin(),
+                      tab.channels.end(),
+                      message.channel) != tab.channels.end()) {
+            name = tab.name;
+        }
+    }
+    const auto error = message.level >= LogLevel::error;
+    consoleWrite(
+        name,
+        FString{message.text, error ? Palette::error : Palette::standard});
+    // An error from medit is shown (the focus stays where the user types),
+    // on its tab unless a command is writing to another.
+    if (error && name == "medit") {
+        if (!_env->showConsole() || _env->consoleCommands().size() == 0) {
+            showConsoleTab(name);
+        }
+        showConsole(false);
+    }
+}
+
+void MainWindow::drawConsoleBar(IScreen &screen) {
+    screen.draw(0, _layout.editorHeight, _splitString);
+    _consoleTabSpans.clear();
+    auto x = size_t{1};
+    for (size_t i = 0; i < _consoleTabs.size(); ++i) {
+        auto &tab = _consoleTabs.at(i);
+        if (!tab.always && !tab.used) {
+            continue;
+        }
+        const auto current = i == _currentConsoleTab;
+        auto text = FString{" " + tab.label,
+                            current ? Palette::standard : Palette::comment};
+        if (tab.unread) {
+            text += FString{"•", tab.error ? Palette::error : Palette::string};
+        }
+        text += FString{" ", current ? Palette::standard : Palette::comment};
+        if (x + text.size() + 1 >= width()) {
+            break;
+        }
+        screen.draw(x, _layout.editorHeight, text);
+        _consoleTabSpans.push_back({x, x + text.size(), i});
+        x += text.size() + 1;
+    }
 }
 
 void MainWindow::showConsole(bool focus) {

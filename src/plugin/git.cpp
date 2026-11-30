@@ -58,7 +58,7 @@ void gitPush(std::shared_ptr<IEnvironment> env) {
     auto console = Console{
         .openingMessage = FString{"git push", Palette::comment},
         .command = Command{{"git", "push"}, root},
-        .buffer = &env->console().buffer(),
+        .tab = "git",
     };
 
     console.run(env);

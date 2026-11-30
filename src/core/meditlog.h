@@ -138,6 +138,6 @@ void logStatusMessage(const Args &...args) {
 }
 
 /// Redirects std::cout and std::cerr into the log, and gives `callback`
-/// every channel but the server's. One at a time.
-void subscribeToLog(std::function<void(LogType, std::string_view)> callback);
+/// every message. One at a time.
+void subscribeToLog(std::function<void(const LogMessage &)> callback);
 void unsubscribeToLog();

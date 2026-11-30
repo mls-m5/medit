@@ -7,6 +7,7 @@
 #include "syntax/palette.h"
 #include "text/fstring.h"
 #include "views/editor.h"
+#include "views/mainwindow.h"
 #include <algorithm>
 #include <string>
 
@@ -41,23 +42,24 @@ void ConsoleCommands::stopAll() {
 
 void Console::run(std::shared_ptr<IEnvironment> env) {
     env->showConsole(shouldShowConsole);
+    // You asked for it: its tab is shown.
+    env->mainWindow().showConsoleTab(tab);
 
-    auto &buffer = env->console().buffer();
+    auto &buffer = env->mainWindow().consoleBuffer(tab);
     if (shouldClear) {
         buffer.clear();
     }
-    buffer.pushBack(openingMessage);
+    env->mainWindow().consoleWrite(tab, openingMessage);
 
     // The command runs on its own thread and must not keep the window alive:
     // all console updates go through the gui queue and check that the window
     // still exists. The queue outlives every window.
     auto weakEnv = std::weak_ptr{env};
     auto &queue = env->context().guiQueue();
-    auto print = [weakEnv, &queue](FString line) {
-        queue.addTask([weakEnv, line = std::move(line)] {
+    auto print = [weakEnv, &queue, tab = tab](FString line) {
+        queue.addTask([weakEnv, tab, line = std::move(line)] {
             if (auto env = weakEnv.lock()) {
-                env->console().buffer().pushBack(line);
-                env->console().cursor({0, 100000000});
+                env->mainWindow().consoleWrite(tab, line);
             }
         });
     };
@@ -72,25 +74,27 @@ void Console::run(std::shared_ptr<IEnvironment> env) {
     auto running = env->core().commandRunner().start(
         command,
         std::move(output),
-        [weakEnv, &queue, id, callback = callback](
+        [weakEnv, &queue, id, callback = callback, tab = tab](
             const CommandResult &result) {
-            queue.addTask([weakEnv, id, callback, result] {
+            queue.addTask([weakEnv, id, callback, result, tab] {
                 if (auto env = weakEnv.lock()) {
-                    auto &consoleBuffer = env->console().buffer();
+                    auto &window = env->mainWindow();
                     if (!result.errors.empty()) {
                         // Only set when the program could not be started.
-                        consoleBuffer.pushBack(
-                            FString{result.errors, Palette::error});
+                        window.consoleWrite(
+                            tab, FString{result.errors, Palette::error});
                     }
                     if (result.exitCode) {
-                        consoleBuffer.pushBack(FString(
-                            "failed (exit " + std::to_string(result.exitCode) +
-                                ")...",
-                            Palette::error));
+                        window.consoleWrite(
+                            tab,
+                            FString("failed (exit " +
+                                        std::to_string(result.exitCode) +
+                                        ")...",
+                                    Palette::error));
                     }
                     else {
-                        consoleBuffer.pushBack(
-                            FString{"finished...", Palette::comment});
+                        window.consoleWrite(
+                            tab, FString{"finished...", Palette::comment});
                     }
                     // Runs after keep(): this task is queued behind run().
                     env->consoleCommands().forget(*id);

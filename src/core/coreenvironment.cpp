@@ -38,9 +38,8 @@ CoreEnvironment::CoreEnvironment(ThreadContext &context,
 
     _project->refreshNow();
 
-    subscribeToLog([this](LogType type, std::string_view str) {
-        printToAllLogs(type, std::string{str});
-    });
+    subscribeToLog(
+        [this](const LogMessage &message) { printToAllLogs(message); });
 }
 
 CoreEnvironment::~CoreEnvironment() {
@@ -75,7 +74,7 @@ Project &CoreEnvironment::project() {
 }
 
 void CoreEnvironment::subscribeToLogCallback(
-    std::function<void(LogType, std::string)> f, void *ref) {
+    std::function<void(const LogMessage &)> f, void *ref) {
     _consoleCallback.push_back({f, ref});
 }
 
@@ -88,9 +87,18 @@ void CoreEnvironment::unsubscribeToConsoleCallback(void *ref) {
 }
 
 void CoreEnvironment::printToAllLogs(LogType type, std::string text) {
+    printToAllLogs(LogMessage{
+        .channel =
+            std::string{type == LogType::StatusMessage ? Channel::status
+                                                       : Channel::editor},
+        .level = type == LogType::Error ? LogLevel::error : LogLevel::info,
+        .text = std::move(text)});
+}
+
+void CoreEnvironment::printToAllLogs(const LogMessage &message) {
     for (auto &cb : _consoleCallback) {
         if (cb.first) {
-            cb.first(type, text);
+            cb.first(message);
         }
     }
 }

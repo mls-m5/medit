@@ -4,6 +4,7 @@
 #include "core/fifofilelistener.h"
 #include "core/icommandrunner.h"
 #include "core/logtype.h"
+#include "core/meditlog.h"
 #include "core/plugins.h"
 #include "files.h"
 #include "files/ifilesystem.h"
@@ -56,12 +57,16 @@ public:
         return *_fileSystem;
     }
 
-    void subscribeToLogCallback(
-        std::function<void(LogType type, std::string)> f, void *ref);
+    /// Every log message for the windows (each routes it to its console's
+    /// tabs, its status line), until unsubscribeToConsoleCallback(ref)
+    void subscribeToLogCallback(std::function<void(const LogMessage &)> f,
+                                void *ref);
 
     void unsubscribeToConsoleCallback(void *ref);
 
+    /// To every window, as a message on the editor channel (or `channel`)
     void printToAllLogs(LogType, std::string text);
+    void printToAllLogs(const LogMessage &message);
 
 private:
     class ISharing *_sharing = nullptr;
@@ -84,6 +89,6 @@ private:
     UniqueFile _errorTtyPath;
     FifoFileListener _consoleInFile;
     FifoFileListener _errorInFile;
-    std::vector<std::pair<std::function<void(LogType, std::string)>, void *>>
+    std::vector<std::pair<std::function<void(const LogMessage &)>, void *>>
         _consoleCallback;
 };

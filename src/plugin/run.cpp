@@ -45,7 +45,7 @@ void run(std::shared_ptr<IEnvironment> env, bool clearConsole) {
         .openingMessage =
             FString{"running application: ", Palette::comment} + runCommand,
         .command = Command::shell(runCommand, directory),
-        .buffer = &env->console().buffer(),
+        .tab = "application",
         .shouldClear = clearConsole,
     };
 

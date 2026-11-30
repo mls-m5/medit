@@ -1,3 +1,4 @@
+#include "core/meditlog.h"
 #include "files/config.h"
 #include "main.h"
 #include "mls-unit-test/unittest.h"
@@ -303,6 +304,97 @@ TEST_CASE("quit ends this window's session when it has one") {
     StandardCommands::get().namedCommands.at("quit").f(f.window._env);
     EXPECT_EQ(ended, 1);
     EXPECT_FALSE(medit::main::shouldQuit);
+}
+
+TEST_CASE("console output goes to its tab and marks a hidden one") {
+    editing_keys_test::Fixture f{"abc\n"};
+    auto &window = f.window;
+    auto tab = [&](std::string_view name) -> MainWindow::ConsoleTab & {
+        for (auto &t : window._consoleTabs) {
+            if (t.name == name) {
+                return t;
+            }
+        }
+        throw std::runtime_error{"no tab"};
+    };
+    window.showConsoleTab("build");
+    window.consoleWrite("build", FString{"compiling"});
+    window.consoleWrite("application", FString{"hello"});
+    EXPECT_EQ(window._console->buffer().text(), tab("build").buffer->text());
+    EXPECT_NE(tab("build").buffer->text().find("compiling"), std::string::npos);
+    EXPECT_NE(tab("application").buffer->text().find("hello"),
+              std::string::npos);
+    EXPECT_TRUE(tab("application").unread); // Hidden: marked, not shown
+    EXPECT_FALSE(tab("application").error);
+    EXPECT_FALSE(tab("build").unread);
+
+    window.consoleWrite("application", FString{"oops", Palette::error});
+    EXPECT_TRUE(tab("application").error);
+    window.showConsoleTab("application");
+    EXPECT_FALSE(tab("application").unread);
+    EXPECT_EQ(window._console->buffer().text(),
+              tab("application").buffer->text());
+}
+
+TEST_CASE("log messages go to their channel's tab; medit's errors show it") {
+    editing_keys_test::Fixture f{"abc\n"};
+    auto &window = f.window;
+    window.showConsoleTab("build");
+    window.logMessage(
+        {.channel = std::string{Channel::lsp}, .text = "clangd started"});
+    EXPECT_FALSE(window._env->showConsole());
+    window.logMessage({.channel = std::string{Channel::editor},
+                       .level = LogLevel::error,
+                       .text = "could not save"});
+    EXPECT_TRUE(window._env->showConsole());
+    EXPECT_NE(window._console->buffer().text().find("could not save"),
+              std::string::npos);
+
+    // A guest of a shared session does not get the server's messages.
+    window.sharedSessionGuest(true);
+    window.logMessage({.channel = std::string{Channel::server},
+                       .text = "sharing at http://...?token=secret"});
+    for (auto &tab : window._consoleTabs) {
+        EXPECT_EQ(tab.buffer->text().find("secret"), std::string::npos);
+    }
+}
+
+TEST_CASE("Ctrl+PageDown in the console goes to the next tab with output") {
+    editing_keys_test::Fixture f{"abc\n"};
+    auto &window = f.window;
+    window.consoleWrite("git", FString{"pushed"});
+    window.showConsoleTab("build");
+    window.showConsole(true);
+    auto current = [&] {
+        return window._consoleTabs.at(window._currentConsoleTab).name;
+    };
+    f.key({Key::PageDown, {}, Modifiers::Ctrl});
+    EXPECT_EQ(current(), "medit"); // Always on the bar
+    f.key({Key::PageDown, {}, Modifiers::Ctrl});
+    EXPECT_EQ(current(), "git"); // Had output; LSP and the others had none
+    f.key({Key::PageDown, {}, Modifiers::Ctrl});
+    EXPECT_EQ(current(), "build");
+    f.key({Key::PageUp, {}, Modifiers::Ctrl});
+    EXPECT_EQ(current(), "git");
+}
+
+TEST_CASE("the console's bar shows its tabs, and a click shows one") {
+    editing_keys_test::Fixture f{"abc\n"};
+    auto &window = f.window;
+    window.showConsole(false);
+    window.resize(100, 30);
+    window.consoleWrite("application", FString{"hello"});
+    auto rows = drawnRows(f);
+    const auto barRow = window._layout.editorHeight;
+    ASSERT_NE(rows.count(barRow), 0u);
+    const auto &bar = rows.at(barRow);
+    EXPECT_NE(bar.find("Build"), std::string::npos);
+    EXPECT_NE(bar.find("Application•"), std::string::npos);
+
+    const auto x = static_cast<int>(bar.find("Application"));
+    window.mouseDown(x, static_cast<int>(barRow));
+    EXPECT_EQ(window._consoleTabs.at(window._currentConsoleTab).name,
+              "application");
 }
 
 TEST_CASE("human mode undoes a word at a time") {
