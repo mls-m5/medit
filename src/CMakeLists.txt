@@ -143,7 +143,6 @@ add_library(
     completion/autocomplete.cpp
     screen/draw.cpp
     screen/linuxterminalscreen.cpp
-    screen/htmlscreen.cpp
     screen/canvasscreen.cpp
     screen/browserkeys.cpp
     screen/bufferedscreen.cpp

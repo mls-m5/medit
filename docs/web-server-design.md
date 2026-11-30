@@ -155,8 +155,8 @@ The plan as first written:
 The command is `medit --host web [--port 8080] [--addr 127.0.0.1]`.
 
 - One port serves both HTTP and WebSocket. Plain HTTP requests get the client
-  files from a directory set at build time: `index.html`, `medit-client.js`,
-  `medit-client.wasm` and the fonts. `/ws` is upgraded to a WebSocket.
+  files from a directory set at build time: `index.html`, `index.js`,
+  `index.wasm` and the fonts. `/ws` is upgraded to a WebSocket.
 - Each protocol message is one WebSocket text message, so there is no length
   prefix.
 - `WebSocketConnection` implements `IConnection`. `WebServer` has the same

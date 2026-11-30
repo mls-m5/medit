@@ -33,17 +33,7 @@
 #include <utility>
 #include <vector>
 
-// #ifdef __EMSCRIPTEN__
-
-// #include "screen/htmlscreen.h"
-// using ScreenType = HtmlScreen;
-
-// #else
-
 #include "screen/guiscreen.h"
-// using ScreenType = GuiScreen;
-
-// #endif
 
 struct PlaybackWindow : public Window {
 public:
