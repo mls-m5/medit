@@ -227,6 +227,35 @@ through `postMessage`, as a second, thinner layer:
   checks `event.origin` against it, and sends only to it, never to `"*"`.
   Without `parent` it does none of this.
 
+## Later: the page's own files
+
+With `ownDocument: false` and the file tree, an editor could work on a whole
+project kept by the page's backend. The page would give a file system of
+its own:
+
+```js
+await medit.create(element, {
+    ownDocument: false,
+    sidebar: true,
+    fileSystem: {
+        list: async (directory) => (await fetch(`/api/ls?d=${directory}`)).json(),
+        read: async (path) => (await fetch(`/api/files/${path}`)).text(),
+        write: async (path, text) =>
+            fetch(`/api/files/${path}`, {method: "PUT", body: text}),
+    },
+});
+```
+
+In medit it would be an `IFileSystem` that calls these functions. The
+difficulty: `IFileSystem` is synchronous and `fetch` is not. Either
+emscripten's Asyncify (bigger and slower code), or the files are listed and
+read into memory first and written back after each save. The second is
+simpler and enough for small projects.
+
+The examples do not depend on any framework: `medit-embed.js` is plain
+JavaScript. The React one only shows where `create` and `destroy` go in a
+component's life.
+
 ## Serving it
 
 - **GitHub Pages** (`mls-m5.github.io/medit/embed/`) is fine for the example
