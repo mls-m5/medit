@@ -18,6 +18,13 @@ DeserializeScreen::DeserializeScreen(std::shared_ptr<IScreen> screen)
 void DeserializeScreen::subscribe(
     std::function<void(std::string_view)> callback) {
     _callback = callback;
+    // What the screen sent before there was a connection, like its size
+    if (_callback) {
+        for (std::string_view item : _unhandledQueue) {
+            _callback(item);
+        }
+        _unhandledQueue.clear();
+    }
 }
 
 void DeserializeScreen::close() {

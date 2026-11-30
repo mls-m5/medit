@@ -20,6 +20,10 @@ enum class UiStyle {
 struct Settings {
     std::filesystem::path file;
     UiStyle style = UiStyle::Matgui;
+    /// The screen in the terminal rather than a window: --cli, or no
+    /// display. Kept apart from `style`, which --connect also sets, so that a
+    /// thin client can be run in a terminal (--connect tcp --cli).
+    bool terminal = false;
     int port = 4304;
     std::string address = "localhost";
     bool enablePerformanceProfiling = false;
@@ -41,7 +45,7 @@ WAYLAND_DISPLAY is set to a nonempty value. Explicit UI flags override this.
 flags:
 
 --gui                 force start with graphic interface
---cli                 start in terminal
+--cli                 start in terminal (also a thin client: --connect tcp --cli)
 --help -h             print this string
 --connect [fifo|tcp]  connect to server selected protocol
 --host [fifo|tcp]     start server on selected protocol
@@ -61,6 +65,7 @@ flags:
         const auto *waylandDisplay = std::getenv("WAYLAND_DISPLAY");
         if ((!display || !*display) && (!waylandDisplay || !*waylandDisplay)) {
             style = UiStyle::Terminal;
+            terminal = true;
         }
 #endif
         if (argc < 1) {
@@ -71,11 +76,26 @@ flags:
         for (size_t i = 0; i < args.size(); ++i) {
             auto arg = args.at(i);
 
+            // --cli and --gui choose the screen, and leave a connection
+            // (--connect, --host) given before them as it is
+            auto connects = [this] {
+                return style == UiStyle::FifoClient ||
+                       style == UiStyle::TcpClient ||
+                       style == UiStyle::FifoServer ||
+                       style == UiStyle::TcpServer;
+            };
+
             if (arg == "--gui") {
-                style = UiStyle::Matgui;
+                if (!connects()) {
+                    style = UiStyle::Matgui;
+                }
+                terminal = false;
             }
             else if (arg == "--cli") {
-                style = UiStyle::Terminal;
+                if (!connects()) {
+                    style = UiStyle::Terminal;
+                }
+                terminal = true;
             }
             else if (arg == "--remote") {
                 style = UiStyle::Remote;

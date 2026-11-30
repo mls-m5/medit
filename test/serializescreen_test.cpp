@@ -203,6 +203,27 @@ TEST_CASE("clipboard(...)") {
     }
 }
 
+TEST_CASE("events from before the connection are sent when it connects") {
+    auto output = std::make_shared<MockScreen>();
+    output->mock_unsubscribe_0.nice();
+    IScreen::CallbackT screenCallback;
+    output->mock_subscribe_1.onCall(
+        [&](IScreen::CallbackT f) { screenCallback = f; });
+    auto ds = std::make_shared<DeserializeScreen>(output);
+
+    // A terminal reports its size at once, before anyone listens
+    screenCallback({ResizeEvent{80, 24}});
+
+    auto received = std::vector<Event>{};
+    auto ss = SerializeScreen{ds};
+    ss.subscribe([&](auto &&list) { received = list; });
+
+    ASSERT_EQ(received.size(), 1);
+    auto resize = std::get_if<ResizeEvent>(&received.front());
+    ASSERT(resize, "not a resize event");
+    EXPECT_EQ(resize->width, 80);
+}
+
 TEST_CASE("key callback") {
     {
         auto f = Fixture{};

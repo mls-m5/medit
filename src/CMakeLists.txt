@@ -93,6 +93,11 @@ target_link_libraries(
     PRIVATE
     )
 
+if (NOT EMSCRIPTEN)
+    # The thin client can draw in the terminal (thinmain.cpp)
+    target_link_libraries(medit_remote_screen PRIVATE medit_terminal_screen)
+endif()
+
 # ---------------------- help text ------------------------
 # docs/help.md as a string in medit (helpText()); configured again when it
 # changes.

@@ -5,9 +5,13 @@
 #include "remote/tcpconnection.h"
 #include "screen/deserializescreen.h"
 #include "screen/guiscreen.h"
+#include "screen/ncursesscreen.h"
 
 int thinMain(const Settings &settings) {
-    auto screen = std::shared_ptr{createGuiScreen()};
+    auto screen =
+        settings.terminal
+            ? std::shared_ptr<IScreen>{std::make_shared<NCursesScreen>()}
+            : std::shared_ptr<IScreen>{createGuiScreen()};
     auto dscreen = std::make_shared<DeserializeScreen>(screen);
 
     auto connection = [&settings]() -> std::shared_ptr<IConnection> {

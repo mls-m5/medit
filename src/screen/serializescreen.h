@@ -9,6 +9,7 @@
 #include <optional>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 //! Screen used on server to serialize screen calls. What is drawn, the
 //! cursor, its style and the title are kept until refresh(), which sends
@@ -64,6 +65,8 @@ private:
     std::string _receivedData;
 
     CallbackT _callback;
+    /// Events that came before subscribe()
+    std::vector<Event> _pendingEvents;
 
     ScreenFrame _frame;
     /// What the client has, sent again only when changed

@@ -100,10 +100,19 @@ void SerializeScreen::cursorStyle(CursorStyle style) {
 }
 
 void SerializeScreen::subscribe(CallbackT f) {
-    _callback = f;
+    auto pending = std::vector<Event>{};
+    {
+        auto lock = std::unique_lock(_mutex);
+        _callback = f;
+        pending.swap(_pendingEvents);
+    }
+    if (f && !pending.empty()) {
+        f(std::move(pending));
+    }
 }
 
 void SerializeScreen::unsubscribe() {
+    auto lock = std::unique_lock(_mutex);
     _callback = {};
 }
 
@@ -172,9 +181,19 @@ void SerializeScreen::receive(std::string_view str) {
         _receivedData = arch.get<std::string>("value");
     }
     else {
-        std::vector<Event> e; //  = json;
+        std::vector<Event> e;
         arch("events", e);
-        _callback(e);
+        auto callback = CallbackT{};
+        {
+            auto lock = std::unique_lock(_mutex);
+            if (!_callback) {
+                // Kept until someone subscribes
+                _pendingEvents.insert(_pendingEvents.end(), e.begin(), e.end());
+                return;
+            }
+            callback = _callback;
+        }
+        callback(e);
 
         return;
     }

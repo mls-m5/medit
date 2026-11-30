@@ -104,6 +104,26 @@ TEST_CASE("explicit remote client and server modes remain unchanged") {
                 UiStyle::TcpServer);
 }
 
+TEST_CASE("a thin client can run in the terminal, in either order") {
+    settings_test::DisplayEnvironment environment;
+    environment.display.set(":0");
+    for (auto settings :
+         {settings_test::parse({"--connect", "tcp", "--cli"}),
+          settings_test::parse({"--cli", "--connect", "tcp"})}) {
+        EXPECT_TRUE(settings.style == UiStyle::TcpClient);
+        EXPECT_TRUE(settings.terminal);
+    }
+    EXPECT_FALSE(settings_test::parse({"--connect", "tcp"}).terminal);
+}
+
+TEST_CASE("without a display a thin client is in the terminal") {
+    settings_test::DisplayEnvironment environment;
+    auto settings = settings_test::parse({"--connect", "tcp"});
+    EXPECT_TRUE(settings.style == UiStyle::TcpClient);
+    EXPECT_TRUE(settings.terminal);
+    EXPECT_FALSE(settings_test::parse({"--connect", "tcp", "--gui"}).terminal);
+}
+
 TEST_CASE("the last explicit UI mode still wins") {
     settings_test::DisplayEnvironment environment;
     EXPECT_TRUE(settings_test::parse({"--gui", "--cli"}).style ==
