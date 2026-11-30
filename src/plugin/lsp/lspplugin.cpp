@@ -26,6 +26,7 @@
 #include <filesystem>
 #include <iostream>
 #include <memory>
+#include <mutex>
 #include <ostream>
 #include <sstream>
 #include <stdexcept>
@@ -109,8 +110,19 @@ LspPlugin::Instance::Instance(LspConfiguration c, LspPlugin *parent)
 
     client = std::make_unique<LspClient>(config.command);
 
-    auto initializedPromise = std::promise<bool>{};
-    auto initializedFuture = initializedPromise.get_future();
+    // Whether the server started: the first answer only. The server may also
+    // end later (killed with medit by Ctrl+C), long after this constructor:
+    // shared, so that it outlives it, and set once.
+    struct Initialized {
+        std::promise<bool> promise;
+        std::once_flag once;
+
+        void settle(bool value) {
+            std::call_once(once, [&] { promise.set_value(value); });
+        }
+    };
+    auto initialized = std::make_shared<Initialized>();
+    auto initializedFuture = initialized->promise.get_future();
 
     auto rootPath = parent->_core->project().settings().root;
     auto rootUri = pathToUri(rootPath);
@@ -118,19 +130,15 @@ LspPlugin::Instance::Instance(LspConfiguration c, LspPlugin *parent)
     client->request(
         InitializeParams{.workspaceFolders = {WorkspaceFolder{
                              .uri = rootUri, .name = rootPath.stem()}}},
-        [&initializedPromise](const nlohmann::json &j) {
-            //            std::cout << "initialization response:\n";
-            //            std::cout << std::setw(2) << j << std::endl;
-            initializedPromise.set_value(true);
-        },
-        [&initializedPromise](auto &&j) {
+        [initialized](const nlohmann::json &) { initialized->settle(true); },
+        [initialized](auto &&j) {
             std::cerr << "error\n";
             std::cerr << j << "\n";
-            initializedPromise.set_value(false);
+            initialized->settle(false);
         });
 
     client->unexpectedShutdownCallback(
-        [&] { initializedPromise.set_value(false); });
+        [initialized] { initialized->settle(false); });
 
     /// Todo: If the instance is created some time after the project is created
     /// the old files will not be tracked. Make sure to feed in all the old
