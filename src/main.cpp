@@ -42,6 +42,7 @@ using TimerType = JsTimer;
 #include "core/fifofile.h"
 #include "remote/fifoconnection.h"
 #include "remote/tcpserver.h"
+#include "remote/webserver.h"
 #include "screen/deserializescreen.h"
 #include "screen/ncursesscreen.h"
 #include "screen/serializescreen.h"
@@ -103,7 +104,8 @@ struct User {
                 createFifo(fifoClientInPath()));
             nativeScreen = std::make_unique<SerializeScreen>(fifo);
         }
-        else if (settings.style == UiStyle::TcpServer) {
+        else if (settings.style == UiStyle::TcpServer ||
+                 settings.style == UiStyle::WebServer) {
             /// Since a tcp server can host multiple clients it needs to be
             /// handled differently
             throw std::runtime_error{"server should be handled differently"};
@@ -239,6 +241,7 @@ struct MainData {
     std::shared_ptr<ThreadContext> context;
 #ifndef __EMSCRIPTEN__
     std::unique_ptr<TcpServer> server;
+    std::unique_ptr<WebServer> webServer;
 #endif
     std::vector<std::unique_ptr<User>> users;
     size_t lastUserId = 0;
@@ -299,9 +302,8 @@ void MainData::start(const Settings &settings) {
     jobQueue->start();
 
 #ifndef __EMSCRIPTEN__
-    if (settings.style == UiStyle::TcpServer) {
-        server = std::make_unique<TcpServer>(settings.address, settings.port);
-
+    if (settings.style == UiStyle::TcpServer ||
+        settings.style == UiStyle::WebServer) {
         isServer = true;
         // The server's messages, and medit's errors, in its terminal
         addLogSink({.channels = {std::string{Channel::server}}},
@@ -311,10 +313,7 @@ void MainData::start(const Settings &settings) {
                    terminalSink());
         keepRunning = settings.keepRunning;
         linger = settings.linger;
-        log(Channel::server)
-            << "version " << meditVersion().text() << " listening on "
-            << settings.address << ":" << settings.port;
-        server->accept([this, settings](std::shared_ptr<IConnection> conn) {
+        auto accept = [this, settings](std::shared_ptr<IConnection> conn) {
             guiQueue->addTask([this, conn, settings] {
                 users.push_back(std::make_unique<User>(
                     conn,
@@ -326,7 +325,41 @@ void MainData::start(const Settings &settings) {
                 log(Channel::server) << "user " << lastUserId << " connected ("
                                      << users.size() << " in all)";
             });
-        });
+        };
+        if (settings.style == UiStyle::TcpServer) {
+            server =
+                std::make_unique<TcpServer>(settings.address, settings.port);
+            log(Channel::server)
+                << "version " << meditVersion().text() << " listening on "
+                << settings.address << ":" << settings.port;
+            server->accept(accept);
+        }
+        else {
+            auto options = WebServer::Options{
+                .address = settings.address,
+                .socket = settings.socket,
+                .root = settings.webRoot,
+                .token =
+                    settings.token.empty() ? randomToken() : settings.token,
+            };
+            // TCP unless only a socket was asked for
+            if (settings.portGiven || settings.socket.empty()) {
+                options.port = settings.port;
+            }
+            webServer = std::make_unique<WebServer>(options);
+            log(Channel::server) << "version " << meditVersion().text();
+            if (options.port) {
+                log(Channel::server)
+                    << "open http://" << settings.address << ":"
+                    << webServer->port() << "/?token=" << options.token;
+            }
+            if (!options.socket.empty()) {
+                log(Channel::server)
+                    << "listening on " << options.socket.string()
+                    << "; the address's token is " << options.token;
+            }
+            webServer->accept(accept);
+        }
     }
     else
 #endif

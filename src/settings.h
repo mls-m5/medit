@@ -17,7 +17,8 @@ enum class UiStyle {
     FifoServer,
     TcpClient,
     TcpServer,
-    Canvas, ///< In a browser: drawn with the canvas' own text (--canvas)
+    WebServer, ///< --host web: HTTP and WebSocket (docs/web-server-design.md)
+    Canvas,    ///< In a browser: drawn with the canvas' own text (--canvas)
 };
 
 struct Settings {
@@ -34,6 +35,15 @@ struct Settings {
     std::string keymap;
     /// --no-welcome: no start screen when started without a file.
     bool showWelcome = true;
+    /// --host web: also (or, without --port, only) on this Unix socket
+    std::filesystem::path socket;
+    /// --host web: the browser client's files
+    std::filesystem::path webRoot;
+    /// --host web: the token for /ws; a random one when empty
+    std::string token;
+    /// Whether --port was given (--host web listens on TCP then, or without
+    /// a socket)
+    bool portGiven = false;
     /// --keep-running: a server goes on when everyone has left.
     bool keepRunning = false;
     /// --linger: how long a server waits for someone to come back after the
@@ -57,7 +67,12 @@ flags:
 --help -h             print this string
 --version             print medit's version
 --connect [fifo|tcp]  connect to server selected protocol
---host [fifo|tcp]     start server on selected protocol
+--host [fifo|tcp|web] start server on selected protocol; web: a browser
+                      opens the address it prints (docs/web-server-design.md)
+--socket <path>       --host web: listen on this Unix socket (with --port
+                      also on TCP)
+--web-root <dir>      --host web: the browser client's files
+--token <token>       --host web: the token in the address (else random)
 --remote              test serialize screen
 --port -p <port>      set port number for tcp connection
 --addr <address>      the server to connect to, or for --host the address
@@ -95,7 +110,8 @@ flags:
                 return style == UiStyle::FifoClient ||
                        style == UiStyle::TcpClient ||
                        style == UiStyle::FifoServer ||
-                       style == UiStyle::TcpServer;
+                       style == UiStyle::TcpServer ||
+                       style == UiStyle::WebServer;
             };
 
             if (arg == "--gui") {
@@ -122,8 +138,9 @@ flags:
                     style = UiStyle::TcpClient;
                 }
                 else {
-                    std::cerr << "invalid connection type (use fifo or tcp) "
-                              << type << "\n";
+                    std::cerr
+                        << "invalid connection type (use fifo, tcp or web) "
+                        << type << "\n";
                     std::exit(1);
                 }
             }
@@ -135,14 +152,27 @@ flags:
                 else if (type == "tcp") {
                     style = UiStyle::TcpServer;
                 }
+                else if (type == "web") {
+                    style = UiStyle::WebServer;
+                }
                 else {
-                    std::cerr << "invalid connection type (use fifo or tcp) "
-                              << type << "\n";
+                    std::cerr
+                        << "invalid connection type (use fifo, tcp or web) "
+                        << type << "\n";
                     std::exit(1);
                 }
             }
             else if (arg == "--addr") {
                 address = args.at(++i);
+            }
+            else if (arg == "--socket" && i + 1 < args.size()) {
+                socket = args.at(++i);
+            }
+            else if (arg == "--web-root" && i + 1 < args.size()) {
+                webRoot = args.at(++i);
+            }
+            else if (arg == "--token" && i + 1 < args.size()) {
+                token = args.at(++i);
             }
             else if (arg == "--keep-running") {
                 keepRunning = true;
@@ -152,6 +182,7 @@ flags:
             }
             else if (arg == "--port" || arg == "-p") {
                 port = std::stoi(args.at(++i));
+                portGiven = true;
             }
             else if (arg == "--profiling") {
                 enablePerformanceProfiling = true;

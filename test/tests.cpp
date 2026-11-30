@@ -54,4 +54,5 @@
 #include "vimparser_test.cpp"
 #include "variables_test.cpp"
 #include "vim_test.cpp"
+#include "webserver_test.cpp"
 #include "wordsiterator_test.cpp"

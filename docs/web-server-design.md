@@ -1,9 +1,7 @@
 # Design: medit as a server with thin clients in the browser
 
-Status: proposed. The protocol work (see "Today") and stage 1 step 1, the thin
-client in the terminal, are done. Step 2 is written but not committed. It
-waits for `docs/version-design.md` (the hello) and `docs/logging-design.md`
-(the server's messages); see "Step 2 so far".
+Status: steps 1–3 of stage 1 are done, with the token and origin checks of
+step 5. The browser client (step 4) is next.
 
 ## Goals
 
@@ -140,7 +138,18 @@ the buffer then crashed on the next edit.
 Tested in tmux: two thin clients, one quits and the other goes on; the other
 is killed and the server stops after `--linger`.
 
-### 3. A WebSocket server with Boost.Beast
+### 3. A WebSocket server with Boost.Beast (done)
+
+Done as `src/remote/webserver.{h,cpp}`:
+- `medit --host web [--port P] [--socket PATH] [--web-root DIR] [--token T]`;
+- one thread runs every connection asynchronously, as Beast does not allow a
+  read and a write on one stream from two threads;
+- `/ws?token=...` is checked in constant time; another page's `Origin` is
+  refused;
+- files are served from `--web-root` only, without `..`;
+- a Unix socket is for its owner only.
+
+The plan as first written:
 
 The command is `medit --host web [--port 8080] [--addr 127.0.0.1]`.
 
