@@ -449,6 +449,21 @@ TEST_CASE("share_allowed_paths lets guests into more folders, not medit's") {
     EXPECT_FALSE(window.fileSystem().write(global, "{}"));
 }
 
+TEST_CASE("Escape with nothing to cancel hides the console") {
+    editing_keys_test::Fixture f{"abc\n"};
+    f.window.showConsole(true); // Focused
+    f.key({Key::Escape});
+    EXPECT_FALSE(f.window._env->showConsole());
+
+    // From the editor too, but not the Escape that leaves insert mode
+    f.window.showConsole(false);
+    f.type("i");
+    f.key({Key::Escape});
+    EXPECT_TRUE(f.window._env->showConsole());
+    f.key({Key::Escape});
+    EXPECT_FALSE(f.window._env->showConsole());
+}
+
 TEST_CASE("human mode undoes a word at a time") {
     editing_keys_test::Fixture f{"\n"};
     f.window.keymapOverride("human");

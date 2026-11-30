@@ -1634,12 +1634,32 @@ bool MainWindow::keyPress(std::shared_ptr<IEnvironment> env) {
         return true;
     }
 
+    // Escape with nothing to cancel (vim's normal mode with nothing
+    // pending, or human mode without a selection) hides the console and goes
+    // back to the editor. Not the Escape that leaves insert or visual mode.
+    auto escapes = false;
+    if (env->key() == KeyEvent{Key::Escape}) {
+        if (auto *editor = dynamic_cast<Editor *>(_inputFocus)) {
+            const auto mode = editor->mode().name();
+            escapes = (mode == "normal" &&
+                       editor->vimState().parser.pending().empty()) ||
+                      (mode == "human" && !editor->selectionAnchor());
+        }
+    }
+
     if (_inputFocus->keyPress(env)) {
         if (auto e = currentEditor()) {
             env->core().files().updateHighlighting();
             _jumpList.updatePosition(e->shared_from_this());
         }
         scheduleAutosave();
+        if (escapes) {
+            escape();
+        }
+        return true;
+    }
+    if (escapes) {
+        escape();
         return true;
     }
 
