@@ -242,6 +242,35 @@ The command `share` starts the server in the running medit:
 `MainData` already keeps a list of users. The server only has to be startable
 after the program has started, not only with `--host`.
 
+**Serving through your own server (the first way).** The settings say how to
+reach it, and `share` (a button in the status line too) does the rest:
+
+| Setting | Example |
+|---|---|
+| `share_ssh_host` | `you@server` (your SSH config and agent are used) |
+| `share_remote_socket` | `/run/medit/you.sock` (what nginx passes on to) |
+| `share_url` | `https://server/medit/` (shown and copied when sharing starts) |
+
+These are global settings, not project settings. They describe your server,
+not the project, and must not travel with a shared `.medit.json`.
+
+When you press share, medit:
+1. Serves its WebSocket on a Unix socket of its own, under
+   `$XDG_RUNTIME_DIR/medit/`, readable only by you.
+2. Starts `ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30
+   -R <share_remote_socket>:<own socket> <share_ssh_host>`. It runs through the
+   command runner, without a shell.
+3. Shows "sharing at https://server/medit/" and copies the address.
+4. Shows when someone joins, for you to approve.
+
+When ssh exits (a failed login, a lost network), sharing stops and the status
+line says why. ssh's own messages go to the console. `stop_sharing` stops ssh
+and disconnects the guests. On the server, all that is needed is nginx's
+password (`auth_basic`) and the `proxy_pass` to the socket.
+
+Later, the same button could instead register the session with a server that
+runs all the time (the hub below), without SSH.
+
 **Asking before letting someone in.** Whatever the way in, a new person is
 first shown to those already in the session: "Anna wants to join — allow /
 deny". Only then do they get a screen. A leaked link or password alone is then
@@ -449,8 +478,8 @@ Each step is testable on its own. The tests use two `MainWindow`s on one
 | 7 | Undo by new edits (case 2), with the conflict check and redo | Interleaved edits; undo keeps the other's text; a conflict is refused and nothing changes |
 | 8 | Closing a buffer and saving with others present; a build is refused while one runs | Closing does not unload a buffer another user has open |
 | 9 | Vim or human mode per person, not written to the global settings | One user switches; the other keeps their mode; the settings file is unchanged |
-| 10 | `share` and `stop_sharing` from inside medit; ask before letting someone in | A new connection waits until a user allows it |
-| 11 | Unix socket transport; the SSH recipes in the docs | `--host unix` and `--connect unix --cli` in tmux |
+| 10 | WebSocket on a Unix socket; `share` and `stop_sharing` start and stop the ssh tunnel; the settings; ask before letting someone in | A new connection waits until a user allows it; a fake `ssh` that exits stops sharing with a message |
+| 11 | The nginx and sshd recipes in the docs; the thin client over a Unix socket | `--connect unix --cli` in tmux; a real tunnel to a test server |
 | 12 | Password login, `--open-for`, rate limit, nginx and container recipes in the docs | Wrong password, too many tries, an expired opening |
 | later | Relay with links and end-to-end encryption; builds per worktree; one medit per machine | |
 
