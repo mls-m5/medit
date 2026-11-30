@@ -12,6 +12,7 @@
 #include "files/project.h"
 #include "files/settingsschema.h"
 #include "files/unsavablefile.h"
+#include "help.h"
 #include "main.h"
 #include "modes/humanmode.h"
 #include "modes/insertmode.h"
@@ -120,6 +121,11 @@ StaticCommandRegister MainWindowReg{{
     {"toggle_git_blame",
      [](auto &&env) { env->mainWindow().toggleGitBlame(); }},
     {"switch_vim_mode", [](auto &&env) { env->mainWindow().switchVimMode(); }},
+    {"help",
+     [](auto &&env) {
+         // Read-only, named as markdown for its colours.
+         showReadOnly(env, "help.md", FString{std::string{helpText()}});
+     }},
     {"resize_panels",
      [](auto &&env) { env->mainWindow().startResizingPanels(); }},
     {"toggle_vertical_movement",

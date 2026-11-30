@@ -274,4 +274,16 @@ TEST_CASE("the bottom row says how to get vim back, for a while") {
     EXPECT_EQ(status.find("switch vim mode"), std::string::npos);
 }
 
+TEST_CASE("help opens the built-in help, read-only") {
+    editing_keys_test::Fixture f{"abc\n"};
+    f.screen.mock_title_1.nice(); // A new buffer: a new title
+    StandardCommands::get().namedCommands.at("help").f(f.window._env);
+    auto &editor = *f.window.currentEditor();
+    EXPECT_EQ(editor.buffer().text().rfind("# medit help", 0), 0u);
+    EXPECT_NE(editor.buffer().text().find("switch vim mode"),
+              std::string::npos);
+    ASSERT_NE(editor.buffer().file(), nullptr);
+    EXPECT_TRUE(editor.buffer().file()->isReadOnly());
+}
+
 TEST_SUIT_END

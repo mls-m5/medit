@@ -93,10 +93,21 @@ target_link_libraries(
     PRIVATE
     )
 
+# ---------------------- help text ------------------------
+# docs/help.md as a string in medit (helpText()); configured again when it
+# changes.
+file(READ ${CMAKE_SOURCE_DIR}/docs/help.md MEDIT_HELP_TEXT)
+configure_file(help.cpp.in ${CMAKE_CURRENT_BINARY_DIR}/generated/help.cpp @ONLY)
+set_property(
+    DIRECTORY
+    APPEND
+    PROPERTY CMAKE_CONFIGURE_DEPENDS ${CMAKE_SOURCE_DIR}/docs/help.md)
+
 # ---------------------- master lib ------------------------
 add_library(
     lib_medit
     STATIC
+    ${CMAKE_CURRENT_BINARY_DIR}/generated/help.cpp
     keys/keymap.cpp
     syntax/basichighligting.cpp
     syntax/markdownnavigation.cpp
