@@ -1,0 +1,600 @@
+#ifdef __EMSCRIPTEN__
+
+#include "screen/canvasscreen.h"
+#include "screen/browserkeys.h"
+#include "screen/iframescreen.h"
+#include "syntax/color.h"
+#include "syntax/palette.h"
+#include "text/displaycolumns.h"
+#include "text/fstring.h"
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <emscripten.h>
+#include <emscripten/html5.h>
+#include <emscripten/val.h>
+#include <optional>
+#include <string>
+#include <vector>
+
+using emscripten::val;
+
+namespace {
+
+/// The fonts asked for, the first the system has: monospace fonts common on
+/// each system, then the browser's own.
+constexpr auto fontFamilies =
+    R"(ui-monospace, "SF Mono", Menlo, Consolas, "DejaVu Sans Mono", )"
+    R"("Liberation Mono", "Ubuntu Mono", monospace)";
+
+/// The id of the hidden text field that takes the keyboard's text.
+constexpr auto inputId = "medit-input";
+
+std::string cssColor(const Color &color) {
+    char text[8] = {};
+    std::snprintf(text,
+                  sizeof(text),
+                  "#%02x%02x%02x",
+                  static_cast<unsigned>(color.r()),
+                  static_cast<unsigned>(color.g()),
+                  static_cast<unsigned>(color.b()));
+    return text;
+}
+
+/// UTF-8 characters, one by one.
+std::vector<Utf8Char> characters(const std::string &text) {
+    auto ret = std::vector<Utf8Char>{};
+    for (size_t i = 0; i < text.size();) {
+        const auto first = static_cast<unsigned char>(text[i]);
+        const auto size = first < 0x80   ? 1u
+                          : first < 0xE0 ? 2u
+                          : first < 0xF0 ? 3u
+                                         : 4u;
+        ret.emplace_back(std::string_view{text}.substr(i, size));
+        i += size;
+    }
+    return ret;
+}
+
+class CanvasScreen : public IScreen, public IFrameScreen {
+public:
+    CanvasScreen()
+        : _canvas{val::global("Module")["canvas"]}
+        , _context{_canvas.call<val>("getContext", std::string{"2d"})} {
+        createInput();
+        _styles.resize(16);
+        listen();
+        fit();
+    }
+
+    ~CanvasScreen() override {
+        emscripten_html5_remove_all_event_listeners();
+    }
+
+    // @see IScreen
+    void draw(size_t x, size_t y, FStringView str) override {
+        if (y >= _lines.size()) {
+            return;
+        }
+        // One cell per column, as the GUI: a wide character takes two, the
+        // second blank in its style; combining marks take none.
+        auto &line = _lines.at(y);
+        auto cell = x;
+        for (size_t i = 0; i < str.size(); ++i) {
+            const auto &c = str.at(i);
+            const auto columns = advance(c.c, cell - x);
+            if (!columns) {
+                continue;
+            }
+            if (cell + columns > line.size()) {
+                break;
+            }
+            if (c.c == '\t') {
+                for (size_t t = 0; t < columns; ++t) {
+                    line.at(cell + t) = FChar{' ', c.f};
+                }
+            }
+            else {
+                line.at(cell) = c;
+                if (columns == 2) {
+                    line.at(cell + 1) = FChar{' ', c.f};
+                }
+            }
+            cell += columns;
+        }
+    }
+
+    void refresh() override {
+        if (_palette.isChanged()) {
+            _palette.update(*this);
+            _shownValid = false;
+        }
+        _shouldDraw = true;
+    }
+
+    void clear() override {
+        for (auto &line : _lines) {
+            std::fill(line.begin(), line.end(), FChar{' ', 0});
+        }
+    }
+
+    void cursor(size_t x, size_t y) override {
+        _cursorX = x;
+        _cursorY = y;
+    }
+
+    void title(std::string title) override {
+        val::global("document").set("title", title);
+    }
+
+    void palette(const Palette &palette) override {
+        _palette = palette;
+    }
+
+    std::string clipboardData() override {
+        return _clipboard;
+    }
+
+    void clipboardData(std::string text) override {
+        _clipboard = text;
+        // The system's too, where the browser allows it.
+        auto clipboard = val::global("navigator")["clipboard"];
+        if (!clipboard.isUndefined()) {
+            clipboard.call<val>("writeText", text);
+        }
+    }
+
+    size_t addStyle(const Color &foreground,
+                    const Color &background,
+                    size_t index) override {
+        if (index == std::numeric_limits<size_t>::max()) {
+            index = _styles.size();
+        }
+        if (index >= _styles.size()) {
+            _styles.resize(index + 1);
+        }
+        _styles.at(index) = {cssColor(foreground), cssColor(background)};
+        _shownValid = false;
+        return index;
+    }
+
+    void cursorStyle(CursorStyle style) override {
+        _cursorStyle = style;
+    }
+
+    void subscribe(CallbackT f) override {
+        _callback = std::move(f);
+    }
+
+    void unsubscribe() override {
+        _callback = {};
+    }
+
+    // @see IFrameScreen
+    void step() override {
+        if (_shouldFit) {
+            fit();
+        }
+        readText();
+        if (!_events.empty() && _callback) {
+            _callback(std::exchange(_events, {}));
+        }
+        if (_shouldDraw) {
+            _shouldDraw = false;
+            render();
+        }
+    }
+
+private:
+    struct Style {
+        std::string fg = "#ffffff";
+        std::string bg = "#000000";
+    };
+
+    // ---- Input -----------------------------------------------------------
+
+    /// The hidden text field that has the keyboard: typed text, IME and
+    /// phone keyboards arrive in it.
+    void createInput() {
+        auto document = val::global("document");
+        _input = document.call<val>("createElement", std::string{"textarea"});
+        _input.set("id", std::string{inputId});
+        _input.call<void>(
+            "setAttribute", std::string{"aria-label"}, std::string{"medit"});
+        _input.set("spellcheck", false);
+        _input.call<void>(
+            "setAttribute", std::string{"autocapitalize"}, std::string{"off"});
+        _input.call<void>(
+            "setAttribute", std::string{"autocomplete"}, std::string{"off"});
+        _input["style"].set(
+            "cssText",
+            std::string{"position: fixed; left: 0; top: 0; width: 1px; "
+                        "height: 1px; opacity: 0; border: 0; padding: 0; "
+                        "resize: none; overflow: hidden;"});
+        document["body"].call<void>("appendChild", _input);
+        focus();
+    }
+
+    void focus() {
+        _input.call<void>("focus");
+    }
+
+    void listen() {
+        const auto input = std::string{"#"} + inputId;
+        emscripten_set_keydown_callback(input.c_str(), this, true, onKey);
+        emscripten_set_mousedown_callback("#canvas", this, true, onMouseDown);
+        emscripten_set_mousemove_callback("#canvas", this, true, onMouseMove);
+        emscripten_set_mouseup_callback(
+            EMSCRIPTEN_EVENT_TARGET_DOCUMENT, this, true, onMouseUp);
+        emscripten_set_wheel_callback("#canvas", this, true, onWheel);
+        emscripten_set_resize_callback(
+            EMSCRIPTEN_EVENT_TARGET_WINDOW, this, false, onResize);
+    }
+
+    static EM_BOOL onKey(int, const EmscriptenKeyboardEvent *e, void *data) {
+        auto &self = *static_cast<CanvasScreen *>(data);
+        const auto key = std::string_view{e->key};
+        // Ctrl+V: the browser pastes, its paste event brings the text.
+        if ((e->ctrlKey || e->metaKey) && !e->altKey &&
+            (key == "v" || key == "V")) {
+            return false;
+        }
+        auto event = browserKey(key, e->ctrlKey, e->altKey, e->shiftKey);
+        if (!event) {
+            return false; // Text: into the text field, read in step().
+        }
+        // Ctrl with + and - change the text's size, as in the GUI.
+        if (event->key == Key::KeyCombination &&
+            event->modifiers == Modifiers::Ctrl &&
+            (event->symbol == '+' || event->symbol == '=' ||
+             event->symbol == '-')) {
+            self.fontSize(self._fontSize + (event->symbol == '-' ? -2 : 2));
+            return true;
+        }
+        self._events.push_back(*event);
+        return true; // Not also to the browser (Ctrl+F, Tab, F5...).
+    }
+
+    /// The cell under a mouse event on the canvas.
+    std::pair<int, int> cellAt(const EmscriptenMouseEvent &e) const {
+        return {static_cast<int>(std::floor(e.targetX * _ratio / _cellWidth)),
+                static_cast<int>(std::floor(e.targetY * _ratio / _cellHeight))};
+    }
+
+    static EM_BOOL onMouseDown(int, const EmscriptenMouseEvent *e, void *data) {
+        auto &self = *static_cast<CanvasScreen *>(data);
+        self.focus(); // The keys to the editor again.
+        if (e->button != 0) {
+            return false;
+        }
+        auto [x, y] = self.cellAt(*e);
+        self._events.push_back(MouseDownEvent{1, x, y});
+        self._buttonDown = true;
+        return true;
+    }
+
+    static EM_BOOL onMouseMove(int, const EmscriptenMouseEvent *e, void *data) {
+        auto &self = *static_cast<CanvasScreen *>(data);
+        if (!self._buttonDown || !(e->buttons & 1)) {
+            return false; // Only drags.
+        }
+        auto [x, y] = self.cellAt(*e);
+        self._events.push_back(MouseMoveEvent{1, x, y});
+        return true;
+    }
+
+    static EM_BOOL onMouseUp(int, const EmscriptenMouseEvent *e, void *data) {
+        auto &self = *static_cast<CanvasScreen *>(data);
+        if (!self._buttonDown) {
+            return false;
+        }
+        self._buttonDown = false;
+        auto [x, y] = self.cellAt(*e);
+        self._events.push_back(MouseUpEvent{1, x, y});
+        return false;
+    }
+
+    static EM_BOOL onWheel(int, const EmscriptenWheelEvent *e, void *data) {
+        auto &self = *static_cast<CanvasScreen *>(data);
+        // Lines, or pixels gathered to lines; up is positive, as with SDL.
+        auto lines = e->deltaY;
+        if (e->deltaMode == DOM_DELTA_PIXEL) {
+            self._wheelPixels += e->deltaY;
+            lines = std::trunc(self._wheelPixels / 40);
+            self._wheelPixels -= lines * 40;
+        }
+        else if (e->deltaMode == DOM_DELTA_PAGE) {
+            lines *= 10;
+        }
+        if (lines != 0) {
+            auto [x, y] = self.cellAt(e->mouse);
+            self._events.push_back(
+                MouseWheelEvent{x, y, -static_cast<int>(lines)});
+        }
+        return true;
+    }
+
+    static EM_BOOL onResize(int, const EmscriptenUiEvent *, void *data) {
+        static_cast<CanvasScreen *>(data)->_shouldFit = true;
+        return false;
+    }
+
+    /// What was typed into the text field since the last frame, and text
+    /// pasted (web/shell.html keeps it from the paste event). Not while an
+    /// IME is composing a character.
+    void readText() {
+        auto module = val::global("Module");
+        if (!module["meditPaste"].isUndefined() &&
+            !module["meditPaste"].isNull()) {
+            _events.push_back(
+                PasteEvent{module["meditPaste"].as<std::string>()});
+            module.set("meditPaste", val::null());
+        }
+        if (module["meditComposing"].isTrue()) {
+            return;
+        }
+        const auto text = _input["value"].as<std::string>();
+        if (text.empty()) {
+            return;
+        }
+        _input.set("value", std::string{});
+        for (auto &c : characters(text)) {
+            if (c == '\n' || c == '\r') {
+                continue; // Enter comes as a key.
+            }
+            _events.push_back(KeyEvent{Key::Text, c});
+        }
+    }
+
+    // ---- Size --------------------------------------------------------------
+
+    /// The canvas' pixels as many as it takes on the page, and the cells in
+    /// it; medit is told the new size.
+    void fit() {
+        _shouldFit = false;
+        _ratio = std::max(
+            val::global("window")["devicePixelRatio"].as<double>(), 1.0);
+        const auto cssWidth = _canvas["clientWidth"].as<double>();
+        const auto cssHeight = _canvas["clientHeight"].as<double>();
+        _canvas.set("width", static_cast<int>(std::round(cssWidth * _ratio)));
+        _canvas.set("height", static_cast<int>(std::round(cssHeight * _ratio)));
+        measureFont(); // Setting the size resets the context.
+
+        const auto width = std::max(
+            static_cast<size_t>(cssWidth * _ratio / _cellWidth), size_t{1});
+        const auto height = std::max(
+            static_cast<size_t>(cssHeight * _ratio / _cellHeight), size_t{1});
+        _lines.assign(height, FString{width, FChar{' ', 0}});
+        _shownValid = false;
+        _shouldDraw = true;
+        _events.push_back(ResizeEvent{width, height});
+    }
+
+    void fontSize(int size) {
+        _fontSize = std::clamp(size, 6, 48);
+        _shouldFit = true;
+    }
+
+    void measureFont() {
+        const auto pixels = std::round(_fontSize * _ratio);
+        _font = std::to_string(static_cast<int>(pixels)) + "px " + fontFamilies;
+        _context.set("font", _font);
+        _context.set("textBaseline", std::string{"alphabetic"});
+        // The width: the font's advance (monospaced). The height: as tall as
+        // the font's │, so that its box-drawing characters meet from row to
+        // row; the baseline where that puts the glyphs.
+        auto wide =
+            _context.call<val>("measureText", std::string{"MMMMMMMMMM"});
+        const auto advance = wide["width"].as<double>() / 10;
+        // Whole pixels a cell, and the letters spaced to it: every
+        // character of a run lands on its cell, as in a terminal.
+        _cellWidth = std::max(1.0, std::round(advance));
+        _context.set("letterSpacing",
+                     std::to_string(_cellWidth - advance) + "px");
+        auto bar = _context.call<val>("measureText", std::string{"\u2502"});
+        auto ascent = bar["actualBoundingBoxAscent"];
+        auto descent = bar["actualBoundingBoxDescent"];
+        if (ascent.isUndefined() || descent.isUndefined() ||
+            ascent.as<double>() + descent.as<double>() < pixels * 0.8) {
+            _ascent = std::round(pixels * 0.8);
+            _cellHeight = std::ceil(pixels * 1.2);
+            return;
+        }
+        // A pixel shorter than the │: it reaches into the next row (drawn
+        // after the backgrounds) rather than leaving a seam between them.
+        _ascent = std::floor(ascent.as<double>());
+        _cellHeight =
+            std::floor(ascent.as<double>() + descent.as<double>()) - 1;
+    }
+
+    // ---- Drawing -----------------------------------------------------------
+
+    const Style &style(FormatType f) const {
+        const auto index = static_cast<size_t>(f);
+        return index < _styles.size() ? _styles.at(index) : _styles.front();
+    }
+
+    double left(size_t x) const {
+        return std::round(static_cast<double>(x) * _cellWidth);
+    }
+
+    double top(size_t y) const {
+        return static_cast<double>(y) * _cellHeight;
+    }
+
+    /// The rows that changed since the last frame, and the cursor.
+    void render() {
+        if (!_shownValid || _shown.size() != _lines.size()) {
+            _shown.assign(_lines.size(), FString{});
+            _shownValid = true;
+        }
+        // The rows the cursor was and is on: drawn again around it.
+        const auto cursorMoved = _cursorX != _shownCursorX ||
+                                 _cursorY != _shownCursorY ||
+                                 _cursorStyle != _shownCursorStyle;
+        // All the backgrounds first, then all the text: a glyph that
+        // reaches into the next row (│ is a pixel taller than a cell) is not
+        // painted over by that row's background.
+        auto changed = std::vector<size_t>{};
+        for (size_t y = 0; y < _lines.size(); ++y) {
+            const auto touchesCursor =
+                cursorMoved && (y == _cursorY || y == _shownCursorY);
+            if (_lines[y] != _shown[y] || touchesCursor) {
+                changed.push_back(y);
+            }
+        }
+        for (auto y : changed) {
+            renderBackground(y, _lines[y]);
+        }
+        for (auto y : changed) {
+            renderText(y, _lines[y]);
+            _shown[y] = _lines[y];
+            if (y == _cursorY) {
+                renderCursor();
+            }
+        }
+        _shownCursorX = _cursorX;
+        _shownCursorY = _cursorY;
+        _shownCursorStyle = _cursorStyle;
+    }
+
+    void fillRect(
+        const std::string &color, double x, double y, double w, double h) {
+        _context.set("fillStyle", color);
+        _context.call<void>("fillRect", x, y, w, h);
+    }
+
+    void fillText(const std::string &color,
+                  const std::string &text,
+                  double x,
+                  double y,
+                  std::optional<double> maxWidth = {}) {
+        _context.set("fillStyle", color);
+        if (maxWidth) {
+            _context.call<void>("fillText", text, x, y, *maxWidth);
+        }
+        else {
+            _context.call<void>("fillText", text, x, y);
+        }
+    }
+
+    void renderBackground(size_t y, const FString &line) {
+        const auto rowTop = top(y);
+        // A run of one style at a time.
+        for (size_t x = 0; x < line.size();) {
+            auto end = x + 1;
+            const auto &bg = style(line.at(x).f).bg;
+            while (end < line.size() && style(line.at(end).f).bg == bg) {
+                ++end;
+            }
+            fillRect(bg, left(x), rowTop, left(end) - left(x), _cellHeight);
+            x = end;
+        }
+    }
+
+    void renderText(size_t y, const FString &line) {
+        const auto baseline = top(y) + _ascent;
+        // Text: runs of one-column characters in one style, as one string
+        // that the (monospaced) font lays out itself, so that ─ and the
+        // like meet; at most as wide as their cells, should a character come
+        // from a wider fallback font. Wide characters each over two cells.
+        for (size_t x = 0; x < line.size();) {
+            const auto &c = line.at(x).c;
+            if (c == ' ') {
+                ++x;
+                continue;
+            }
+            const auto &fg = style(line.at(x).f).fg;
+            if (charColumns(c) != 2) {
+                auto text = std::string{};
+                auto end = x;
+                while (end < line.size() && charColumns(line.at(end).c) != 2 &&
+                       line.at(end).c != ' ' &&
+                       style(line.at(end).f).fg == fg) {
+                    text += line.at(end).c.toString();
+                    ++end;
+                }
+                // The limit a pixel wide of the cells: rounding alone must
+                // not squeeze the run.
+                fillText(fg, text, left(x), baseline, left(end) - left(x) + 1);
+                x = end;
+                continue;
+            }
+            fillText(
+                fg, c.toString(), left(x), baseline, left(x + 2) - left(x));
+            x += 2;
+        }
+    }
+
+    void renderCursor() {
+        if (_cursorY >= _lines.size() || _cursorX >= _lines[_cursorY].size() ||
+            _cursorStyle == CursorStyle::Hidden) {
+            return;
+        }
+        const auto &cell = _lines[_cursorY].at(_cursorX);
+        const auto &look = style(cell.f);
+        const auto x = left(_cursorX);
+        const auto y = top(_cursorY);
+        const auto width = left(_cursorX + 1) - x;
+        switch (_cursorStyle) {
+        case CursorStyle::Beam:
+            fillRect(
+                look.fg, x, y, std::max(1.0, std::round(_ratio)), _cellHeight);
+            break;
+        case CursorStyle::Underline: {
+            const auto thickness = std::max(2.0, std::round(_cellHeight / 8));
+            fillRect(look.fg, x, y + _cellHeight - thickness, width, thickness);
+            break;
+        }
+        default: {
+            // Block: the character in the background's colour on its text's.
+            fillRect(look.fg, x, y, width, _cellHeight);
+            if (cell.c != ' ') {
+                fillText(look.bg, cell.c.toString(), x, y + _ascent, width);
+            }
+            break;
+        }
+        }
+    }
+
+    val _canvas;
+    val _context;
+    val _input = val::undefined();
+
+    int _fontSize = 14;
+    std::string _font;
+    double _ratio = 1;
+    double _cellWidth = 8;
+    double _cellHeight = 16;
+    double _ascent = 12;
+
+    std::vector<FString> _lines;
+    std::vector<FString> _shown;
+    bool _shownValid = false;
+    bool _shouldDraw = true;
+    bool _shouldFit = false;
+
+    size_t _cursorX = 0;
+    size_t _cursorY = 0;
+    size_t _shownCursorX = 0;
+    size_t _shownCursorY = 0;
+    CursorStyle _cursorStyle = CursorStyle::Block;
+    CursorStyle _shownCursorStyle = CursorStyle::Block;
+
+    std::vector<Style> _styles;
+    Palette _palette;
+    std::string _clipboard;
+
+    CallbackT _callback;
+    EventListT _events;
+    bool _buttonDown = false;
+    double _wheelPixels = 0;
+};
+
+} // namespace
+
+std::unique_ptr<IScreen> createCanvasScreen() {
+    return std::make_unique<CanvasScreen>();
+}
+
+#endif

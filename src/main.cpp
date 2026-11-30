@@ -20,11 +20,13 @@
 #include <vector>
 
 #include "screen/guiscreen.h"
+#include "screen/iframescreen.h"
 
 #ifdef __EMSCRIPTEN__
 
 #include "core/jsjobqueue.h"
 #include "core/jstimer.h"
+#include "screen/canvasscreen.h"
 #include <emscripten.h>
 
 // One thread: the browser's. The queues and the timer run on its event loop.
@@ -61,8 +63,14 @@ struct User {
          CoreEnvironment &core,
          ThreadContext &context) {
 #ifdef __EMSCRIPTEN__
-        // In a browser: the SDL screen on the page's canvas.
-        nativeScreen = createScreen();
+        // In a browser: the SDL screen on the page's canvas, or the canvas'
+        // own text drawing (--canvas).
+        if (settings.style == UiStyle::Canvas) {
+            nativeScreen = createCanvasScreen();
+        }
+        else {
+            nativeScreen = createScreen();
+        }
 #else
         if (settings.style == UiStyle::Terminal) {
             nativeScreen = std::make_unique<NCursesScreen>();
@@ -272,9 +280,9 @@ void MainData::loop() {
             mainData->guiQueue->work(false);
             for (auto &user : mainData->users) {
                 user->mainWindow->refreshScreen();
-                if (auto *gui =
-                        dynamic_cast<IGuiScreen *>(user->nativeScreen.get())) {
-                    gui->step();
+                if (auto *frames = dynamic_cast<IFrameScreen *>(
+                        user->nativeScreen.get())) {
+                    frames->step();
                 }
             }
         },

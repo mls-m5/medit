@@ -14,6 +14,7 @@ enum class UiStyle {
     FifoServer,
     TcpClient,
     TcpServer,
+    Canvas, ///< In a browser: drawn with the canvas' own text (--canvas)
 };
 
 struct Settings {
@@ -50,6 +51,7 @@ flags:
 --profiling           enable performance profiling
 --keymap vim|human    vim's modes or human mode, for this session only
 --no-welcome          no start screen when started without a file
+--canvas              in a browser: draw with the canvas' text, not SDL
 
     )_";
 
@@ -117,6 +119,9 @@ flags:
             }
             else if (arg == "--keymap" && i + 1 < args.size()) {
                 keymap = args.at(++i);
+            }
+            else if (arg == "--canvas") {
+                style = UiStyle::Canvas;
             }
             else if (arg == "--no-welcome") {
                 showWelcome = false;

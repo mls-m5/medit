@@ -182,6 +182,7 @@ if (EMSCRIPTEN)
         PRIVATE
         -sUSE_SDL=2
         -sUSE_SDL_TTF=2
+        -lembind # emscripten::val, for the canvas screen
         -sALLOW_MEMORY_GROWTH=1
         -sSTACK_SIZE=1048576
         --shell-file ${CMAKE_SOURCE_DIR}/web/shell.html
