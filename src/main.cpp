@@ -16,6 +16,7 @@
 #include "screen/bufferedscreen.h"
 #include "screen/iconnection.h"
 #include "settings.h"
+#include "text/history.h"
 #include "thinmain.h"
 #include "views/mainwindow.h"
 #include <algorithm>
@@ -173,7 +174,11 @@ struct User {
                 if (weak.expired()) {
                     return;
                 }
-                handleEvents(e);
+                {
+                    // What this user edits is theirs (undo per user)
+                    auto author = History::AuthorScope{id};
+                    handleEvents(e);
+                }
                 // Where this user is may have changed: the others show it.
                 if (!weak.expired()) {
                     mainWindow->env().core().presenceChanged(id);

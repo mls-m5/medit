@@ -144,6 +144,12 @@ only what their current editor shows.
 
 ### History
 
+Done (steps 6 and 7): `History::AuthorScope` in `main.cpp` makes the
+current user the author of every edit made while their keys are handled.
+An edit nobody typed (a reload) at the end of the history is undone first,
+by anyone, so a reload can still be taken back. The redo list for undoes
+done the ordinary way is still shared, and cleared by anyone's edit.
+
 `History::Item` gets an `author` (a `UserId`). Edits that nobody typed, such
 as reload and merge from disk, have no author and count as someone else's for
 everyone.

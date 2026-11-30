@@ -2,6 +2,7 @@
 #include "keys/event.h"
 #include "modes/insertmode.h"
 #include "script/ienvironment.h"
+#include "syntax/palette.h"
 #include "text/buffer.h"
 #include "text/cursorrangeops.h"
 #include "views/editor.h"
@@ -22,11 +23,13 @@ public:
             key.modifiers == Modifiers::Ctrl &&
             (key.symbol == 'Z' || key.symbol == 'Y')) {
             editor.buffer().history().markMajor();
-            if (key.symbol == 'Z') {
-                editor.buffer().history().undoMajor();
-            }
-            else {
-                editor.buffer().history().redoMajor();
+            const auto result = key.symbol == 'Z'
+                                    ? editor.buffer().history().undoMajor()
+                                    : editor.buffer().history().redoMajor();
+            if (result == UndoResult::Conflict) {
+                env->statusMessage(
+                    FString{"can't undo: someone changed this text since",
+                            Palette::error});
             }
             _wasWordCharacter = false;
             return true;

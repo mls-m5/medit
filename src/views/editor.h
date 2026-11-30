@@ -1,5 +1,6 @@
 #pragma once
 
+#include "text/history.h"
 #include "text/trackedposition.h"
 
 #include "keys/ikeysink.h"
@@ -41,7 +42,7 @@ public:
     void load();
 
     void undo();
-    void undoMajor();
+    UndoResult undoMajor();
     void redo();
 
     Buffer &buffer();

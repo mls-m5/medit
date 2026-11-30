@@ -4,6 +4,7 @@
 #include "modes/vim/vimmodes.h"
 #include "modes/vim/vimstate.h"
 #include "script/ienvironment.h"
+#include "syntax/palette.h"
 #include "script/indent.h"
 #include "script/standardcommands.h"
 #include "text/buffer.h"
@@ -1496,7 +1497,12 @@ bool run(std::shared_ptr<IEnvironment> env, const Parsed &command) {
             if (!start) {
                 break;
             }
-            editor.undoMajor();
+            if (editor.undoMajor() == UndoResult::Conflict) {
+                env->statusMessage(FString{"can't undo: someone changed this "
+                                           "text since",
+                                           Palette::error});
+                break;
+            }
             auto before = std::optional<Position>{};
             if (!state.undoCursors.empty()) {
                 before = state.undoCursors.back();
@@ -1516,7 +1522,12 @@ bool run(std::shared_ptr<IEnvironment> env, const Parsed &command) {
     }
     if (c == "<C-r>" || c == "U") {
         for (int i = 0; i < count; ++i) {
-            buffer.history().redoMajor();
+            if (buffer.history().redoMajor() == UndoResult::Conflict) {
+                env->statusMessage(FString{"can't redo: someone changed this "
+                                           "text since",
+                                           Palette::error});
+                break;
+            }
         }
         if (auto start = lastChangeStart(buffer)) {
             setCursor(editor, state, *start, false);

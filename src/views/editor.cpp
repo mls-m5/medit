@@ -57,8 +57,8 @@ vim::State &Editor::vimState() {
     return *_vimState;
 }
 
-void Editor::undoMajor() {
-    buffer().history().undoMajor();
+UndoResult Editor::undoMajor() {
+    return buffer().history().undoMajor();
 }
 
 void Editor::redo() {

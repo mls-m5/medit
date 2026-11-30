@@ -1,6 +1,10 @@
 #include "mls-unit-test/unittest.h"
 #include "text/buffer.h"
+#include "text/cursorops.h"
+#include "text/cursorrangeops.h"
 #include "text/history.h"
+#include <memory>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -14,6 +18,14 @@ std::vector<HistoryKind> kinds(const History &history) {
         ret.push_back(item.kind);
     }
     return ret;
+}
+
+/// A buffer with `text` and no history yet
+std::shared_ptr<Buffer> buffer(std::string text) {
+    auto buffer = std::make_shared<Buffer>();
+    buffer->text(text);
+    buffer->history().clear();
+    return buffer;
 }
 
 } // namespace history_test
@@ -153,6 +165,92 @@ TEST_CASE("edits can be tagged by what made them") {
     using K = HistoryKind;
     EXPECT_TRUE((history_test::kinds(history) ==
                  std::vector{K::Edit, K::Reload, K::Reload}));
+}
+
+TEST_CASE("each user undoes their own steps, not the others'") {
+    auto buffer = history_test::buffer("one\ntwo\n");
+    auto &history = buffer->history();
+    {
+        auto anna = History::AuthorScope{1};
+        insert(Cursor{*buffer, 0, 0}, FString{"A "});
+        history.markMajor();
+    }
+    {
+        auto bo = History::AuthorScope{2};
+        insert(Cursor{*buffer, 0, 1}, FString{"B "});
+        history.markMajor();
+    }
+    EXPECT_EQ(buffer->text(), "A one\nB two\n");
+
+    auto anna = History::AuthorScope{1};
+    EXPECT(history.undoMajor() == UndoResult::Done);
+    EXPECT_EQ(buffer->text(), "one\nB two\n"); // Bo's stays
+    EXPECT(history.undoMajor() == UndoResult::Nothing);
+
+    EXPECT(history.redoMajor() == UndoResult::Done);
+    EXPECT_EQ(buffer->text(), "A one\nB two\n");
+}
+
+TEST_CASE("an undo that the others' edits overlap is refused") {
+    auto buffer = history_test::buffer("x\n");
+    auto &history = buffer->history();
+    {
+        auto anna = History::AuthorScope{1};
+        insert(Cursor{*buffer, 0, 0}, FString{"hello "});
+        history.markMajor();
+    }
+    {
+        auto bo = History::AuthorScope{2};
+        erase(CursorRange{*buffer, {3, 0}, {5, 0}}); // "lo" of hello
+        history.markMajor();
+    }
+    const auto before = buffer->text();
+    auto anna = History::AuthorScope{1};
+    EXPECT(history.undoMajor() == UndoResult::Conflict);
+    EXPECT_EQ(buffer->text(), before); // Nothing changed
+}
+
+TEST_CASE("one user's step stays one with others' edits in between") {
+    // A vim insert: typed in pieces, ended by one markMajor
+    auto buffer = history_test::buffer("abc\n");
+    auto &history = buffer->history();
+    {
+        auto anna = History::AuthorScope{1};
+        insert(Cursor{*buffer, 0, 0}, FString{"x"});
+    }
+    {
+        auto bo = History::AuthorScope{2};
+        insert(Cursor{*buffer, 4, 0}, FString{"!"});
+        history.markMajor();
+    }
+    {
+        auto anna = History::AuthorScope{1};
+        insert(Cursor{*buffer, 1, 0}, FString{"y"});
+        history.markMajor();
+    }
+    EXPECT_EQ(buffer->text(), "xyabc!\n");
+    auto anna = History::AuthorScope{1};
+    EXPECT(history.undoMajor() == UndoResult::Done);
+    EXPECT_EQ(buffer->text(), "abc!\n");
+}
+
+TEST_CASE("alone, undo is as before, and a reload at the end goes first") {
+    auto buffer = history_test::buffer("abc\n");
+    auto &history = buffer->history();
+    {
+        auto anna = History::AuthorScope{1};
+        insert(Cursor{*buffer, 0, 0}, FString{"x"});
+        history.markMajor();
+    }
+    // A change from disk: nobody's
+    insert(Cursor{*buffer, 0, 1}, FString{"from disk\n"});
+    history.markMajor();
+
+    auto anna = History::AuthorScope{1};
+    EXPECT(history.undoMajor() == UndoResult::Done);
+    EXPECT_EQ(buffer->text(), "xabc\n"); // The reload first
+    EXPECT(history.undoMajor() == UndoResult::Done);
+    EXPECT_EQ(buffer->text(), "abc\n");
 }
 
 TEST_SUIT_END
