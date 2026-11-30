@@ -517,4 +517,26 @@ TEST_CASE("Enter after { closes it in human mode too") {
     EXPECT_EQ(f.text(), "main() {\n    go();\n}\n");
 }
 
+TEST_CASE("another editor's cursor follows edits to the same buffer") {
+    editing_keys_test::Fixture f{"one\ntwo\nthree\n"};
+    StandardCommands::get().namedCommands.at("split_editor").f(f.window._env);
+    ASSERT_EQ(f.window._editors.size(), 2u);
+    auto &first = *f.window._editors.at(0);
+    auto &second = *f.window._editors.at(1);
+    ASSERT_EQ(&first.buffer(), &second.buffer());
+    second.cursor(Cursor{second.buffer(), 2, 2}); // On the r of "three"
+
+    // Lines and text added above it and before it on its line.
+    first.cursor(Cursor{first.buffer(), 0, 0});
+    insert(Cursor{first.buffer(), 0, 0}, FString{"new\n"});
+    insert(Cursor{first.buffer(), 0, 3}, FString{"ab"});
+    EXPECT_EQ(second.cursor().pos(), (Position{4, 3}));
+    EXPECT_EQ(second.buffer().lineAt(3), FString{"abthree"});
+
+    // Its line removed above it: it moves up with the text.
+    erase(CursorRange{Cursor{first.buffer(), 0, 0},
+                      Cursor{first.buffer(), 0, 1}});
+    EXPECT_EQ(second.cursor().pos(), (Position{4, 2}));
+}
+
 TEST_SUIT_END
