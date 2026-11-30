@@ -1,132 +1,259 @@
 #include "meditlog.h"
 #include "core/logtype.h"
+#include <algorithm>
+#include <deque>
 #include <iostream>
+#include <map>
+#include <memory>
 #include <mutex>
-#include <queue>
 #include <streambuf>
 #include <string>
 
 namespace {
 
-class CustomStreamBuf : public std::streambuf {
-private:
-    std::string currentString;
-    LogType type;
+/// A stream buffer whose lines become messages on a channel
+class ChannelStreamBuf : public std::streambuf {
+public:
+    ChannelStreamBuf(std::string_view channel, LogLevel level)
+        : _channel{channel}
+        , _level{level} {}
 
 protected:
     int_type overflow(int_type ch) override {
         if (ch != traits_type::eof()) {
-            currentString += static_cast<char>(ch);
+            _line += static_cast<char>(ch);
             if (ch == '\n') {
-                impl::logInternal(type, currentString);
-                currentString.clear();
+                flushLine();
             }
         }
         return ch;
     }
 
     int sync() override {
-        if (!currentString.empty()) {
-            impl::logInternal(type, currentString);
-            currentString.clear();
+        if (!_line.empty()) {
+            flushLine();
         }
         return 0;
     }
 
-public:
-    CustomStreamBuf(LogType type)
-        : type{type} {}
-
-    ~CustomStreamBuf() override {
-        // Ensure everything is flushed
-        CustomStreamBuf::sync();
+private:
+    void flushLine() {
+        logMessage({.channel = _channel, .level = _level, .text = _line});
+        _line.clear();
     }
+
+    std::string _channel;
+    LogLevel _level;
+    std::string _line;
 };
 
-class MeditLog {
+class Log {
 public:
-    ~MeditLog() {
-        // If the program is closed without the text being printed
-        while (!loggedText.empty()) {
-            auto lock = std::unique_lock{_mutex};
-
-            std::cout << loggedText.front().second << "\n";
-            loggedText.pop();
+    ~Log() {
+        // std::cout and std::cerr must not go on into the buffers below.
+        if (originalOut) {
+            std::cout.rdbuf(originalOut);
+        }
+        if (originalError) {
+            std::cerr.rdbuf(originalError);
+        }
+        // Messages no sink took: on the terminal, as nothing else will
+        // show them.
+        for (auto &message : _waiting) {
+            writeToTerminal(message);
         }
     }
 
-    void log(LogType type, std::string text) {
-        auto lock = std::unique_lock{_mutex};
-
-        if (!_callback) {
-            loggedText.push({type, std::move(text)});
-            return;
-        }
-
-        _callback(type, text);
-    }
-
-    static MeditLog &instance() {
-        static MeditLog log;
+    static Log &instance() {
+        static Log log;
         return log;
     }
 
-    std::queue<std::pair<LogType, std::string>> loggedText;
-
-    void subscribe(std::function<void(LogType, std::string_view)> callback) {
-        _callback = callback;
-
-        // Flush the cached text
-        while (!loggedText.empty()) {
-            auto lock = std::unique_lock{_mutex};
-
-            _callback(loggedText.front().first, loggedText.front().second);
-            loggedText.pop();
+    void log(LogMessage message) {
+        auto sinks = std::vector<std::shared_ptr<LogSink>>{};
+        {
+            auto lock = std::lock_guard{_mutex};
+            if (_sinks.empty()) {
+                _waiting.push_back(std::move(message));
+                if (_waiting.size() > maxWaiting) {
+                    _waiting.pop_front();
+                }
+                return;
+            }
+            for (auto &[id, entry] : _sinks) {
+                if (entry.first.matches(message)) {
+                    sinks.push_back(entry.second);
+                }
+            }
+        }
+        // Not under the lock: a sink may log.
+        for (auto &sink : sinks) {
+            (*sink)(message);
         }
     }
 
-    void unsubscribe() {
-        _callback = {};
+    size_t add(LogFilter filter, LogSink sink) {
+        auto shared = std::make_shared<LogSink>(std::move(sink));
+        auto taken = std::vector<LogMessage>{};
+        size_t id = 0;
+        {
+            auto lock = std::lock_guard{_mutex};
+            id = ++_lastId;
+            auto it = std::stable_partition(
+                _waiting.begin(), _waiting.end(), [&](const auto &message) {
+                    return !filter.matches(message);
+                });
+            taken.assign(std::make_move_iterator(it),
+                         std::make_move_iterator(_waiting.end()));
+            _waiting.erase(it, _waiting.end());
+            _sinks.emplace(id, std::pair{std::move(filter), shared});
+        }
+        for (auto &message : taken) {
+            (*shared)(message);
+        }
+        return id;
     }
 
-    std::function<void(LogType, std::string_view)> _callback;
-    std::mutex _mutex;
+    void remove(size_t id) {
+        auto lock = std::lock_guard{_mutex};
+        _sinks.erase(id);
+    }
 
-    CustomStreamBuf buf{LogType::Info};
-    CustomStreamBuf errorBuf{LogType::Error};
-    std::streambuf *originalBuf = nullptr;
-    std::streambuf *originalErrorBuf = nullptr;
+    /// The process's stderr before any redirection: set at the first use,
+    /// which is before subscribeToLog changes std::cerr.
+    std::streambuf *terminalBuffer() {
+        return _terminalBuffer;
+    }
+
+    void writeToTerminal(const LogMessage &message) {
+        auto lock = std::lock_guard{_terminalMutex};
+        auto out = std::ostream{_terminalBuffer};
+        out << "medit: " << message.text;
+        if (message.text.empty() || message.text.back() != '\n') {
+            out << '\n';
+        }
+        out.flush();
+    }
+
+    ChannelStreamBuf outBuffer{Channel::out, LogLevel::info};
+    ChannelStreamBuf errorBuffer{Channel::err, LogLevel::error};
+    std::streambuf *originalOut = nullptr;
+    std::streambuf *originalError = nullptr;
+    size_t legacySink = 0;
+
+private:
+    /// Kept for a sink that comes later; the oldest are dropped
+    static constexpr size_t maxWaiting = 1000;
+
+    std::mutex _mutex;
+    std::map<size_t, std::pair<LogFilter, std::shared_ptr<LogSink>>> _sinks;
+    std::deque<LogMessage> _waiting;
+    size_t _lastId = 0;
+
+    std::mutex _terminalMutex;
+    std::streambuf *_terminalBuffer = std::cerr.rdbuf();
 };
+
+LogType legacyType(const LogMessage &message) {
+    if (message.channel == Channel::status) {
+        return LogType::StatusMessage;
+    }
+    return message.level >= LogLevel::error ? LogType::Error : LogType::Info;
+}
 
 } // namespace
 
-void impl::logInternal(LogType type, std::string text) {
-    if (type == LogType::StatusMessage) {
-        for (auto &c : text) {
-            if (c == '\n') {
-                c = ' ';
-            }
-        }
+bool LogFilter::matches(const LogMessage &message) const {
+    if (message.level < lowest) {
+        return false;
     }
-    MeditLog::instance().log(type, std::move(text));
+    if (user && message.user && *user != *message.user) {
+        return false;
+    }
+    return channels.empty() ||
+           std::find(channels.begin(), channels.end(), message.channel) !=
+               channels.end();
+}
+
+size_t addLogSink(LogFilter filter, LogSink sink) {
+    return Log::instance().add(std::move(filter), std::move(sink));
+}
+
+void removeLogSink(size_t id) {
+    Log::instance().remove(id);
+}
+
+void logMessage(LogMessage message) {
+    Log::instance().log(std::move(message));
+}
+
+LogLine::LogLine(std::string_view channel, LogLevel level) {
+    _message.channel = channel;
+    _message.level = level;
+}
+
+LogLine::~LogLine() {
+    _message.text = std::move(_text).str();
+    logMessage(std::move(_message));
+}
+
+std::ostream &terminalStream() {
+    static auto stream = std::ostream{Log::instance().terminalBuffer()};
+    return stream;
+}
+
+LogSink terminalSink() {
+    return [](const LogMessage &message) {
+        Log::instance().writeToTerminal(message);
+    };
+}
+
+void impl::logInternal(LogType type, std::string text) {
+    auto message = LogMessage{.channel = std::string{Channel::editor},
+                              .level = LogLevel::info,
+                              .text = std::move(text)};
+    if (type == LogType::StatusMessage) {
+        message.channel = Channel::status;
+        std::replace(message.text.begin(), message.text.end(), '\n', ' ');
+    }
+    if (type == LogType::Error) {
+        message.level = LogLevel::error;
+    }
+    logMessage(std::move(message));
 }
 
 void subscribeToLog(std::function<void(LogType, std::string_view)> callback) {
-    auto &instance = MeditLog::instance();
-    instance.originalBuf = std::cout.rdbuf();
-    std::cout.rdbuf(&instance.buf);
-    instance.originalErrorBuf = std::cerr.rdbuf();
-    std::cerr.rdbuf(&instance.errorBuf);
-    instance.subscribe(callback);
+    auto &log = Log::instance();
+    unsubscribeToLog();
+    log.originalOut = std::cout.rdbuf(&log.outBuffer);
+    log.originalError = std::cerr.rdbuf(&log.errorBuffer);
+    auto filter = LogFilter{.channels = {std::string{Channel::editor},
+                                         std::string{Channel::status},
+                                         std::string{Channel::build},
+                                         std::string{Channel::lsp},
+                                         std::string{Channel::git},
+                                         std::string{Channel::debugger},
+                                         std::string{Channel::out},
+                                         std::string{Channel::err}}};
+    log.legacySink =
+        addLogSink(std::move(filter),
+                   [callback = std::move(callback)](const LogMessage &message) {
+                       callback(legacyType(message), message.text);
+                   });
 }
 
 void unsubscribeToLog() {
-    auto &instance = MeditLog::instance();
-    instance.unsubscribe();
-    if (instance.originalBuf) {
-        std::cout.rdbuf(instance.originalBuf);
+    auto &log = Log::instance();
+    if (log.legacySink) {
+        removeLogSink(log.legacySink);
+        log.legacySink = 0;
     }
-    if (instance.originalErrorBuf) {
-        std::cerr.rdbuf(instance.originalErrorBuf);
+    if (log.originalOut) {
+        std::cout.rdbuf(log.originalOut);
+        log.originalOut = nullptr;
+    }
+    if (log.originalError) {
+        std::cerr.rdbuf(log.originalError);
+        log.originalError = nullptr;
     }
 }

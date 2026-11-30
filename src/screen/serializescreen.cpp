@@ -1,5 +1,6 @@
 #include "serializescreen.h"
 #include "core/inarchive.h"
+#include "core/meditlog.h"
 #include "core/outarchive.h"
 #include "core/profiler.h"
 #include "syntax/palette.h"
@@ -186,8 +187,8 @@ void SerializeScreen::receive(std::string_view str) {
         handle(str);
     }
     catch (const std::exception &e) {
-        std::cerr << "medit: a client sent a message that can't be read: "
-                  << e.what() << "\n";
+        log(Channel::server, LogLevel::warning)
+            << "a client sent a message that can't be read: " << e.what();
     }
 }
 

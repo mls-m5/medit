@@ -1,9 +1,9 @@
 #include "tcpconnection.h"
+#include "core/meditlog.h"
 #include "core/threadname.h"
 #include <boost/asio/connect.hpp>
 #include <boost/asio/read.hpp>
 #include <boost/asio/write.hpp>
-#include <cstdio>
 #include <cstring>
 
 using namespace boost::asio;
@@ -131,7 +131,8 @@ void TcpConnection::write(std::string_view str) {
             return;
         }
     }
-    std::fputs("medit: a connection does not keep up; it is closed\n", stderr);
+    log(Channel::server, LogLevel::warning)
+        << "a connection does not keep up; it is closed";
     shutdown();
 }
 

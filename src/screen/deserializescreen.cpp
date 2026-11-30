@@ -1,5 +1,6 @@
 #include "deserializescreen.h"
 #include "core/inarchive.h"
+#include "core/meditlog.h"
 #include "core/outarchive.h"
 #include "core/profiler.h"
 #include "screen/cursorstyle.h"
@@ -43,8 +44,8 @@ void DeserializeScreen::write(std::string_view data) {
         handle(data);
     }
     catch (const std::exception &e) {
-        std::cerr << "medit: a message from the server can't be read: "
-                  << e.what() << "\n";
+        log(Channel::server, LogLevel::warning)
+            << "a message from the server can't be read: " << e.what();
     }
 }
 

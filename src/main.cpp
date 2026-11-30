@@ -2,10 +2,12 @@
 #include "core/context.h"
 #include "core/coreenvironment.h"
 #include "core/jobqueue.h"
+#include "core/meditlog.h"
 #include "core/os.h"
 #include "core/profiler.h"
 #include "core/threadname.h"
 #include "core/timer.h"
+#include "core/version.h"
 #include "files/config.h"
 #include "files/project.h"
 #include "registerdefaultplugins.h"
@@ -13,7 +15,6 @@
 #include "settings.h"
 #include "thinmain.h"
 #include "views/mainwindow.h"
-#include <cstdio>
 #include <exception>
 #include <filesystem>
 #include <iostream>
@@ -58,13 +59,6 @@ namespace {
 /// Called when a user leaves: their id, and whether they quit (rather than
 /// their connection dropping).
 using LeaveT = std::function<void(size_t id, bool quit)>;
-
-/// To the terminal the server runs in: std::cout and std::cerr go to the
-/// editor's log (see meditlog.cpp).
-void serverLog(const std::string &text) {
-    std::fputs(("medit: " + text + "\n").c_str(), stderr);
-    std::fflush(stderr);
-}
 
 struct User {
     std::shared_ptr<IScreen> nativeScreen;
@@ -291,10 +285,17 @@ void MainData::start(const Settings &settings) {
         server = std::make_unique<TcpServer>(settings.address, settings.port);
 
         isServer = true;
+        // The server's messages, and medit's errors, in its terminal
+        addLogSink({.channels = {std::string{Channel::server}}},
+                   terminalSink());
+        addLogSink({.channels = {std::string{Channel::editor}},
+                    .lowest = LogLevel::error},
+                   terminalSink());
         keepRunning = settings.keepRunning;
         linger = settings.linger;
-        serverLog("listening on " + settings.address + ":" +
-                  std::to_string(settings.port));
+        log(Channel::server)
+            << "medit " << meditVersion().text() << " listening on "
+            << settings.address << ":" << settings.port;
         server->accept([this, settings](std::shared_ptr<IConnection> conn) {
             guiQueue->addTask([this, conn, settings] {
                 users.push_back(std::make_unique<User>(
@@ -304,9 +305,8 @@ void MainData::start(const Settings &settings) {
                     *context,
                     ++lastUserId,
                     [this](size_t id, bool quit) { leave(id, quit); }));
-                serverLog("user " + std::to_string(lastUserId) +
-                          " connected (" + std::to_string(users.size()) +
-                          " in all)");
+                log(Channel::server) << "user " << lastUserId << " connected ("
+                                     << users.size() << " in all)";
             });
         });
     }
@@ -330,9 +330,9 @@ void MainData::leave(size_t id, bool quit) {
             return; // Already gone: it quit, then its connection closed
         }
         if (isServer) {
-            serverLog("user " + std::to_string(id) +
-                      (quit ? " quit" : " disconnected") + " (" +
-                      std::to_string(users.size()) + " left)");
+            log(Channel::server)
+                << "user " << id << (quit ? " quit" : " disconnected") << " ("
+                << users.size() << " left)";
         }
         if (!users.empty() || keepRunning) {
             return;
@@ -345,7 +345,7 @@ void MainData::leave(size_t id, bool quit) {
         timer->setTimeout(linger, [this] {
             guiQueue->addTask([this] {
                 if (users.empty()) {
-                    serverLog("nobody came back; stopping");
+                    log(Channel::server) << "nobody came back; stopping";
                     quitMedit(*context);
                 }
             });
