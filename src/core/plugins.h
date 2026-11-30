@@ -53,6 +53,11 @@ private:
     }
 
 public:
+    /// Lets go of every plugin
+    void clear() {
+        std::apply([](auto &...list) { (list.clear(), ...); }, lists);
+    }
+
     /// Create a plugin and add it to all matching lists
     template <typename T, typename... Args>
     void createPlugin(Args &&...args) {
