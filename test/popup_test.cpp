@@ -7,6 +7,7 @@
 #include "views/popup.h"
 #include "views/quicklistcontrol.h"
 #include "views/view.h"
+#include <algorithm>
 #include <string>
 #include <vector>
 
@@ -289,6 +290,21 @@ TEST_CASE("vim's ? searches backwards and Escape puts the cursor back") {
     f.key({Key::Escape});
     EXPECT_EQ(f.window.popup(), nullptr);
     EXPECT_EQ(editor.cursor().pos(), (Position{0, 2}));
+}
+
+TEST_CASE("the palette leaves out commands that only make sense from a key") {
+    popup_test::PopupFixture f;
+    f.key({Key::KeyCombination, 'P', Modifiers::Ctrl});
+    auto values = f.window._commandPalette->shownValues();
+    auto has = [&](const std::string &name) {
+        return std::find(values.begin(), values.end(), name) != values.end();
+    };
+    EXPECT_FALSE(has("split"));
+    EXPECT_FALSE(has("close_brace"));
+    EXPECT_FALSE(has("left"));
+    EXPECT_TRUE(has("command_palette"));
+    EXPECT_TRUE(has("save"));
+    f.key({Key::Escape});
 }
 
 TEST_CASE("the palette is shown in a popup and closes with it") {

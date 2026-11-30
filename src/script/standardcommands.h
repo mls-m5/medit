@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <vector>
 
 // This list should contain only core commands, the rest is registered through
@@ -152,6 +153,10 @@ struct StandardCommands {
     std::string shortcutDescription(const std::string &name) const;
 
     std::unordered_map<std::string, std::vector<KeyEvent>> shortcuts;
+
+    /// Commands that only make sense from their key (a cursor move, typing
+    /// a character, a new line): not in the command palette.
+    std::unordered_set<std::string> keyOnly;
 };
 
 #undef STD_DEF

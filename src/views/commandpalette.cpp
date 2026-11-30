@@ -10,6 +10,9 @@ CommandPalette::CommandPalette(IView *parent, StandardCommands &commands)
 QuickList::PopulateRetT CommandPalette::populate() const {
     auto ret = PopulateRetT{};
     for (auto &c : _commands.namedCommands) {
+        if (_commands.keyOnly.contains(c.first)) {
+            continue; // Run from their keys only.
+        }
         auto str = c.first;
         std::replace(str.begin(), str.end(), '_', ' ');
         ret.push_back({

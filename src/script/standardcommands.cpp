@@ -801,6 +801,14 @@ StandardCommands create() {
 #undef REPEAT
 #undef REPEAT_M1
 
+    // Building blocks for keys, not for the palette.
+    commands.keyOnly = {
+        "left",        "right",       "up",          "down",
+        "home",        "end",         "page_up",     "page_down",
+        "insert",      "backspace",   "erase",       "erase_before_word",
+        "erase_after", "split",       "close_brace", "copy_indentation",
+        "normal_mode", "insert_mode", "escape",      "follow_or_down",
+    };
     return commands;
 }
 
