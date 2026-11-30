@@ -116,6 +116,9 @@ struct User {
         });
 
         mainWindow = std::make_shared<MainWindow>(core, *screen, context);
+        if (!settings.keymap.empty()) {
+            mainWindow->keymapOverride(settings.keymap);
+        }
 
         if (settings.file.empty()) {
             mainWindow->updateLocatorBuffer();

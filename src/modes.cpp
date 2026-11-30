@@ -1,3 +1,4 @@
+#include "modes/humanmode.cpp"
 #include "modes/insertmode.cpp"
 #include "modes/mode.cpp"
 #include "modes/normalmode.cpp"

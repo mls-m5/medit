@@ -22,6 +22,10 @@ struct Settings {
     int port = 4304;
     std::string address = "localhost";
     bool enablePerformanceProfiling = false;
+    /// --keymap: "vim" or "human" for this session, whatever the settings say.
+    std::string keymap;
+    /// --no-welcome: no start screen when started without a file.
+    bool showWelcome = true;
 
     static constexpr auto helpStr = R"_(
 medit text editor
@@ -44,6 +48,8 @@ flags:
 --port -p <port>      set port number for tcp connection
 --addr <address>      set the ip address to remote server
 --profiling           enable performance profiling
+--keymap vim|human    vim's modes or human mode, for this session only
+--no-welcome          no start screen when started without a file
 
     )_";
 
@@ -108,6 +114,12 @@ flags:
             }
             else if (arg == "--profiling") {
                 enablePerformanceProfiling = true;
+            }
+            else if (arg == "--keymap" && i + 1 < args.size()) {
+                keymap = args.at(++i);
+            }
+            else if (arg == "--no-welcome") {
+                showWelcome = false;
             }
             else if (arg == "--help" || arg == "-h") {
                 std::cout << helpStr << std::endl;

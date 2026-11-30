@@ -89,6 +89,14 @@ struct MainWindow : public Window {
     std::optional<size_t> _appliedTabWidth;
     std::optional<std::string> _appliedVerticalMovement;
     std::optional<std::string> _appliedGitBlame;
+    std::optional<std::string> _appliedKeymap;
+    std::optional<std::string> _keymapOverride;
+    /// Until when the bottom row says how to get vim back (human mode).
+    std::chrono::steady_clock::time_point _humanHintUntil;
+    /// How long that hint shows; shorter in tests.
+    std::chrono::milliseconds _humanHintDuration{8000};
+    /// Human mode or vim's modes in every editor, from now on.
+    void applyKeymap(bool human);
     bool _gitBlame = false; ///< In the status line (git_blame)
 
     /// A drag that started on a divider.
@@ -346,6 +354,11 @@ struct MainWindow : public Window {
     /// Shows who changed the cursor's line in the status line, or not; kept
     /// in the global settings ("git_blame").
     void toggleGitBlame();
+    /// Vim's modes or human mode ("keymap"), kept in the global settings.
+    void switchVimMode();
+    /// The keymap for this session whatever the settings say (--keymap,
+    /// ?vim=false in the browser): "vim" or "human".
+    void keymapOverride(std::string keymap);
 
     /// close_split (close_editor): closes the current split; the others get
     /// its room. @return false if it is the only one

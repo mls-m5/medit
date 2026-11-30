@@ -90,6 +90,22 @@ std::vector<SettingInfo> createSchema() {
     };
     ret.push_back(std::move(movement));
 
+    auto keymap = SettingInfo{};
+    keymap.key = "keymap";
+    keymap.section = "Editor";
+    keymap.type = SettingInfo::Type::Choice;
+    keymap.defaultValue = "vim";
+    keymap.choices = {"vim", "human"};
+    keymap.description = "vim: vim's modes (normal, insert, visual). human: "
+                         "typing types, as in an ordinary editor; medit's "
+                         "shortcuts work in both. Also switch_vim_mode.";
+    keymap.global = true;
+    keymap.set = [](ProjectSettings &settings, const std::string &value) {
+        settings.keymap = value;
+        return std::string{};
+    };
+    ret.push_back(std::move(keymap));
+
     auto ctrlKeys = SettingInfo{};
     ctrlKeys.key = "ctrl_keys";
     ctrlKeys.section = "Editor";

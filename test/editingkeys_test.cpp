@@ -1,11 +1,16 @@
+#include "files/config.h"
 #include "mls-unit-test/unittest.h"
+#include "modes/humanmode.h"
 #include "plugin/markdowntools.h"
 #include "script/indent.h"
 #include "script/standardcommands.h"
 #include "text/buffer.h"
 #include "views/editor.h"
 #include "views/findbar.h"
+#include <fstream>
+#include <iterator>
 #include <string>
+#include <thread>
 
 namespace editing_keys_test {
 
@@ -195,6 +200,78 @@ TEST_CASE("Ctrl+F starts with the word under the cursor, vim's / empty") {
     ASSERT_NE(bar, nullptr);
     EXPECT_EQ(bar->query(), "");
     f.key({Key::Escape});
+}
+
+TEST_CASE("switch_vim_mode switches to human mode and back, kept globally") {
+    editing_keys_test::Fixture f{"abc\n"};
+    // Not left on for the other tests.
+    struct Reset {
+        ~Reset() {
+            humanKeymap(false);
+        }
+    } reset;
+    auto run = [&](const char *name) {
+        StandardCommands::get().namedCommands.at(name).f(f.window._env);
+    };
+    run("switch_vim_mode");
+    EXPECT_EQ(static_cast<std::string>(f.editor.mode().name()), "human");
+    f.type("dd"); // Typed, not vim's dd
+    EXPECT_EQ(f.text(), "ddabc\n");
+    f.key({Key::Escape}); // Stays in human mode
+    EXPECT_EQ(static_cast<std::string>(f.editor.mode().name()), "human");
+    auto global = std::ifstream{globalSettingsPath()};
+    auto content = std::string{std::istreambuf_iterator<char>{global}, {}};
+    EXPECT_NE(content.find("\"human\""), std::string::npos);
+
+    run("switch_vim_mode");
+    EXPECT_EQ(static_cast<std::string>(f.editor.mode().name()), "normal");
+    f.type("x"); // vim's x again: the a under the cursor
+    EXPECT_EQ(f.text(), "ddbc\n");
+}
+
+TEST_CASE("human mode undoes a word at a time") {
+    editing_keys_test::Fixture f{"\n"};
+    struct Reset {
+        ~Reset() {
+            humanKeymap(false);
+        }
+    } reset;
+    f.window.keymapOverride("human");
+    f.type("one two");
+    EXPECT_EQ(f.text(), "one two\n");
+    f.key({Key::KeyCombination, 'Z', Modifiers::Ctrl});
+    EXPECT_EQ(f.text(), "one \n");
+    f.key({Key::KeyCombination, 'Z', Modifiers::Ctrl});
+    EXPECT_EQ(f.text(), "one\n");
+    f.key({Key::KeyCombination, 'Y', Modifiers::Ctrl});
+    EXPECT_EQ(f.text(), "one \n");
+}
+
+TEST_CASE("the bottom row says how to get vim back, for a while") {
+    editing_keys_test::Fixture f{"\n"};
+    struct Reset {
+        ~Reset() {
+            humanKeymap(false);
+        }
+    } reset;
+    f.window._humanHintDuration = std::chrono::milliseconds{50};
+    f.window.keymapOverride("human");
+    auto status = std::string{};
+    f.screen.mock_draw_3.nice();
+    f.screen.mock_cursorStyle_1.nice();
+    f.screen.mock_draw_3.onCall([&](size_t, size_t y, FStringView text) {
+        if (y == f.window.height() - 1) {
+            status += static_cast<std::string>(FString{text});
+        }
+    });
+    f.window.draw(f.screen);
+    EXPECT_NE(status.find("human mode"), std::string::npos);
+    EXPECT_NE(status.find("switch vim mode"), std::string::npos);
+    std::this_thread::sleep_for(std::chrono::milliseconds{80});
+    status.clear();
+    f.window.draw(f.screen);
+    EXPECT_NE(status.find("human mode"), std::string::npos);
+    EXPECT_EQ(status.find("switch vim mode"), std::string::npos);
 }
 
 TEST_SUIT_END

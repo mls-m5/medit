@@ -3,8 +3,10 @@
 Status: being implemented. Done: the parser (`src/modes/vim/vimparser`),
 the engine (`vimengine`), normal, insert and visual mode on them
 (`vimmodes`), the vim state per editor. Of the 1483 generated cases, 4
-differ now (677 before). Not yet: step 0's modes made once per editor (the
-state already is per editor), `keymap` and the clipboard setting, Ctrl+Q
+differ now (677 before). `"keymap": "human"` (or `switch_vim_mode`,
+`--keymap human`) gives human mode instead: typing types, one undo step per
+word (`src/modes/humanmode`). Not yet: step 0's modes made once per editor (the
+state already is per editor), the clipboard setting, Ctrl+Q
 blocks, `d/foo<cr>` (an operator with a search), macros, `=`, the command
 line.
 

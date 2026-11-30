@@ -13,8 +13,10 @@
 #include "files/settingsschema.h"
 #include "files/unsavablefile.h"
 #include "main.h"
+#include "modes/humanmode.h"
 #include "modes/insertmode.h"
 #include "modes/mode.h"
+#include "modes/normalmode.h"
 #include "modes/vim/vimstate.h"
 #include "navigation/inavigation.h"
 #include "screen/iscreen.h"
@@ -117,6 +119,7 @@ StaticCommandRegister MainWindowReg{{
     {"toggle_sidebar", [](auto &&env) { env->mainWindow().toggleSidebar(); }},
     {"toggle_git_blame",
      [](auto &&env) { env->mainWindow().toggleGitBlame(); }},
+    {"switch_vim_mode", [](auto &&env) { env->mainWindow().switchVimMode(); }},
     {"resize_panels",
      [](auto &&env) { env->mainWindow().startResizingPanels(); }},
     {"toggle_vertical_movement",
@@ -1409,8 +1412,15 @@ void MainWindow::draw(IScreen &screen) {
 
     if (height() > 0 && width() > 0) {
         auto &editor = _editors.at(_currentEditor);
-        auto statusMessage =
-            FString{" - " + std::string{editor->mode().name()} + " - "};
+        const auto modeName = std::string{editor->mode().name()};
+        auto statusMessage = FString{
+            " - " + (modeName == "human" ? "human mode" : modeName) + " - "};
+        // For a while after human mode starts: how to get vim back.
+        if (modeName == "human" &&
+            std::chrono::steady_clock::now() < _humanHintUntil) {
+            statusMessage += FString{"use switch vim mode to enable vim  ",
+                                     Palette::comment};
+        }
         // Until it is saved, also after the message is gone.
         if (auto problems = saveProblems(); !problems.empty()) {
             statusMessage += FString{problems, Palette::error};
@@ -2009,6 +2019,17 @@ void MainWindow::applyEditorSettings() {
         }
         _verticalByColumn = value != "character";
     }
+    if (const auto &keymap =
+            _keymapOverride ? *_keymapOverride : settings.keymap;
+        !_appliedKeymap || *_appliedKeymap != keymap) {
+        _appliedKeymap = keymap;
+        if (!keymap.empty() && keymap != "vim" && keymap != "human") {
+            statusMessage(
+                FString{"keymap should be \"vim\" or \"human\", not \"" +
+                        keymap + "\""});
+        }
+        applyKeymap(keymap == "human");
+    }
     if (!_appliedGitBlame || *_appliedGitBlame != settings.gitBlame) {
         _appliedGitBlame = settings.gitBlame;
         _gitBlame = settings.gitBlame == "on";
@@ -2062,6 +2083,49 @@ std::string MainWindow::keepGlobalSetting(std::string_view key,
         }
     }
     return {};
+}
+
+void MainWindow::applyKeymap(bool human) {
+    const auto changed = human != isHumanKeymap();
+    humanKeymap(human);
+    if (human) {
+        _humanHintUntil = std::chrono::steady_clock::now() + _humanHintDuration;
+        // Drawn again without the hint when its time is up.
+        auto &context = _env->context();
+        context.timer().setTimeout(
+            _humanHintDuration,
+            [gui = &context.guiQueue(), alive = std::weak_ptr{_alive}, this] {
+                gui->addTask([alive, this] {
+                    if (!alive.expired()) {
+                        triggerRedraw();
+                    }
+                });
+            });
+    }
+    if (!changed) {
+        return;
+    }
+    for (auto &editor : _editors) {
+        editor->mode(createNormalMode());
+    }
+    triggerRedraw();
+}
+
+void MainWindow::switchVimMode() {
+    const auto human = !isHumanKeymap();
+    _keymapOverride.reset();
+    _appliedKeymap = human ? "human" : "vim";
+    applyKeymap(human);
+    auto message =
+        std::string{human ? "human mode: typing types"
+                          : "vim mode: i to type, Escape for commands"};
+    message += keepGlobalSetting("keymap", human ? "human" : "vim");
+    statusMessage(FString{message});
+}
+
+void MainWindow::keymapOverride(std::string keymap) {
+    _keymapOverride = std::move(keymap);
+    applyEditorSettings();
 }
 
 void MainWindow::toggleGitBlame() {

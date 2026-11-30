@@ -2,6 +2,7 @@
 
 #include "normalmode.h"
 #include "keys/bufferkeymap.h"
+#include "modes/humanmode.h"
 #include "modes/mode.h"
 #include "modes/parentmode.h"
 #include "modes/vim/vimmodes.h"
@@ -13,7 +14,11 @@
 #include <memory>
 
 std::shared_ptr<IMode> createNormalMode() {
-    // Vim's normal mode on the parser and the engine (docs/vim-review.md).
+    // The mode editors are in: human mode with "keymap": "human", else vim's
+    // normal mode on the parser and the engine (docs/vim-review.md).
+    if (isHumanKeymap()) {
+        return createHumanMode();
+    }
     return vim::createVimNormalMode();
 }
 

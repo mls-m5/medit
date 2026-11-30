@@ -71,6 +71,9 @@ struct ProjectSettings {
     /// "wheel_lines": lines a step of the mouse wheel scrolls; 0 for the
     /// default (3).
     size_t wheelLines = 0;
+    /// "keymap": "vim" (or unset, the default) or "human": vim's modes, or
+    /// typing as in an ordinary editor (see createHumanMode).
+    std::string keymap;
     /// "git_blame": "on" shows who changed the cursor's line in the status
     /// line where there is room; "off" (or unset, the default) does not.
     std::string gitBlame;
