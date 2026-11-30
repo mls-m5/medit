@@ -18,16 +18,18 @@ struct MainWindowLayout {
     /// `split` is the console's preferred rows (with its separator) and
     /// `sidebarWidth` the tree's preferred width (with its divider). Both
     /// shrink to leave room for the editors.
-    static MainWindowLayout calculate(
-        size_t width,
-        size_t height,
-        size_t editorCount,
-        bool sidebarRequested,
-        bool showConsole,
-        size_t split,
-        size_t sidebarWidth = defaultSidebarWidth) {
+    static MainWindowLayout calculate(size_t width,
+                                      size_t height,
+                                      size_t editorCount,
+                                      bool sidebarRequested,
+                                      bool showConsole,
+                                      size_t split,
+                                      size_t sidebarWidth = defaultSidebarWidth,
+                                      bool statusLine = true) {
         MainWindowLayout result;
-        const auto contentHeight = height > 0 ? height - 1 : 0;
+        const auto statusRows = statusLine ? size_t{1} : size_t{0};
+        const auto contentHeight =
+            height > statusRows ? height - statusRows : 0;
         // Leave at least one editor row when the console is visible.
         if (showConsole && contentHeight > 1 && split > 1) {
             result.consoleRows = std::min(split - 1, contentHeight - 1);

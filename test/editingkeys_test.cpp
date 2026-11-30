@@ -563,6 +563,41 @@ TEST_CASE("a status message's timer does nothing for a window that is gone") {
     EXPECT_TRUE(true); // No crash
 }
 
+TEST_CASE("a window's options: what it shows and allows") {
+    editing_keys_test::Fixture f{"abc\n"};
+    f.screen.mock_title_1.nice();
+    auto &window = f.window;
+    const auto root = window._env->core().project().settings().root;
+    const auto other = root / "medit-options-test.txt";
+    std::ofstream{other} << "other\n";
+
+    window.options({.sidebar = false,
+                    .console = false,
+                    .statusLine = false,
+                    .palette = false,
+                    .ownDocument = true,
+                    .lockKeymap = true});
+
+    // Kept to its own document
+    EXPECT_FALSE(window.open(other));
+    EXPECT_EQ(f.text(), "abc\n");
+    // No palette, tree or console
+    f.key({Key::KeyCombination, 'P', Modifiers::Ctrl});
+    EXPECT_EQ(window.popup(), nullptr);
+    f.key({Key::F3});
+    EXPECT_FALSE(window._sidebar.visible());
+    window.showConsole(true);
+    EXPECT_FALSE(window._env->showConsole());
+    // The keymap stays
+    StandardCommands::get().namedCommands.at("switch_vim_mode").f(window._env);
+    EXPECT_FALSE(window.isHuman());
+    // No status line: the text gets the bottom row too
+    auto rows = drawnRows(f);
+    EXPECT_FALSE(editing_keys_test::contains(rows, "- normal -"));
+
+    std::filesystem::remove(other);
+}
+
 TEST_CASE("human mode undoes a word at a time") {
     editing_keys_test::Fixture f{"\n"};
     f.window.keymapOverride("human");

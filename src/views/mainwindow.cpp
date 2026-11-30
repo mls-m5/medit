@@ -340,13 +340,15 @@ void MainWindow::resize(size_t w, size_t h) {
         height(h);
     }
 
-    _layout = MainWindowLayout::calculate(width(),
-                                          height(),
-                                          _editors.size(),
-                                          _sidebarRequested,
-                                          _env->showConsole(),
-                                          _split,
-                                          _sidebarWidth);
+    _layout =
+        MainWindowLayout::calculate(width(),
+                                    height(),
+                                    _editors.size(),
+                                    _sidebarRequested && _options.sidebar,
+                                    _env->showConsole() && _options.console,
+                                    _split,
+                                    _sidebarWidth,
+                                    _options.statusLine);
     _sidebar.visible(_layout.sidebarWidth > 0);
     _sidebar.x(0);
     _sidebar.y(0);
@@ -1456,7 +1458,7 @@ void MainWindow::draw(IScreen &screen) {
         _popup->draw(screen);
     }
 
-    if (height() > 0 && width() > 0) {
+    if (height() > 0 && width() > 0 && _options.statusLine) {
         auto &editor = _editors.at(_currentEditor);
         const auto modeName = std::string{editor->mode().name()};
         auto statusMessage = FString{
@@ -1613,7 +1615,7 @@ bool MainWindow::keyPress(std::shared_ptr<IEnvironment> env) {
             resetFocus();
         else if (env->key() ==
                  KeyEvent{Key::KeyCombination, 'P', Modifiers::Ctrl})
-            showCommandPalette();
+            showCommandPalette(); // Does nothing without Options::palette
         else if (env->key() == KeyEvent{Key::Delete})
             askToRemoveFile();
         else
@@ -2384,6 +2386,9 @@ void MainWindow::drawConsoleBar(IScreen &screen) {
 }
 
 void MainWindow::showConsole(bool focus) {
+    if (!_options.console) {
+        return;
+    }
     _env->showConsole(true);
     if (focus) {
         _inputFocus = _console.get();
@@ -2394,7 +2399,7 @@ void MainWindow::splitEditor() {
     auto &buffer = _editors.back()->buffer();
     _editors.push_back(
         std::make_unique<Editor>(this, buffer.shared_from_this()));
-    _editors.back()->showLines(true);
+    _editors.back()->showLines(_options.lineNumbers);
     _editors.back()->showScrollbar(true);
     _editors.back()->showHeader(true, _env->core().project().settings().root);
     _editors.back()->human(_human);
@@ -2556,6 +2561,13 @@ bool MainWindow::isWelcomeShown() {
 
 bool MainWindow::mayUse(const std::filesystem::path &path,
                         std::string_view what) {
+    // An editor kept to its own document (on a web page)
+    if (_options.ownDocument && path != _ownDocument) {
+        statusMessage(FString{std::string{what} +
+                                  ": this editor is kept to its own document",
+                              Palette::error});
+        return false;
+    }
     // The same rule as the window's file system (RestrictedFileSystem)
     auto *restricted = dynamic_cast<RestrictedFileSystem *>(&fileSystem());
     if (!restricted || restricted->allows(path)) {
@@ -2742,6 +2754,10 @@ void MainWindow::quit() {
 }
 
 void MainWindow::switchVimMode() {
+    if (_options.lockKeymap) {
+        statusMessage(FString{"the keymap is fixed here"});
+        return;
+    }
     const auto human = !_human;
     const auto keymap = std::string{human ? "human" : "vim"};
     // In a shared session the choice is this user's own: kept as the
@@ -3059,7 +3075,27 @@ void MainWindow::showFileSwitcher() {
     _inputFocus = _fileSwitcher.get();
 }
 
+void MainWindow::options(Options options) {
+    _options = options;
+    if (_options.ownDocument) {
+        if (auto *editor = currentEditor()) {
+            _ownDocument = editor->buffer().path();
+        }
+    }
+    for (auto &editor : _editors) {
+        editor->showLines(_options.lineNumbers);
+    }
+    if (!_options.console) {
+        _env->showConsole(false);
+    }
+    resize();
+    triggerRedraw();
+}
+
 void MainWindow::showCommandPalette() {
+    if (!_options.palette) {
+        return;
+    }
     _paletteFromSidebar = _inputFocus == &_sidebar;
     _commandPalette->visible(true);
     showListPopup(_commandPalette, FString{"Commands"}, [this] {
@@ -3070,6 +3106,9 @@ void MainWindow::showCommandPalette() {
 }
 
 void MainWindow::focusSidebar() {
+    if (!_options.sidebar) {
+        return;
+    }
     if (!_sidebarRequested) {
         _sidebarRequested = true;
         updateSidebarFiles();
@@ -3084,6 +3123,9 @@ void MainWindow::focusSidebar() {
 }
 
 void MainWindow::toggleSidebar() {
+    if (!_options.sidebar) {
+        return;
+    }
     if (!_sidebarRequested) {
         focusSidebar();
         return;

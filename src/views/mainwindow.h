@@ -119,8 +119,24 @@ struct MainWindow : public Window {
         bool error = false;  ///< ... and some of it an error
     };
 
+    /// What this window shows and allows (docs/embed-design.md): all of it
+    /// by default, as medit on its own; an editor on a web page less.
+    struct Options {
+        bool sidebar = true;     ///< The file tree can be shown
+        bool console = true;     ///< The console can be shown
+        bool statusLine = true;  ///< The bottom row
+        bool lineNumbers = true; ///< In the editors
+        bool palette = true;     ///< Ctrl+P
+        /// Kept to the document it shows now: nothing else is opened
+        bool ownDocument = false;
+        bool lockKeymap = false; ///< No switching between vim and human
+    };
+
     bool _sharedSession = false;
     bool _sharedSessionGuest = false;
+    Options _options;
+    /// With Options::ownDocument: the document it is kept to
+    std::filesystem::path _ownDocument;
     std::vector<ConsoleTab> _consoleTabs;
     size_t _currentConsoleTab = 0;
     /// Where each shown tab is on the bar: first column, end, index
@@ -457,6 +473,11 @@ struct MainWindow : public Window {
     /// A guest of a shared session: the server's messages are not for them
     void sharedSessionGuest(bool guest) {
         _sharedSessionGuest = guest;
+    }
+
+    void options(Options options);
+    const Options &options() const {
+        return _options;
     }
 
     /// The current editor shows the lounge, the buffer everyone in a shared
