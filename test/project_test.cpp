@@ -151,7 +151,7 @@ TEST_CASE("a listing that finishes after the project is gone is dropped") {
 }
 
 TEST_CASE(
-    "the source can be switched, and a listing from the old one is dropped") {
+    "the tree can show the changes, and a listing from before is dropped") {
     using project_test::root;
     project_test::Fixture f;
     f.fs.write(root / "a.cpp", "");
@@ -162,7 +162,7 @@ TEST_CASE(
     // The changed source finds no repository with the failing runner: empty
     // except for the settings file.
     f.project.refresh(); // In flight with the Git source...
-    f.project.source(FileSourceKind::Changed);
+    f.project.showChanges(true);
     f.fs.write(root / "b.cpp", ""); // Seen by the Git listing...
     f.jobs.work(false);
     f.gui.work(false); // ...which is dropped when it arrives.
@@ -173,8 +173,10 @@ TEST_CASE(
     // listed: not even the settings file.
     EXPECT_TRUE(f.project.files().empty());
 
-    f.project.source(FileSourceKind::Directory);
+    // Back to the project's files: here all of them (no repository).
+    f.project.showChanges(false);
     f.runQueues();
+    EXPECT_TRUE(f.project.sourceKind() == FileSourceKind::Git);
     ASSERT_EQ(f.project.files().size(), 3u);
 }
 

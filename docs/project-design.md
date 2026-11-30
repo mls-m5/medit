@@ -396,11 +396,17 @@ C1. **Changed source.** `git status --porcelain=v1 -z --untracked-files=all`
     for the other sources. Outside a repository the list is empty and the
     status bar says so.
 
-C2. **Choosing the source.** `Project::source(FileSourceKind)` with `Git`
-    (default at every start), `Changed` and `Directory`; changing it refreshes
-    the list. Three palette commands: `project_files_git`,
-    `project_files_changed`, `project_files_directory`. The tree's heading
-    names the source (" Project", " Changed in Git", " Directory").
+C2. **Choosing the source.** Two separate choices (2026-11-30):
+    - What the project contains, the project setting `project_files`:
+      `"git"` (default; the files Git knows about and new ones it does not
+      ignore, all files without Git) or `"all"` (every file in the
+      directory, ignored ones too). The tree, Ctrl+O and find in project see
+      it.
+    - What the tree shows: `Project::showChanges` (the palette's
+      `filetree_show_changes`, or `±` in the tree's heading) shows only the
+      files changed in Git; Ctrl+O and find in project still see all the
+      project's files (`allFiles`). The heading says " Project" or
+      " Changes".
 
 C3. **Diff view on open.** With the changed source, opening a file from the
     tree or the locator shows its diff (the existing `git_diff_file` view,

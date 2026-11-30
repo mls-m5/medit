@@ -230,20 +230,15 @@ StandardCommands create() {
         env->mainWindow().saved(path);
         env->statusMessage(FString{"Saved to " + path});
     };
-    DEF(project_files_git) {
-        env->project().source(FileSourceKind::Git);
-        env->statusMessage(FString{"Project files: the files in Git"});
-    };
-    DEF(project_files_changed) {
-        env->project().source(FileSourceKind::Changed);
-        env->statusMessage(FString{
-            "Project files: the files changed in Git (opening shows the "
-            "diff)"});
-    };
-    DEF(project_files_directory) {
-        env->project().source(FileSourceKind::Directory);
+    DEF(filetree_show_changes) {
+        // The tree only: Ctrl+O and find in project keep all files.
+        auto &project = env->project();
+        project.showChanges(!project.showsChanges());
         env->statusMessage(
-            FString{"Project files: all files in the directory"});
+            FString{project.showsChanges()
+                        ? "File tree: the files changed in Git (opening "
+                          "shows the diff)"
+                        : "File tree: the project's files"});
     };
     // Enter in normal mode: read-only views (a git log) open what is under the
     // cursor, other buffers move down.

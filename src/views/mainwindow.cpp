@@ -57,15 +57,7 @@ namespace {
 
 /// The tree's heading for a file source.
 std::string sidebarTitle(FileSourceKind kind) {
-    switch (kind) {
-    case FileSourceKind::Git:
-        return " Project";
-    case FileSourceKind::Changed:
-        return " Changed in Git";
-    case FileSourceKind::Directory:
-        return " Directory";
-    }
-    return " Project";
+    return kind == FileSourceKind::Changed ? " Changes" : " Project";
 }
 
 StaticCommandRegister MainWindowReg{{
@@ -1642,6 +1634,14 @@ void MainWindow::updateLocatorBuffer() {
 void MainWindow::updateSidebarFiles() {
     auto &project = _env->core().project();
     _sidebar.title(sidebarTitle(project.sourceKind()));
+    // ± switches the tree between the project's files and the changes.
+    _sidebar.titleButton("±", project.showsChanges(), [this] {
+        StandardCommands::get()
+            .namedCommands.at("filetree_show_changes")
+            .f(_env);
+        updateSidebarFiles();
+        triggerRedraw();
+    });
     _sidebar.files(project.settings().root,
                    project.files(),
                    project.projectFiles().status);

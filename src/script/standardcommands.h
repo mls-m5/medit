@@ -37,9 +37,7 @@
     STD_DEF(reload_file)                                                       \
     STD_DEF(follow_or_down)                                                    \
     STD_DEF(open_character_test)                                               \
-    STD_DEF(project_files_git)                                                 \
-    STD_DEF(project_files_changed)                                             \
-    STD_DEF(project_files_directory)                                           \
+    STD_DEF(filetree_show_changes)                                             \
     STD_DEF(copy_indentation)                                                  \
     STD_DEF(close_brace)                                                       \
     STD_DEF(undo)                                                              \

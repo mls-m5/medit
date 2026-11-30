@@ -35,6 +35,15 @@ public:
     const std::string &title() const {
         return _title;
     }
+    /// A one-character button at the right end of the heading (marked when
+    /// `active`); `onClick` runs when it is clicked.
+    void titleButton(std::string text,
+                     bool active,
+                     std::function<void()> onClick) {
+        _titleButton = std::move(text);
+        _titleButtonActive = active;
+        _onTitleButton = std::move(onClick);
+    }
     /// Folders marked v and > instead of ▾ and ▸ ("signs": "ascii"), for
     /// fonts and terminals without those.
     void asciiSigns(bool value) {
@@ -81,6 +90,13 @@ private:
     std::vector<Entry> _entries;
     size_t _current = 0;
     bool _asciiSigns = false;
+    std::string _titleButton;
+    bool _titleButtonActive = false;
+    std::function<void()> _onTitleButton;
+    /// The heading's button's column, from the tree's left edge.
+    size_t titleButtonColumn() const {
+        return width() > 3 ? width() - 3 : 0;
+    }
     std::function<void(const Path &)> _onOpen;
 
     void appendVisible(const Node &node, size_t depth);

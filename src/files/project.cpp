@@ -31,6 +31,7 @@ Project::Project(std::filesystem::path projectPath,
     , _runTargets{std::make_unique<RunTargets>(runner, jobQueue, guiQueue)} {
     auto projectFile = ProjectSettings::findProject(projectPath, true);
     _settings.load(projectFile);
+    chooseSources();
     _watcher = createFileWatcher(
         [gui = _guiQueue, alive = std::weak_ptr{_alive}, this](auto &path) {
             gui->addTask([alive, this, path] {
@@ -264,26 +265,42 @@ std::filesystem::path Project::alwaysListed() const {
     return _settings.settingsPath;
 }
 
-void Project::source(FileSourceKind kind) {
+bool Project::chooseSources() {
     _tv();
-    if (kind == _sourceKind) {
-        return;
+    const auto base = _settings.projectFiles == "all"
+                          ? FileSourceKind::Directory
+                          : FileSourceKind::Git;
+    const auto kind = _showChanges ? FileSourceKind::Changed : base;
+    if (kind == _sourceKind && base == _baseKind && _source) {
+        return false;
     }
+    auto createBase = [&]() -> std::shared_ptr<FileSource> {
+        if (base == FileSourceKind::Directory) {
+            return createDirectorySource(*_fileSystem);
+        }
+        return createGitSource(*_runner, *_fileSystem);
+    };
     _allSource.reset();
-    switch (kind) {
-    case FileSourceKind::Git:
-        _source = createGitSource(*_runner, *_fileSystem);
-        break;
-    case FileSourceKind::Changed:
+    if (kind == FileSourceKind::Changed) {
         _source = createChangedSource(*_runner, *_fileSystem);
-        _allSource = createGitSource(*_runner, *_fileSystem);
-        break;
-    case FileSourceKind::Directory:
-        _source = createDirectorySource(*_fileSystem);
-        break;
+        _allSource = createBase(); // For allFiles(): Ctrl+O and search
+    }
+    else {
+        _source = createBase();
     }
     _sourceKind = kind;
+    _baseKind = base;
     ++_sourceGeneration;
+    return true;
+}
+
+void Project::showChanges(bool value) {
+    _tv();
+    if (value == _showChanges) {
+        return;
+    }
+    _showChanges = value;
+    chooseSources();
     // A listing in flight is dropped when it arrives; this one follows it.
     refresh();
 }
@@ -430,6 +447,7 @@ void Project::loadProjectFile() {
         projectFile = _settings.root / ProjectSettings::projectFileName;
     }
     _settings.load(projectFile);
+    chooseSources(); // project_files may have changed.
 }
 
 Project::ProjectLanguage Project::guessProjectLanguage() const {

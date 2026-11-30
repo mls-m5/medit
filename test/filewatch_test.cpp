@@ -759,7 +759,7 @@ TEST_CASE("the changed files follow edits in directories without changes") {
     git({"commit", "-q", "-m", "base"});
 
     auto &project = f.core.project();
-    project.source(FileSourceKind::Changed);
+    project.showChanges(true);
     EXPECT_TRUE(f.runUntil([&] { return project.files().empty(); }));
     project.refreshNow();
     ASSERT_EQ(project.files().size(), 0u);
@@ -809,7 +809,7 @@ TEST_CASE("an open diff view follows its file") {
     git({"commit", "-q", "-m", "base"});
     file_watch_test::write(path, "one\nTWO\nthree\n");
     auto &project = f.core.project();
-    project.source(FileSourceKind::Changed);
+    project.showChanges(true);
     project.refreshNow();
 
     showGitDiff(window._env, path);
@@ -872,7 +872,7 @@ TEST_CASE("with the changed source, opening a project file shows its diff") {
     std::filesystem::remove(f.project / "gone.txt");
 
     auto &project = f.core.project();
-    project.source(FileSourceKind::Changed);
+    project.showChanges(true);
     project.refreshNow();
     // Only files with changes; the committed, unchanged settings file is
     // not listed.
@@ -885,7 +885,7 @@ TEST_CASE("with the changed source, opening a project file shows its diff") {
 
     // The tree names the source, also when it is opened after the switch.
     window.focusSidebar();
-    ASSERT_EQ(window._sidebar.title(), " Changed in Git");
+    ASSERT_EQ(window._sidebar.title(), " Changes");
 
     window.openProjectFile(f.project / "gone.txt");
     // Git runs on the job thread.
@@ -921,7 +921,7 @@ TEST_CASE("with the changed source, opening a project file shows its diff") {
     EXPECT_TRUE(f.runUntil([&] { return project.files().empty(); }));
 
     // With the other sources the file itself opens.
-    project.source(FileSourceKind::Git);
+    project.showChanges(false);
     window.openProjectFile(f.project / "kept.txt");
     ASSERT_EQ(window.currentEditor()->buffer().text(), "kept\n");
 
@@ -933,7 +933,7 @@ TEST_CASE("with the changed source, opening a project file shows its diff") {
         auto buffer = f.core.files().find(f.project / "kept.txt");
         return buffer && buffer->text() == "kept\nadded\n";
     }));
-    project.source(FileSourceKind::Changed);
+    project.showChanges(true);
     project.refreshNow();
     window.openProjectFile(f.project / "kept.txt");
     EXPECT_TRUE(f.runUntil([&] {
@@ -1844,6 +1844,81 @@ TEST_CASE("a click on a row of Ctrl+O's list or the palette chooses it") {
                      static_cast<int>(commands.y()));
     EXPECT_NE(window.currentEditor()->buffer().text().find("# medit help"),
               std::string::npos);
+}
+
+TEST_CASE("project_files: Git's files, or all; the tree's changes only") {
+    file_watch_test::Fixture f;
+    auto runner = createCommandRunner();
+    auto git = [&](std::vector<std::string> arguments) {
+        arguments.insert(arguments.begin(), "git");
+        if (runner->run({arguments, f.project}).exitCode) {
+            throw std::runtime_error("git failed");
+        }
+    };
+    git({"init", "-q"});
+    git({"config", "user.name", "Test"});
+    git({"config", "user.email", "test@example.com"});
+    git({"config", "commit.gpgsign", "false"});
+    file_watch_test::write(f.project / ".gitignore", "ignored.cpp\n");
+    file_watch_test::write(f.project / "a.cpp", "a\n");
+    file_watch_test::write(f.project / "ignored.cpp", "i\n");
+    git({"add", "a.cpp", ".gitignore"});
+    git({"commit", "-q", "-m", "base"});
+    file_watch_test::write(f.project / "new.cpp", "n\n"); // Not committed
+    auto &project = f.core.project();
+    auto has = [&](const std::vector<std::filesystem::path> &files,
+                   const char *name) {
+        return std::find(files.begin(), files.end(), f.project / name) !=
+               files.end();
+    };
+
+    project.refreshNow();
+    EXPECT_TRUE(has(project.files(), "a.cpp"));
+    EXPECT_TRUE(has(project.files(), "new.cpp"));
+    EXPECT_FALSE(has(project.files(), "ignored.cpp"));
+
+    file_watch_test::write(f.project / ".medit.json",
+                           R"({"project_files": "all"})");
+    project.refreshNow();
+    EXPECT_TRUE(has(project.files(), "ignored.cpp"));
+
+    // The tree's changes: only new.cpp there, Ctrl+O still sees them all.
+    project.showChanges(true);
+    EXPECT_TRUE(f.runUntil([&] { return !has(project.files(), "a.cpp"); }));
+    EXPECT_TRUE(has(project.files(), "new.cpp"));
+    EXPECT_TRUE(has(project.allFiles(), "a.cpp"));
+    EXPECT_TRUE(has(project.allFiles(), "ignored.cpp"));
+    project.showChanges(false);
+    EXPECT_TRUE(f.runUntil([&] { return has(project.files(), "a.cpp"); }));
+
+    // The ± in the tree's heading does the same.
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    screen.mock_draw_3.nice();
+    screen.mock_cursorStyle_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    window.resize(100, 30);
+    window.toggleSidebar();
+    window.updateSidebarFiles();
+    auto heading = std::string{};
+    screen.mock_draw_3.onCall([&](size_t x, size_t y, FStringView text) {
+        if (y == 0 && x == 0) {
+            heading = static_cast<std::string>(FString{text});
+        }
+    });
+    window.draw(screen);
+    EXPECT_NE(heading.find("Project"), std::string::npos);
+    EXPECT_NE(heading.find("±"), std::string::npos);
+    const auto button =
+        static_cast<int>(window._sidebar.x() + window._sidebar.width() - 3);
+    window.mouseDown(button, 0);
+    EXPECT_TRUE(project.showsChanges());
+    window.draw(screen);
+    EXPECT_NE(heading.find("Changes"), std::string::npos);
+    window.mouseDown(button, 0);
+    EXPECT_FALSE(project.showsChanges());
 }
 
 TEST_CASE("find in project lists the matches, Enter opens one, F8 the next") {

@@ -233,6 +233,22 @@ std::vector<SettingInfo> createSchema() {
     };
     ret.push_back(std::move(debugDirectory));
 
+    auto projectFiles = SettingInfo{};
+    projectFiles.key = "project_files";
+    projectFiles.section = "Files";
+    projectFiles.type = SettingInfo::Type::Choice;
+    projectFiles.defaultValue = "git";
+    projectFiles.choices = {"git", "all"};
+    projectFiles.description =
+        "The project's files, for the tree, Ctrl+O and find in project. git: "
+        "those Git knows about and new ones it does not ignore (all files "
+        "without Git). all: every file in the directory, ignored ones too.";
+    projectFiles.set = [](ProjectSettings &settings, const std::string &value) {
+        settings.projectFiles = value;
+        return std::string{};
+    };
+    ret.push_back(std::move(projectFiles));
+
     auto autosave = SettingInfo{};
     autosave.key = "autosave";
     autosave.section = "Files";

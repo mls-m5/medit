@@ -87,9 +87,16 @@ public:
     /// the watcher posts to them.
     void stopWatching();
 
-    /// Switches the source of the file list and refreshes it. The default,
-    /// at every start, is FileSourceKind::Git.
-    void source(FileSourceKind kind);
+    /// The file tree's view: only the files changed in Git (opening one
+    /// shows its diff), or (false, at every start) the project's files.
+    /// Ctrl+O and find in project see all of the project's files either way
+    /// (allFiles). Refreshes the list.
+    void showChanges(bool value);
+    bool showsChanges() const {
+        return _showChanges;
+    }
+    /// Where files() comes from now: Changed while showsChanges, else the
+    /// project's own (the setting project_files: Git, or Directory).
     FileSourceKind sourceKind() const {
         return _sourceKind;
     }
@@ -207,6 +214,12 @@ private:
     /// For allFiles() when _source lists only some files; else null.
     std::shared_ptr<FileSource> _allSource;
     FileSourceKind _sourceKind = FileSourceKind::Git;
+    /// What the project contains (project_files), whatever the tree shows.
+    FileSourceKind _baseKind = FileSourceKind::Git;
+    bool _showChanges = false;
+    /// The sources for the settings and the tree's view; a listing already
+    /// running is dropped when it arrives. @return whether they changed.
+    bool chooseSources();
     /// Increases when the source changes, so a listing made with the
     /// previous one is not applied.
     size_t _sourceGeneration = 0;

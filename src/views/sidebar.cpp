@@ -249,8 +249,16 @@ bool SideBar::mouseDown(int mouseX, int mouseY) {
     if (!contains(mouseX, mouseY))
         return false;
     const auto row = static_cast<size_t>(mouseY) - y();
-    if (row == 0)
-        return true; // The title row only takes focus.
+    if (row == 0) {
+        // The title row takes focus; its button does its thing.
+        if (_onTitleButton && !_titleButton.empty() &&
+            static_cast<size_t>(mouseX) - x() == titleButtonColumn()) {
+            // A copy: the call may give the button a new function.
+            auto onClick = _onTitleButton;
+            onClick();
+        }
+        return true;
+    }
     const auto index = yScroll() + row - 1;
     if (index < _entries.size()) {
         select(index);
@@ -314,6 +322,14 @@ void SideBar::draw(IScreen &screen) {
             }
             const auto clipped = text.substr(0, contentWidth);
             std::copy(clipped.begin(), clipped.end(), line.begin());
+            if (row == 0 && !_titleButton.empty() && contentWidth > 3) {
+                auto button = FString{_titleButton,
+                                      _titleButtonActive ? Palette::selection
+                                                         : Palette::identifier};
+                if (!button.empty()) {
+                    line.at(titleButtonColumn()) = button.at(0);
+                }
+            }
             screen.draw(x(), y() + row, line);
         }
         // The divider is also the scroll indicator when the tree is longer

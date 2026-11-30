@@ -71,6 +71,11 @@ struct ProjectSettings {
     /// "wheel_lines": lines a step of the mouse wheel scrolls; 0 for the
     /// default (3).
     size_t wheelLines = 0;
+    /// "project_files": "git" (or unset, the default) for the files Git knows
+    /// about and new ones it does not ignore, all files without Git; "all"
+    /// for every file in the directory, ignored ones too. What the tree,
+    /// Ctrl+O and find in project see.
+    std::string projectFiles;
     /// "auto_close_brace": "on" (or unset, the default) adds the } a { lacks
     /// on Enter after it; "off" does not.
     std::string autoCloseBrace;
