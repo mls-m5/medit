@@ -25,6 +25,10 @@ public:
 
     virtual void write(std::string_view data) = 0;
 
+    /// Called once when the other side closes the connection or it fails,
+    /// on the connection's own thread. Not every connection reports it.
+    virtual void onClose(std::function<void()>) {}
+
     /// For the object that owns the connection, if the object does not own the
     ///  connection it should just return immediately
     virtual void waitForClose() = 0;

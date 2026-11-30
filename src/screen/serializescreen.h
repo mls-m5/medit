@@ -4,6 +4,7 @@
 #include "screen/iscreen.h"
 #include "screen/screenframe.h"
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <mutex>
 #include <optional>
@@ -17,6 +18,11 @@
 //! at once.
 class SerializeScreen : public IScreen {
 public:
+    /// Sent first ("hello"); a client that speaks another stops with a
+    /// message (DeserializeScreen). Raised when the messages change.
+    static constexpr int protocolVersion = 1;
+    static constexpr auto requestTimeout = std::chrono::seconds{1};
+
     SerializeScreen(std::shared_ptr<IConnection> connection);
     ~SerializeScreen() override;
 
@@ -54,19 +60,22 @@ private:
     volatile std::atomic_long _receivedRequest = 0;
 
     void send(std::string_view str);
-    std::string request(std::string_view method);
+    /// Asks the client and waits for the answer, at most requestTimeout.
+    std::optional<std::string> request(std::string_view method);
 
     //! Where the remote data enters this class
     void receive(std::string_view data);
+    void handle(std::string_view data);
 
     std::mutex _mutex;
     std::condition_variable _cv;
 
     std::string _receivedData;
 
-    CallbackT _callback;
-    /// Events that came before subscribe()
-    std::vector<Event> _pendingEvents;
+    std::mutex _callbackMutex;
+    CallbackT _callback;               ///< Behind _callbackMutex
+    std::vector<Event> _pendingEvents; ///< Before subscribe(); the same
+    std::string _copied; ///< The last clipboardData(text), the fallback
 
     ScreenFrame _frame;
     /// What the client has, sent again only when changed

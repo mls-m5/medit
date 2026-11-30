@@ -104,6 +104,7 @@ struct MainWindow : public Window {
     void applyKeymap(bool human);
     bool _human = false;
     bool _sharedSession = false;
+    std::function<void()> _onQuit;
     bool _gitBlame = false; ///< In the status line (git_blame)
 
     /// A drag that started on a divider.
@@ -384,6 +385,13 @@ struct MainWindow : public Window {
     bool dragSelect(int x, int y);
     /// Whether the start screen is shown now.
     bool isWelcomeShown();
+    /// What quitting does (quit, closing the last buffer, Ctrl+Q): ends this
+    /// user's session, as set by main. Without it medit quits.
+    void onQuit(std::function<void()> f) {
+        _onQuit = std::move(f);
+    }
+    void quit();
+
     /// One of several users of a shared session (medit --host): toggles
     /// such as switch_vim_mode are this window's own, and are not written to
     /// the global settings, which are the host's and apply to every window.

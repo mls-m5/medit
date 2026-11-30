@@ -4,7 +4,9 @@
 #include "core/profiler.h"
 #include "screen/cursorstyle.h"
 #include "screen/screenframe.h"
+#include "screen/serializescreen.h"
 #include "syntax/palette.h"
+#include <iostream>
 #include <sstream>
 #include <string_view>
 #include <thread>
@@ -34,7 +36,16 @@ void DeserializeScreen::close() {
 
 void DeserializeScreen::write(std::string_view data) {
     PROFILE_FUNCTION();
-    handle(data);
+    if (_incompatible) {
+        return;
+    }
+    try {
+        handle(data);
+    }
+    catch (const std::exception &e) {
+        std::cerr << "medit: a message from the server can't be read: "
+                  << e.what() << "\n";
+    }
 }
 
 void DeserializeScreen::unsubscribe() {
@@ -52,6 +63,24 @@ void DeserializeScreen::handle(std::string_view str) {
     arch("id", id);
 
     auto method = arch.get<std::string>("method");
+
+    if (method == "hello") {
+        const auto version = arch.get<int>("version");
+        if (version != SerializeScreen::protocolVersion) {
+            // Nothing else this side would understand: said on the screen.
+            _incompatible = true;
+            _screen->clear();
+            _screen->draw(
+                0,
+                0,
+                FString{"medit: the server speaks protocol " +
+                        std::to_string(version) + ", this client " +
+                        std::to_string(SerializeScreen::protocolVersion) +
+                        ". Use the same version of medit on both."});
+            _screen->refresh();
+        }
+        return;
+    }
 
     if (method == "frame") {
         arch.get<ScreenFrame>("value").apply(*_screen);

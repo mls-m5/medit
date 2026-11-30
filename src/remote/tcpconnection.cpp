@@ -2,64 +2,137 @@
 #include "core/threadname.h"
 #include <boost/asio/connect.hpp>
 #include <boost/asio/read.hpp>
+#include <boost/asio/write.hpp>
+#include <cstdio>
+#include <cstring>
 
 using namespace boost::asio;
 using namespace boost::asio::ip;
 using boost::system::error_code;
 
+TcpConnection::TcpConnection(SocketT socket)
+    : _socket{std::move(socket)} {
+    _outThread = std::thread{[this] { outLoop(); }};
+}
+
 void TcpConnection::inLoop() {
     setThreadName("tcp in");
-    while (true) {
-        if (!_socket.is_open()) {
+    // Kept alive while reading; the last owner may let go meanwhile.
+    auto self = shared_from_this();
+    while (!_isClosed) {
+        auto header = std::array<char, sizeof(size_t)>{};
+        auto ec = error_code{};
+        read(_socket, buffer(header), ec);
+        if (ec) {
             break;
         }
-        if (auto l = shared_from_this()) {
-            auto b = std::array<char, sizeof(size_t)>{};
-            error_code ec;
-            size_t len = 0;
-            try {
-                read(_socket, buffer(b));
-                std::memcpy(&len, b.data(), sizeof(len));
-                _buffer.resize(len);
-                read(_socket, buffer(_buffer));
-
-                handleInput(_buffer);
-            }
-            catch (boost::wrapexcept<boost::system::system_error> &) {
-                // Probably closed for shutdown
-                break;
-            }
+        size_t length = 0;
+        std::memcpy(&length, header.data(), sizeof(length));
+        _buffer.resize(length);
+        read(_socket, buffer(_buffer), ec);
+        if (ec) {
+            break;
         }
+
+        auto callback = std::function<void(std::string_view)>{};
+        {
+            auto lock = std::lock_guard{_mutex};
+            callback = _callback;
+        }
+        if (callback) {
+            callback(_buffer);
+        }
+    }
+
+    shutdown();
+    auto closed = std::function<void()>{};
+    {
+        auto lock = std::lock_guard{_mutex};
+        closed = std::move(_closeCallback);
+    }
+    if (closed) {
+        closed();
     }
 }
 
-void TcpConnection::handleInput(std::string_view data) {
-    if (_callback) {
-        _callback(data);
+void TcpConnection::outLoop() {
+    setThreadName("tcp out");
+    while (true) {
+        auto message = std::string{};
+        {
+            auto lock = std::unique_lock{_mutex};
+            _outChanged.wait(lock,
+                             [this] { return _isClosed || !_out.empty(); });
+            if (_isClosed) {
+                return;
+            }
+            message = std::move(_out.front());
+            _out.pop_front();
+            _outBytes -= message.size();
+        }
+        auto ec = error_code{};
+        boost::asio::write(_socket, buffer(message), ec);
+        if (ec) {
+            shutdown();
+            return;
+        }
     }
 }
 
 void TcpConnection::subscribe(IConnection::CallbackT f) {
-    _callback = f;
+    auto lock = std::lock_guard{_mutex};
+    _callback = std::move(f);
 }
 
 void TcpConnection::unsubscribe() {
+    auto lock = std::lock_guard{_mutex};
     _callback = {};
 }
 
+void TcpConnection::onClose(std::function<void()> f) {
+    auto lock = std::lock_guard{_mutex};
+    _closeCallback = std::move(f);
+}
+
+bool TcpConnection::shutdown() {
+    auto lock = std::lock_guard{_mutex};
+    if (_isClosed.exchange(true)) {
+        return false;
+    }
+    // Wakes the threads waiting to read or write; the socket itself is
+    // closed when the connection is destroyed.
+    auto ec = error_code{};
+    _socket.shutdown(tcp::socket::shutdown_both, ec);
+    _out.clear();
+    _outBytes = 0;
+    _outChanged.notify_all();
+    return true;
+}
+
 void TcpConnection::close() {
-    _socket.close();
+    shutdown();
 }
 
 void TcpConnection::write(std::string_view str) {
-    auto b = std::array<char, sizeof(size_t)>{};
+    auto message = std::string(sizeof(size_t) + str.size(), '\0');
+    const size_t length = str.size();
+    std::memcpy(message.data(), &length, sizeof(length));
+    std::memcpy(message.data() + sizeof(length), str.data(), str.size());
+
     {
-        size_t len = str.length();
-        std::memcpy(b.data(), &len, sizeof(len));
+        auto lock = std::lock_guard{_mutex};
+        if (_isClosed) {
+            return;
+        }
+        if (_outBytes + message.size() <= maxQueuedBytes) {
+            _outBytes += message.size();
+            _out.push_back(std::move(message));
+            _outChanged.notify_one();
+            return;
+        }
     }
-    _socket.write_some(buffer(b));
-    _socket.write_some(buffer(str));
-    //    debugOutput("sent", str);
+    std::fputs("medit: a connection does not keep up; it is closed\n", stderr);
+    shutdown();
 }
 
 std::shared_ptr<TcpConnection> TcpConnection::connect(std::string address,
@@ -73,20 +146,31 @@ std::shared_ptr<TcpConnection> TcpConnection::connect(std::string address,
     boost::asio::connect(s, endpoints);
 
     auto ret = std::make_shared<TcpConnection>(std::move(s));
-
-    // Make sure to keep alive as longe as inLoop is running
     ret->_inThread = std::thread{[conn = ret.get()] { conn->inLoop(); }};
 
     return ret;
 }
 
 TcpConnection::~TcpConnection() {
-    _socket.close();
-    _inThread.join();
+    shutdown();
+    // The reading thread may hold the last reference, and end up here.
+    for (auto *thread : {&_inThread, &_outThread}) {
+        if (!thread->joinable()) {
+            continue;
+        }
+        if (thread->get_id() == std::this_thread::get_id()) {
+            thread->detach();
+        }
+        else {
+            thread->join();
+        }
+    }
+    auto ec = error_code{};
+    _socket.close(ec);
 }
 
 void TcpConnection::waitForClose() {
-    for (; _socket.is_open();) {
+    while (!_isClosed) {
         std::this_thread::sleep_for(std::chrono::milliseconds{100});
     }
 }

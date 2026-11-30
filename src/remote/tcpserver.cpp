@@ -1,14 +1,28 @@
 #include "tcpserver.h"
 #include "core/threadname.h"
 #include "tcpconnection.h"
+#include <atomic>
+#include <mutex>
+#include <vector>
 
 using namespace boost::asio;
 using namespace boost::asio::ip;
 using boost::system::error_code;
 
 struct TcpServer::Impl {
-    Impl(int port)
-        : acceptor{TcpConnection::context(), tcp::endpoint(tcp::v4(), port)} {
+    /// Where to listen: `address` resolved ("localhost" by default, so that
+    /// only this machine can connect; "0.0.0.0" for every interface).
+    static tcp::endpoint endpoint(const std::string &address, int port) {
+        auto resolver = tcp::resolver{TcpConnection::context()};
+        auto results = resolver.resolve(address, std::to_string(port));
+        if (results.empty()) {
+            throw std::runtime_error{"no address " + address};
+        }
+        return results.begin()->endpoint();
+    }
+
+    Impl(const std::string &address, int port)
+        : acceptor{TcpConnection::context(), endpoint(address, port)} {
         serverThread = std::thread{[this] {
             setThreadName("tcp server acceptor");
             //            try {
@@ -36,14 +50,18 @@ struct TcpServer::Impl {
                     break;
                 }
 
-                connection = std::make_shared<TcpConnection>(std::move(socket));
+                auto connection =
+                    std::make_shared<TcpConnection>(std::move(socket));
+                {
+                    auto lock = std::lock_guard{mutex};
+                    std::erase_if(connections,
+                                  [](auto &c) { return c.expired(); });
+                    connections.push_back(connection);
+                }
                 callback(connection);
 
                 connection->_inThread =
-                    std::thread{[conn = connection.get(), this] {
-                        setThreadName("tcp socket receive thread");
-                        conn->inLoop();
-                    }};
+                    std::thread{[conn = connection.get()] { conn->inLoop(); }};
             }
             //            }
             //            catch (std::exception &e) {
@@ -60,17 +78,26 @@ struct TcpServer::Impl {
     tcp::acceptor acceptor;
 
     CallbackT callback;
-    bool isRunning = true;
-    std::shared_ptr<TcpConnection> connection;
+    std::atomic<bool> isRunning = true;
+    std::mutex mutex;
+    /// Closed when the server stops; owned by the users
+    std::vector<std::weak_ptr<TcpConnection>> connections;
 };
 
-TcpServer::TcpServer(int port)
-    : _impl{std::make_unique<Impl>(port)} {}
+TcpServer::TcpServer(const std::string &address, int port)
+    : _impl{std::make_unique<Impl>(address, port)} {}
 
 TcpServer::~TcpServer() {
     _impl->isRunning = false;
     _impl->acceptor.close();
-    _impl->connection->close();
+    {
+        auto lock = std::lock_guard{_impl->mutex};
+        for (auto &weak : _impl->connections) {
+            if (auto connection = weak.lock()) {
+                connection->close();
+            }
+        }
+    }
     _impl->serverThread.join();
 }
 

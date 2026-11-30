@@ -35,4 +35,7 @@ private:
     std::shared_ptr<IScreen> _screen;
     std::function<void(std::string_view)> _callback;
     std::vector<std::string> _unhandledQueue;
+    /// The server speaks another protocol: a message is shown, and nothing
+    /// more is handled.
+    bool _incompatible = false;
 };

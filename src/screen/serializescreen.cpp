@@ -3,6 +3,7 @@
 #include "core/outarchive.h"
 #include "core/profiler.h"
 #include "syntax/palette.h"
+#include <iostream>
 #include <sstream>
 #include <string_view>
 
@@ -11,9 +12,18 @@ using namespace std::literals;
 SerializeScreen::SerializeScreen(std::shared_ptr<IConnection> connection)
     : _connection{connection} {
     connection->subscribe([this](std::string_view str) { receive(str); });
+    // First: which protocol this is (see DeserializeScreen)
+    auto ss = std::ostringstream{};
+    {
+        auto arch = OutArchive{ss};
+        arch.set("method", "hello"s);
+        arch.set("version", protocolVersion);
+    }
+    send(ss.str());
 }
 
 SerializeScreen::~SerializeScreen() {
+    _connection->unsubscribe();
     _connection->close();
 }
 
@@ -100,29 +110,35 @@ void SerializeScreen::cursorStyle(CursorStyle style) {
 }
 
 void SerializeScreen::subscribe(CallbackT f) {
-    auto pending = std::vector<Event>{};
-    {
-        auto lock = std::unique_lock(_mutex);
-        _callback = f;
-        pending.swap(_pendingEvents);
-    }
-    if (f && !pending.empty()) {
-        f(std::move(pending));
+    // Held while a callback runs (receive), so that once unsubscribe()
+    // returns no event reaches the old one.
+    auto lock = std::unique_lock(_callbackMutex);
+    _callback = std::move(f);
+    if (_callback && !_pendingEvents.empty()) {
+        auto pending = std::move(_pendingEvents);
+        _pendingEvents.clear();
+        _callback(std::move(pending));
     }
 }
 
 void SerializeScreen::unsubscribe() {
-    auto lock = std::unique_lock(_mutex);
+    auto lock = std::unique_lock(_callbackMutex);
     _callback = {};
 }
 
 std::string SerializeScreen::clipboardData() {
     PROFILE_FUNCTION();
-    return this->request("get/clipboard");
+    // What the client's clipboard has, or what was copied here last when
+    // it does not answer in time.
+    if (auto text = request("get/clipboard")) {
+        return std::move(*text);
+    }
+    return _copied;
 }
 
 void SerializeScreen::clipboardData(std::string text) {
     PROFILE_FUNCTION();
+    _copied = text;
     auto ss = std::ostringstream{};
     {
         auto arch = OutArchive{ss};
@@ -137,7 +153,7 @@ void SerializeScreen::send(std::string_view str) {
     _connection->write(str);
 }
 
-std::string SerializeScreen::request(std::string_view method) {
+std::optional<std::string> SerializeScreen::request(std::string_view method) {
     PROFILE_FUNCTION();
     auto id = ++_currentRequest;
     {
@@ -151,25 +167,31 @@ std::string SerializeScreen::request(std::string_view method) {
         _connection->write(ss.str());
     }
 
-    {
-        auto lock = std::unique_lock(_mutex);
-
-        // The response arrived before started looking for it
-        if (_receivedRequest == id) {
-            return std::move(_receivedData);
-        }
-
-        _cv.wait(lock, [this, id] { return _receivedRequest == id; });
+    // The editor waits for the answer: not for long, and not for a client
+    // that is gone.
+    auto lock = std::unique_lock(_mutex);
+    if (!_cv.wait_for(lock, requestTimeout, [this, id] {
+            return _receivedRequest == id;
+        })) {
+        return std::nullopt;
     }
-
-    {
-        auto lock = std::unique_lock(_mutex);
-        return std::move(_receivedData);
-    }
+    return std::move(_receivedData);
 }
 
 void SerializeScreen::receive(std::string_view str) {
     PROFILE_FUNCTION();
+    // From the network: a message that can't be read is dropped, and must
+    // not end the server.
+    try {
+        handle(str);
+    }
+    catch (const std::exception &e) {
+        std::cerr << "medit: a client sent a message that can't be read: "
+                  << e.what() << "\n";
+    }
+}
+
+void SerializeScreen::handle(std::string_view str) {
     auto ss = std::istringstream{std::string{str}};
     auto arch = InArchive{ss};
 
@@ -183,18 +205,13 @@ void SerializeScreen::receive(std::string_view str) {
     else {
         std::vector<Event> e;
         arch("events", e);
-        auto callback = CallbackT{};
-        {
-            auto lock = std::unique_lock(_mutex);
-            if (!_callback) {
-                // Kept until someone subscribes
-                _pendingEvents.insert(_pendingEvents.end(), e.begin(), e.end());
-                return;
-            }
-            callback = _callback;
+        auto lock = std::unique_lock(_callbackMutex);
+        if (!_callback) {
+            // Kept until someone subscribes
+            _pendingEvents.insert(_pendingEvents.end(), e.begin(), e.end());
+            return;
         }
-        callback(e);
-
+        _callback(std::move(e));
         return;
     }
     _cv.notify_all();

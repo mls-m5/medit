@@ -1,4 +1,5 @@
 #include "files/config.h"
+#include "main.h"
 #include "mls-unit-test/unittest.h"
 #include "modes/humanmode.h"
 #include "plugin/markdowntools.h"
@@ -295,6 +296,15 @@ TEST_CASE("in a shared session each window has its own vim or human mode") {
     EXPECT_FALSE(other.isHuman());
 }
 
+TEST_CASE("quit ends this window's session when it has one") {
+    editing_keys_test::Fixture f{"abc\n"};
+    auto ended = 0;
+    f.window.onQuit([&] { ++ended; });
+    StandardCommands::get().namedCommands.at("quit").f(f.window._env);
+    EXPECT_EQ(ended, 1);
+    EXPECT_FALSE(medit::main::shouldQuit);
+}
+
 TEST_CASE("human mode undoes a word at a time") {
     editing_keys_test::Fixture f{"\n"};
     f.window.keymapOverride("human");
@@ -518,6 +528,23 @@ TEST_CASE("Enter after { closes it in human mode too") {
     f.key({Key::Text, '\n'});
     f.type("go();");
     EXPECT_EQ(f.text(), "main() {\n    go();\n}\n");
+}
+
+TEST_CASE("a buffer is edited after a window showing it is gone") {
+    // A user of a shared session quits; the others go on with the buffer.
+    editing_keys_test::Fixture f{"one\n"};
+    auto buffer = f.editor.buffer().shared_from_this();
+    {
+        MockScreen otherScreen;
+        otherScreen.mock_palette_1.expectNum(1);
+        otherScreen.mock_title_1.nice();
+        f.screen.mock_title_1.nice();
+        MainWindow other{f.core, otherScreen, f.context};
+        other.resize(100, 30);
+        other.currentEditor()->buffer(buffer);
+    }
+    insert(Cursor{*buffer, 0, 0}, FString{"still "});
+    EXPECT_EQ(buffer->text(), "still one\n");
 }
 
 TEST_CASE("another editor's cursor follows edits to the same buffer") {

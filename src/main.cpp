@@ -13,6 +13,7 @@
 #include "settings.h"
 #include "thinmain.h"
 #include "views/mainwindow.h"
+#include <cstdio>
 #include <exception>
 #include <filesystem>
 #include <iostream>
@@ -54,14 +55,32 @@ std::unique_ptr<IGuiScreen> createScreen() {
 
 namespace {
 
+/// Called when a user leaves: their id, and whether they quit (rather than
+/// their connection dropping).
+using LeaveT = std::function<void(size_t id, bool quit)>;
+
+/// To the terminal the server runs in: std::cout and std::cerr go to the
+/// editor's log (see meditlog.cpp).
+void serverLog(const std::string &text) {
+    std::fputs(("medit: " + text + "\n").c_str(), stderr);
+    std::fflush(stderr);
+}
+
 struct User {
     std::shared_ptr<IScreen> nativeScreen;
     std::shared_ptr<IScreen> screen;
     std::shared_ptr<MainWindow> mainWindow;
+    size_t id = 0;
+    /// Tasks queued for this user do nothing once it is gone
+    std::shared_ptr<bool> alive = std::make_shared<bool>(true);
+    std::shared_ptr<IConnection> connection;
 
     User(const Settings &settings,
          CoreEnvironment &core,
-         ThreadContext &context) {
+         ThreadContext &context,
+         size_t id,
+         LeaveT leave)
+        : id{id} {
 #ifdef __EMSCRIPTEN__
         // In a browser: the SDL screen on the page's canvas, or the canvas'
         // own text drawing (--canvas).
@@ -97,35 +116,54 @@ struct User {
             nativeScreen = createScreen();
         }
 #endif
-        setup(settings, core, context);
+        setup(settings, core, context, std::move(leave));
     }
 
 #ifndef __EMSCRIPTEN__
     User(std::shared_ptr<IConnection> conn,
          CoreEnvironment &core,
          const Settings &settings,
-         ThreadContext &context) {
+         ThreadContext &context,
+         size_t id,
+         LeaveT leave)
+        : id{id}
+        , connection{conn} {
         nativeScreen = std::make_unique<SerializeScreen>(conn);
-        setup(settings, core, context);
+        conn->onClose([leave, id] { leave(id, false); });
+        setup(settings, core, context, leave);
         // One of several: what each switches is their own
         mainWindow->sharedSession(true);
     }
 #endif
 
+    ~User() {
+        // No more events for this user, and no notice when its connection
+        // closes now.
+        if (nativeScreen) {
+            nativeScreen->unsubscribe();
+        }
+        if (connection) {
+            connection->onClose({});
+        }
+    }
+
     void setup(const Settings &settings,
                CoreEnvironment &core,
-               ThreadContext &context) {
+               ThreadContext &context,
+               LeaveT leave) {
         screen = std::make_unique<BufferedScreen>(nativeScreen.get());
-        screen->subscribe([this, &context](IScreen::EventListT list) {
-            context.guiQueue().addTask([e = list, this] {
-                handleEvents(e);
-                if (medit::main::shouldQuit) {
+        screen->subscribe([this, weak = std::weak_ptr{alive}, &context](
+                              IScreen::EventListT list) {
+            context.guiQueue().addTask([e = std::move(list), this, weak] {
+                if (weak.expired()) {
                     return;
                 }
+                handleEvents(e);
             });
         });
 
         mainWindow = std::make_shared<MainWindow>(core, *screen, context);
+        mainWindow->onQuit([leave, id = id] { leave(id, true); });
         if (!settings.keymap.empty()) {
             mainWindow->keymapOverride(settings.keymap);
         }
@@ -153,7 +191,7 @@ struct User {
 
             if (auto key = std::get_if<KeyEvent>(&c)) {
                 if (*key == Key::Quit) {
-                    quitMedit(mainWindow->env().context());
+                    mainWindow->quit();
                     return;
                 }
 
@@ -207,8 +245,18 @@ struct MainData {
     std::unique_ptr<TcpServer> server;
 #endif
     std::vector<std::unique_ptr<User>> users;
+    size_t lastUserId = 0;
+    bool isServer = false;
+    bool keepRunning = false;
+    std::chrono::seconds linger{};
 
     MainData() = default; // Static initialization
+
+    /// Removes the user, later on the GUI thread (it may be handling that
+    /// user's events now). medit stops when the last user has left: at once
+    /// when they quit, after `linger` when a server's last connection
+    /// dropped, never with --keep-running.
+    void leave(size_t id, bool quit);
 
     void start(const Settings &settings);
 
@@ -240,22 +288,69 @@ void MainData::start(const Settings &settings) {
 
 #ifndef __EMSCRIPTEN__
     if (settings.style == UiStyle::TcpServer) {
-        server = std::make_unique<TcpServer>(settings.port);
+        server = std::make_unique<TcpServer>(settings.address, settings.port);
 
-        std::cout << "starting tcp server..." << std::endl;
+        isServer = true;
+        keepRunning = settings.keepRunning;
+        linger = settings.linger;
+        serverLog("listening on " + settings.address + ":" +
+                  std::to_string(settings.port));
         server->accept([this, settings](std::shared_ptr<IConnection> conn) {
             guiQueue->addTask([this, conn, settings] {
-                users.push_back(
-                    std::make_unique<User>(conn, *core, settings, *context));
+                users.push_back(std::make_unique<User>(
+                    conn,
+                    *core,
+                    settings,
+                    *context,
+                    ++lastUserId,
+                    [this](size_t id, bool quit) { leave(id, quit); }));
+                serverLog("user " + std::to_string(lastUserId) +
+                          " connected (" + std::to_string(users.size()) +
+                          " in all)");
             });
-            std::cout << "client connected..." << std::endl;
         });
     }
     else
 #endif
     {
-        users.push_back(std::make_unique<User>(settings, *core, *context));
+        users.push_back(std::make_unique<User>(
+            settings,
+            *core,
+            *context,
+            ++lastUserId,
+            [this](size_t id, bool quit) { leave(id, quit); }));
     }
+}
+
+void MainData::leave(size_t id, bool quit) {
+    guiQueue->addTask([this, id, quit] {
+        const auto removed = std::erase_if(
+            users, [id](const auto &user) { return user->id == id; });
+        if (!removed) {
+            return; // Already gone: it quit, then its connection closed
+        }
+        if (isServer) {
+            serverLog("user " + std::to_string(id) +
+                      (quit ? " quit" : " disconnected") + " (" +
+                      std::to_string(users.size()) + " left)");
+        }
+        if (!users.empty() || keepRunning) {
+            return;
+        }
+        if (!isServer || quit) {
+            quitMedit(*context);
+            return;
+        }
+        // The last connection dropped: someone may come back.
+        timer->setTimeout(linger, [this] {
+            guiQueue->addTask([this] {
+                if (users.empty()) {
+                    serverLog("nobody came back; stopping");
+                    quitMedit(*context);
+                }
+            });
+        });
+    });
 }
 
 void MainData::stop() {

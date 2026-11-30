@@ -2306,6 +2306,14 @@ bool MainWindow::isWelcomeShown() {
     return true;
 }
 
+void MainWindow::quit() {
+    if (_onQuit) {
+        _onQuit();
+        return;
+    }
+    quitMedit(_env->context());
+}
+
 void MainWindow::switchVimMode() {
     const auto human = !_human;
     const auto keymap = std::string{human ? "human" : "vim"};

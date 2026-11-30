@@ -1,9 +1,12 @@
+#include "core/outarchive.h"
 #include "mls-unit-test/unittest.h"
 #include "mock/screen/mockscreen.h"
 #include "screen/deserializescreen.h"
 #include "screen/serializescreen.h"
 #include "syntax/palette.h"
+#include <chrono>
 #include <future>
+#include <sstream>
 
 using namespace std::literals;
 
@@ -222,6 +225,66 @@ TEST_CASE("events from before the connection are sent when it connects") {
     auto resize = std::get_if<ResizeEvent>(&received.front());
     ASSERT(resize, "not a resize event");
     EXPECT_EQ(resize->width, 80);
+}
+
+TEST_CASE("a client that speaks another protocol says so and stops") {
+    auto output = std::make_shared<MockScreen>();
+    output->mock_subscribe_1.nice();
+    output->mock_unsubscribe_0.nice();
+    auto ds = DeserializeScreen{output};
+
+    auto drawn = std::string{};
+    auto draws = 0;
+    output->mock_draw_3.nice();
+    output->mock_draw_3.onCall([&](auto, auto, FStringView text) {
+        drawn = std::string{FString{text}};
+        ++draws;
+    });
+    output->mock_clear_0.nice();
+    output->mock_refresh_0.expectNum(1);
+
+    ds.write(R"({"method": "hello", "version": 99})");
+    EXPECT_NE(drawn.find("protocol 99"), std::string::npos);
+
+    // Nothing after it is drawn
+    auto ss = std::ostringstream{};
+    {
+        auto arch = OutArchive{ss};
+        arch.set("method", std::string{"frame"});
+        auto frame = ScreenFrame{};
+        frame.rows.emplace_back(0, 0, FString{"hi"});
+        arch("value", frame);
+    }
+    ds.write(ss.str());
+    EXPECT_EQ(draws, 1);
+}
+
+TEST_CASE("clipboardData() falls back to the last copy without an answer") {
+    auto output = std::make_shared<MockScreen>();
+    output->mock_subscribe_1.nice();
+    output->mock_unsubscribe_0.nice();
+    // A connection that never answers
+    struct Silent : IConnection {
+        CallbackT callback;
+        void subscribe(CallbackT f) override {
+            callback = f;
+        }
+        void unsubscribe() override {}
+        void close() override {}
+        void write(std::string_view) override {}
+        void waitForClose() override {}
+    };
+    auto connection = std::make_shared<Silent>();
+    auto ss = SerializeScreen{connection};
+    ss.clipboardData("copied here");
+    auto start = std::chrono::steady_clock::now();
+    EXPECT_EQ(ss.clipboardData(), "copied here");
+    EXPECT_LT(std::chrono::steady_clock::now() - start,
+              SerializeScreen::requestTimeout + std::chrono::seconds{1});
+
+    // A message that can't be read does not throw out of the connection
+    connection->callback("{ not json");
+    connection->callback(R"({"events": [{"event_type": 1}]})");
 }
 
 TEST_CASE("key callback") {

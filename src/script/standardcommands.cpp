@@ -406,7 +406,8 @@ StandardCommands create() {
         ::toggleComments(env);
     };
     DEF(quit) {
-        quitMedit(env->context());
+        // This user's session; medit when it is the last (see main.cpp)
+        env->mainWindow().quit();
     };
 
     DEF(close_buffer) {
@@ -418,7 +419,7 @@ StandardCommands create() {
                 return;
             }
             env->statusMessage(FString{"closing editor..."});
-            quitMedit(env->context());
+            env->mainWindow().quit();
             return;
         }
         env->mainWindow().updateTitle();

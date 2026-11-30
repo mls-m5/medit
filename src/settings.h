@@ -1,5 +1,7 @@
 #pragma once
 
+#include <chrono>
+
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
@@ -31,6 +33,11 @@ struct Settings {
     std::string keymap;
     /// --no-welcome: no start screen when started without a file.
     bool showWelcome = true;
+    /// --keep-running: a server goes on when everyone has left.
+    bool keepRunning = false;
+    /// --linger: how long a server waits for someone to come back after the
+    /// last connection dropped (quitting stops it at once).
+    std::chrono::seconds linger{300};
 
     static constexpr auto helpStr = R"_(
 medit text editor
@@ -51,7 +58,11 @@ flags:
 --host [fifo|tcp]     start server on selected protocol
 --remote              test serialize screen
 --port -p <port>      set port number for tcp connection
---addr <address>      set the ip address to remote server
+--addr <address>      the server to connect to, or for --host the address
+                      to listen on (localhost: only this machine)
+--keep-running        a server goes on when everyone has left
+--linger <seconds>    how long a server waits for a dropped user to come
+                      back before it stops (300)
 --profiling           enable performance profiling
 --keymap vim|human    vim's modes or human mode, for this session only
 --no-welcome          no start screen when started without a file
@@ -130,6 +141,12 @@ flags:
             }
             else if (arg == "--addr") {
                 address = args.at(++i);
+            }
+            else if (arg == "--keep-running") {
+                keepRunning = true;
+            }
+            else if (arg == "--linger" && i + 1 < args.size()) {
+                linger = std::chrono::seconds{std::stoi(args.at(++i))};
             }
             else if (arg == "--port" || arg == "-p") {
                 port = std::stoi(args.at(++i));
