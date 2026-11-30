@@ -309,6 +309,35 @@ medit's page must then use relative addresses, so that it works under
 with `--open-for` and asking before letting someone in, this is the first way
 to open a session to the internet.
 
+### medit at home, nginx on a server
+
+When medit runs on a laptop behind NAT and nginx runs on a server, the laptop
+connects out with a reverse tunnel. The server's port 8080 then leads to
+medit:
+
+```sh
+ssh -N -R 8080:127.0.0.1:8080 you@server
+```
+
+The nginx setup above then works unchanged. It is a relay that is your own
+server: nginx sees the session in plain text, which is fine because you trust
+it. With `auth_basic`, the browser sends the password with every request to
+that path, the WebSocket upgrade included. So nginx guards the upgrade itself,
+and medit needs no cookie there. The cookie login is for when medit is
+reached without nginx.
+
+### One endpoint for every client
+
+The WebSocket endpoint serves every kind of client:
+- the page from the link, in a browser;
+- a native thin client, GUI or terminal, with
+  `medit --connect wss://server/medit/`.
+
+Beast can be a WebSocket client too, and does TLS with OpenSSL. The native
+client sends the same password (`Authorization` header) or token. The TCP
+protocol can then be retired. The Unix socket stays, for the same machine and
+for SSH's forced command.
+
 ### A relay: share a link
 
 Later, a small relay server could give a link to send to someone, as tmate and
