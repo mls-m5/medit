@@ -78,8 +78,32 @@ user):
 | Terminal (the process's real stderr) | `server`, plus `editor` errors, when running `--host` or without a screen | Keeps the original `std::cerr` buffer, so it is not caught by the redirection |
 | A window's console | `editor`, `build`, `stdout`, `stderr`; with a user, only messages for that user or for nobody | One per user |
 | A window's status line | `status`, for that user or for nobody | |
-| File | Everything at `info` and above | `~/.local/state/medit/medit.log`, kept to a size; setting `log_file` |
+| File | Off by default; see "Files" | `~/.local/state/medit/medit.log`, kept to a size |
 | The log view (later) | Chosen in the view | A view with one tab per channel |
+
+### Files
+
+Builds, language servers and `stdout` can write a lot, so no file is written
+by default.
+
+The setting `log_file` turns one file on. It gets only what helps when looking
+back at a problem afterwards:
+- the `editor` channel at `info` and above;
+- `server` (who connected, refused versions);
+- warnings and errors from every channel.
+
+It doesn't get a build's whole output or an LSP's traffic. Each line is the
+time, the channel, the level, the user and the text. The file is cut at
+10 MB, with one older file kept.
+
+Later, any channel or console output can be routed to a file of its own:
+
+```json
+"log_files": {"build": "build.log", "lsp": "/tmp/clangd.log"}
+```
+
+This is another file sink with a filter, so it needs nothing new in the
+design.
 
 ## Writing a message
 
@@ -122,7 +146,8 @@ used before the core exists and after it is gone.
 | 1 | `LogMessage`, channels, levels, sinks with filters; `log(...) <<`; no callback under the lock; the old functions on top | A sink that logs from its callback; filters by channel, level and user |
 | 2 | Terminal sink with the original stderr; the server's messages on `server` (replacing `serverLog`) | `--host` prints connections in its terminal and not in the consoles |
 | 3 | Per-user console and status line in a shared session | One user's save message is not in the other's status line |
-| 4 | File sink, `log_file` | |
+| 4 | File sink, `log_file` (off by default) | Only the chosen channels and levels end up in it |
+| later | `log_files`: a channel or console to a file of its own | |
 | 5 | Build, LSP, git and debugger output on their channels | |
 | later | A log view with a tab per channel | |
 
@@ -131,4 +156,3 @@ used before the core exists and after it is gone.
 - Should a console show all channels mixed, as now, or should builds get a
   console of their own? That ties in with consoles per worktree (see
   `docs/collaboration-design.md`).
-- Should the file log be on by default?

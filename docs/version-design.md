@@ -25,7 +25,7 @@ The form is `major.minor.step+githash[-dirty]`, for example
 | `-dirty` | The build had uncommitted changes | |
 
 - `major`, `minor` and `step` are written in the root `CMakeLists.txt`
-  (`project(medit VERSION 0.4.2)`). They are raised by hand in the commit that
+  (`project(medit VERSION 0.1.0)`). The first version is `0.1.0`. They are raised by hand in the commit that
   makes the change.
 - The hash and `-dirty` come from `git describe --always --dirty`, run at
   build time, not only when CMake configures. Without that, an older hash
@@ -82,7 +82,6 @@ nothing but the hello.
 
 ## Open questions
 
-- Which version to start at: `0.1.0`, or the year (`2026.1.0`)?
 - Should the browser client, which the server serves itself, also be
   checked? It always comes from the same build, unless the browser cached an
   older page. The hello catches that too, so the proposal is yes, the same
