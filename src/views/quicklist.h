@@ -1,4 +1,7 @@
 #pragma once
+#include <optional>
+#include <string>
+#include <utility>
 
 #include "text/fuzzymatch.h"
 #include "views/editor.h"
@@ -12,6 +15,17 @@ struct QuickListItem {
     size_t emphasisStart = 0; // Matches from here score higher (file names)
     FString hint;             // Shown right-aligned and not matched
 };
+
+/// Where in a file "main.cpp:120" or "main.cpp:120:5" points (from 1).
+struct LineSuffix {
+    std::string text; ///< Before the numbers ("main.cpp")
+    std::optional<size_t> line;
+    std::optional<size_t> column;
+};
+
+/// "main.cpp:120:5": the name, the line and the column, as other editors
+/// take them; the whole text as the name when there are no numbers.
+LineSuffix splitLineSuffix(const std::string &text);
 
 /// A search field with a list below it. The list is filtered with fuzzy
 /// matching as the user types; the best matches come first.
@@ -51,6 +65,14 @@ public:
     /// The rows currently shown, best first, as their values.
     std::vector<std::string> shownValues() const;
 
+    /// Whether ":120" (and ":120:5") after the text is a line (and column),
+    /// left out when filtering (see lineNumber).
+    void acceptsLineNumber(bool value) {
+        _acceptsLineNumber = value;
+    }
+    /// The line and column typed after the text (acceptsLineNumber).
+    LineSuffix lineNumber();
+
     /// The rows are at most this wide (0: as wide as the widest needs).
     void maxRowWidth(size_t width) {
         _maxRowWidth = width;
@@ -67,4 +89,5 @@ private:
     std::vector<FuzzyCandidate> _candidates;
     std::vector<std::string> _shownValues;
     size_t _maxRowWidth = 0;
+    bool _acceptsLineNumber = false;
 };

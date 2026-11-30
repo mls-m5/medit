@@ -101,4 +101,26 @@ TEST_CASE("rows fit the largest width, keeping the end of long texts") {
     EXPECT_NE(joined.find("…ettingswindow.cpp"), std::string::npos);
 }
 
+TEST_CASE("a line and a column after a colon, as in other editors") {
+    auto where = splitLineSuffix("main.cpp:120");
+    EXPECT_EQ(where.text, "main.cpp");
+    EXPECT_EQ(where.line.value_or(0), 120u);
+    EXPECT_FALSE(where.column.has_value());
+
+    where = splitLineSuffix("src/main.cpp:120:5\n");
+    EXPECT_EQ(where.text, "src/main.cpp");
+    EXPECT_EQ(where.line.value_or(0), 120u);
+    EXPECT_EQ(where.column.value_or(0), 5u);
+
+    where = splitLineSuffix("main.cpp");
+    EXPECT_EQ(where.text, "main.cpp");
+    EXPECT_FALSE(where.line.has_value());
+    where = splitLineSuffix("main.cpp:"); // Nothing after the colon yet
+    EXPECT_EQ(where.text, "main.cpp:");
+    EXPECT_FALSE(where.line.has_value());
+    where = splitLineSuffix("12"); // A name made of digits
+    EXPECT_EQ(where.text, "12");
+    EXPECT_FALSE(where.line.has_value());
+}
+
 TEST_SUIT_END

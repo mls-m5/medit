@@ -9,7 +9,9 @@ Locator::~Locator() = default;
 
 Locator::Locator(IView *parent, Project &projectFiles)
     : QuickList{parent, [this]() { return populate(); }}
-    , _project{projectFiles} {}
+    , _project{projectFiles} {
+    acceptsLineNumber(true); // main.cpp:120:5
+}
 
 QuickList::PopulateRetT Locator::populate() const {
     // Always read new list so that we do not get an outdated

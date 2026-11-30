@@ -24,6 +24,7 @@
 #include "views/commandpalette.h"
 #include "views/editor.h"
 #include "views/findbar.h"
+#include "views/locator.h"
 #include "views/mainwindow.h"
 #include "views/settingswindow.h"
 #include <algorithm>
@@ -1670,6 +1671,40 @@ TEST_CASE("find in project starts with the word the cursor is on, selected") {
     key({Key::KeyCombination, 'F', Modifiers::Alt});
     EXPECT_EQ(bar()->query(), window._lastQuery);
     key({Key::Escape});
+}
+
+TEST_CASE("Ctrl+O opens a file at the line and column after a colon") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    auto key = [&](KeyEvent event) {
+        window._env->key(event);
+        window.keyPress(window._env);
+    };
+    file_watch_test::write(f.project / "a.txt", "one\ntwo\nthree\nfour\n");
+    file_watch_test::write(f.project / "b.txt", "b\n");
+    f.core.project().refreshNow();
+
+    key({Key::KeyCombination, 'O', Modifiers::Ctrl});
+    for (char c : std::string_view{"a.txt:3:2"}) {
+        key({Key::Text, c});
+    }
+    // The list is filtered by the name only.
+    EXPECT_EQ(window._locator->shownValues().size(), 1u);
+    key({Key::Text, '\n'});
+    EXPECT_EQ(window.currentEditor()->path(), f.project / "a.txt");
+    EXPECT_EQ(window.currentEditor()->cursor().pos(), Position(1, 2));
+
+    // A line alone: its start.
+    key({Key::KeyCombination, 'O', Modifiers::Ctrl});
+    for (char c : std::string_view{"a.txt:4"}) {
+        key({Key::Text, c});
+    }
+    key({Key::Text, '\n'});
+    EXPECT_EQ(window.currentEditor()->cursor().pos(), Position(0, 3));
 }
 
 TEST_CASE("find in project lists the matches, Enter opens one, F8 the next") {

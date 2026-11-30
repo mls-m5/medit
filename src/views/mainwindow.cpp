@@ -255,7 +255,13 @@ MainWindow::MainWindow(CoreEnvironment &core,
             return;
         }
         // The file itself, also with the changed source: diffs are opened
-        // from the tree.
+        // from the tree. "main.cpp:120:5": at that line and column.
+        if (auto where = _locator->lineNumber(); where.line) {
+            open(env().project().settings().root / path,
+                 static_cast<int>(where.column.value_or(1) - 1),
+                 static_cast<int>(*where.line - 1));
+            return;
+        }
         open(env().project().settings().root / path);
     });
 

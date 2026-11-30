@@ -9,8 +9,8 @@ generate vim tests from real vim
 - [x] Show/hide console
 - [x] Resize window
 - [x] Quick-open
-  - [ ] A comma and a number after the name in the locator (Ctrl+O), e.g.
-        `main.cpp,120`, opens the file at that line
+  - [x] A line (and column) after a colon in the locator (Ctrl+O), e.g.
+        `main.cpp:120:5`, opens the file there
 - [ ] Click a file name with a line (and column) in the console's output,
       e.g. `src/main.cpp:120:5: error`, to go there
 - [ ] Vim
