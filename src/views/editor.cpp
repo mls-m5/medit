@@ -395,10 +395,24 @@ void Editor::drawOtherCursors(IScreen &screen) {
                                         Palette::userSelection + colour);
             }
         }
-        _bufferView.drawSpecial(
-            screen,
-            CursorRange{buffer, cursor, {cursor.x() + 1, cursor.y()}},
-            Palette::userCursor + colour);
+        const auto &view = _bufferView;
+        auto visible = [&](Position at, size_t cells) {
+            return at.y() >= view.y() && at.y() < view.y() + view.height() &&
+                   at.x() >= view.x() &&
+                   at.x() + cells <= view.x() + view.width();
+        };
+        if (cursor.x() < lines.at(cursor.y()).size()) {
+            _bufferView.drawSpecial(
+                screen,
+                CursorRange{buffer, cursor, {cursor.x() + 1, cursor.y()}},
+                Palette::userCursor + colour);
+        }
+        else if (auto at = _bufferView.cursorToScreen(cursor); visible(at, 1)) {
+            // After the line's last character (an empty line): no character
+            // to colour, so a cell of its own
+            screen.draw(
+                at.x(), at.y(), FString{" ", Palette::userCursor + colour});
+        }
 
         // Their name after the end of the line, where there is room
         if (other.name.empty() || lines.empty()) {
@@ -406,7 +420,6 @@ void Editor::drawOtherCursors(IScreen &screen) {
         }
         const auto end = _bufferView.cursorToScreen(
             {lines.at(cursor.y()).size(), cursor.y()});
-        const auto &view = _bufferView;
         const auto label =
             FString{" ◂ " + other.name + " ", Palette::userCursor + colour};
         if (end.y() >= view.y() && end.y() < view.y() + view.height() &&
