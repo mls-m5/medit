@@ -10,10 +10,28 @@ endif()
 
 add_subdirectory(plugin)
 
+# ------------- version ----------------------------------
+# Written at every build (the commit may change without CMake running), but
+# only changed when the version is (cmake/medit-version.cmake).
+set(MEDIT_VERSION_CPP ${CMAKE_CURRENT_BINARY_DIR}/generated/version.cpp)
+add_custom_target(
+    medit_version
+    BYPRODUCTS ${MEDIT_VERSION_CPP}
+    COMMAND ${CMAKE_COMMAND}
+        -DSOURCE_DIR=${CMAKE_SOURCE_DIR}
+        -DOUTPUT=${MEDIT_VERSION_CPP}
+        -DMAJOR=${medit_VERSION_MAJOR}
+        -DMINOR=${medit_VERSION_MINOR}
+        -DSTEP=${medit_VERSION_PATCH}
+        -P ${CMAKE_SOURCE_DIR}/cmake/medit-version.cmake
+    COMMENT "medit's version"
+    VERBATIM)
+
 # ------------- shared files ----------------------------
 add_library(
     medit_core
     STATIC
+    ${MEDIT_VERSION_CPP}
     core/coreenvironment.cpp
     core/files.cpp # Cannot be put in core.cpp for some reason
     core.cpp
@@ -28,6 +46,7 @@ target_link_libraries(
     PUBLIC
     medit_common
     )
+add_dependencies(medit_core medit_version)
 
 
 # ------------------------- gui screen --------------------

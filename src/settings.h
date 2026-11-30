@@ -1,5 +1,6 @@
 #pragma once
 
+#include "core/version.h"
 #include <chrono>
 
 #include <cstdlib>
@@ -54,6 +55,7 @@ flags:
 --gui                 force start with graphic interface
 --cli                 start in terminal (also a thin client: --connect tcp --cli)
 --help -h             print this string
+--version             print medit's version
 --connect [fifo|tcp]  connect to server selected protocol
 --host [fifo|tcp]     start server on selected protocol
 --remote              test serialize screen
@@ -162,6 +164,10 @@ flags:
             }
             else if (arg == "--no-welcome") {
                 showWelcome = false;
+            }
+            else if (arg == "--version") {
+                std::cout << "medit " << meditVersion().text() << std::endl;
+                std::exit(0);
             }
             else if (arg == "--help" || arg == "-h") {
                 std::cout << helpStr << std::endl;

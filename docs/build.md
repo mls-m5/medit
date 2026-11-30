@@ -18,6 +18,11 @@ The GitHub Actions native build installs `libncurses-dev` and `libpcre2-dev`;
 the container build uses Ubuntu 24.04 and installs the same packages. Test dependency upgrades with
 a fresh build directory as well as the existing test suite.
 
+The version (`medit --version`, e.g. `0.1.0+cdb55c2-dirty`) is the
+`project(VERSION)` in the root `CMakeLists.txt` plus the commit, which
+`cmake/medit-version.cmake` takes from Git at every build. Without Git it is
+`unknown`. See `docs/version-design.md` for when to raise it.
+
 Run the tests with `ctest` in the build directory. It runs `medit_tests -j`:
 each test in a process of its own, as many at a time as there are hardware
 threads, with the output printed in order. `test/medit_tests SUITE` runs one

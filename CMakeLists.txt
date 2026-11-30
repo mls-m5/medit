@@ -3,7 +3,9 @@ cmake_minimum_required(VERSION 3.23)
 
 enable_testing()
 
-project(medit)
+# The version: see docs/version-design.md. Raise minor for a breaking
+# change, step for any other release.
+project(medit VERSION 0.1.0)
 
 if (EMSCRIPTEN)
     # medit throws and catches: emscripten leaves exceptions out unless

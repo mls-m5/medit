@@ -46,6 +46,20 @@ struct DisplayEnvironment {
 
 TEST_SUIT_BEGIN(Settings)
 
+TEST_CASE("the version reads major.minor.step+build") {
+    const auto &version = meditVersion();
+    EXPECT_EQ(version.major, 0);
+    EXPECT_FALSE(version.build.empty());
+    const auto text = version.text();
+    EXPECT_EQ(text.rfind("0.", 0), 0u);
+    EXPECT_NE(text.find('+'), std::string::npos);
+
+    auto other = Version{0, version.minor, version.step + 1, "x"};
+    EXPECT_TRUE(version.compatible(other)); // Another step can talk
+    other.minor = version.minor + 1;
+    EXPECT_FALSE(version.compatible(other)); // A breaking change can't
+}
+
 #if defined(__linux__) && !defined(__EMSCRIPTEN__)
 
 TEST_CASE("no graphical display defaults to terminal mode") {
