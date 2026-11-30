@@ -12,14 +12,41 @@
             width: 100%;
             height: 100%;
             overflow: hidden;
-            background: #141414;
+            background: #1b1d1e;
         }
-        /* The editor fills the page; SDL draws on the canvas. */
+        /* A box in the middle of the page; SDL draws on the canvas, as many
+           pixels as the box has (GuiScreen::fitBrowserWindow). */
+        body {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
         #canvas {
             display: block;
-            width: 100vw;
-            height: 100vh;
+            width: min(1100px, 94vw) !important;
+            height: min(720px, 86vh) !important;
             outline: none;
+            border-radius: 6px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5);
+        }
+        #caption {
+            margin-top: 10px;
+            color: #888;
+            font: 13px sans-serif;
+        }
+        #caption a {
+            color: #9ab;
+        }
+        /* Embedded, or ?fullscreen=true: the whole frame or window. */
+        body.full #canvas {
+            width: 100vw !important;
+            height: 100vh !important;
+            border-radius: 0;
+            box-shadow: none;
+        }
+        body.full #caption {
+            display: none;
         }
         #status {
             position: fixed;
@@ -35,15 +62,48 @@
 </head>
 <body>
     <canvas id="canvas" tabindex="-1" oncontextmenu="event.preventDefault()"></canvas>
+    <div id="caption">
+        medit, a code editor in C++, here as WebAssembly:
+        <a href="https://github.com/mls-m5/medit">github.com/mls-m5/medit</a>
+        &middot; Ctrl+P: commands &middot; <a href="?fullscreen=true">full screen</a>
+    </div>
     <div id="status">Loading medit...</div>
     <script>
+        // Options in the address (see docs/build.md):
+        //   ?file=/demo/src/main.cpp  open that file; ?file= opens none (the
+        //                             start screen)
+        //   ?vim=false                human mode instead of vim's
+        //   ?welcome=false|true       the start screen, off when embedded
+        //   ?fullscreen=true          the whole window, as when embedded
+        //   ?source=false|true        medit's own source in the demo project,
+        //                             off when embedded
+        var options = new URLSearchParams(location.search);
+        var embedded = window.self !== window.top;
+        var option = function (name, otherwise) {
+            var value = options.get(name);
+            return value === null ? otherwise : value !== 'false';
+        };
+        if (embedded || option('fullscreen', false)) {
+            document.body.classList.add('full');
+        }
+        var meditArguments = [];
+        if (!option('vim', true)) {
+            meditArguments.push('--keymap', 'human');
+        }
+        if (!option('welcome', !embedded)) {
+            meditArguments.push('--no-welcome');
+        }
+        var file = options.get('file');
+        if (file === null) {
+            file = '/demo/welcome.md';
+        }
+        if (file) {
+            meditArguments.push(file);
+        }
         var statusElement = document.getElementById('status');
         var Module = {
             canvas: document.getElementById('canvas'),
-            // The demo project, in emscripten's file system (see
-            // CMakeLists.txt); ?file=/demo/src/main.cpp opens another.
-            arguments: [new URLSearchParams(location.search).get('file') ||
-                        '/demo/welcome.md'],
+            arguments: meditArguments,
             print: function (text) { console.log(text); },
             printErr: function (text) { console.error(text); },
             setStatus: function (text) {
@@ -55,6 +115,11 @@
                 Module.canvas.focus();
             },
         };
+        // medit's source under /demo/medit, a package of its own: not loaded
+        // when embedded (unless asked for).
+        if (option('source', !embedded)) {
+            document.write('<script src="medit-source.js"><\/script>');
+        }
         // Ctrl+V is kept from SDL, which would cancel it: the browser pastes
         // and sends the paste event below.
         window.addEventListener('keydown', function (event) {
@@ -69,8 +134,13 @@
             Module.meditPaste = event.clipboardData.getData('text/plain');
             event.preventDefault();
         });
-        // Keys go to the editor, also after a click elsewhere on the page.
-        window.addEventListener('click', function () { Module.canvas.focus(); });
+        // Keys go to the editor after a click on it. Not after a click on a
+        // link in the caption.
+        window.addEventListener('click', function (event) {
+            if (!event.target.closest('a')) {
+                Module.canvas.focus();
+            }
+        });
     </script>
     {{{ SCRIPT }}}
 </body>

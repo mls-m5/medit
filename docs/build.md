@@ -74,8 +74,17 @@ tools/web-site.sh build/emscripten build/site
 python3 -m http.server -d build/site 8000   # http://localhost:8000/
 ```
 
-`?file=/demo/src/main.cpp` in the address opens another file. The page can be
-embedded with an `<iframe>`.
+The page shows medit in a box in the middle; embedded in an `<iframe>` it
+fills the frame. Options in the address:
+
+- `?file=/demo/medit/src/main.cpp` opens that file (default
+  `/demo/welcome.md`); `?file=` opens none, so the start screen shows.
+- `?vim=false` starts in human mode (`--keymap human`).
+- `?welcome=false` / `true`: the start screen (`--no-welcome`); off when
+  embedded.
+- `?fullscreen=true`: the whole window, as when embedded.
+- `?source=false` / `true`: medit's own source under `/demo/medit`, a
+  package of its own (`medit-source.data`); off when embedded.
 
 The GitHub Actions workflow `.github/workflows/emscripten.yml` builds it on
 every push and publishes it on GitHub Pages from `main` (the repository's

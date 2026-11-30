@@ -129,8 +129,6 @@ bool isNumericKey(SDL_Scancode code) {
     return code >= SDL_SCANCODE_1 && code <= SDL_SCANCODE_0;
 }
 
-constexpr auto dummyEventNum = SDL_USEREVENT + 1;
-
 /// False for SDL's offscreen and dummy drivers, unless the user asked for one
 /// with SDL_VIDEODRIVER.
 bool hasVisibleVideoDriver() {
@@ -325,10 +323,12 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
         return text;
     }
 
-    /// The canvas as large as the browser's window, the cells following.
+    /// The canvas' pixels as many as it takes on the page (its size comes
+    /// from the page's style: the whole window or a box), the cells
+    /// following.
     void fitBrowserWindow() {
-        const auto w = EM_ASM_INT({ return window.innerWidth; });
-        const auto h = EM_ASM_INT({ return window.innerHeight; });
+        const auto w = EM_ASM_INT({ return Module.canvas.clientWidth; });
+        const auto h = EM_ASM_INT({ return Module.canvas.clientHeight; });
         if (w <= 0 || h <= 0) {
             return;
         }

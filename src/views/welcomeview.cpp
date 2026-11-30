@@ -56,6 +56,12 @@ std::string firstShortcut(std::string_view command) {
 } // namespace
 
 void WelcomeView::draw(IScreen &screen) {
+    // One background over the editor (also where the text area is shaded
+    // past its column limit).
+    const auto fill = FString{width(), FChar{' ', Palette::standard}};
+    for (size_t row = 0; row < height(); ++row) {
+        screen.draw(x(), y() + row, fill);
+    }
     const auto human = isHumanKeymap();
     auto rows = std::vector<FString>{};
     auto buttonRow = size_t{0};

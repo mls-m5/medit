@@ -44,6 +44,13 @@ if (CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     if (CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         # GCC's finds real ones too, but also many in inlined std code.
         target_compile_options(medit_warnings INTERFACE -Wnull-dereference)
+        # Only about Microsoft's ABI (class/struct in a declaration).
+        target_compile_options(medit_warnings INTERFACE -Wno-mismatched-tags)
+        if (EMSCRIPTEN)
+            # EM_ASM's JavaScript refers to its arguments as $0, $1...
+            target_compile_options(
+                medit_warnings INTERFACE -Wno-dollar-in-identifier-extension)
+        endif()
     endif()
     if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
         target_compile_options(
@@ -179,15 +186,33 @@ if (EMSCRIPTEN)
         --shell-file ${CMAKE_SOURCE_DIR}/web/shell.html
         "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/data/UbuntuMono-Regular.ttf@/data/UbuntuMono-Regular.ttf"
         "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/data/oblivion.json@/data/oblivion.json"
-        # A project to try it on (web/shell.html opens welcome.md): the demo
-        # folder and some of medit's own sources.
+        # A project to try it on (web/shell.html opens welcome.md); medit's
+        # own source comes in medit-source.data, below.
         "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/web/demo@/demo"
-        "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/README.md@/demo/README.md"
-        "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/src/main.cpp@/demo/src/main.cpp"
-        "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/src/text/cursorops.h@/demo/src/cursorops.h"
-        "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/src/text/cursorops.cpp@/demo/src/cursorops.cpp"
-        "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/src/modes/vim/vimparser.cpp@/demo/src/vimparser.cpp"
         )
+    # medit's source under /demo/medit, a package of its own that the page
+    # loads only when it is not embedded (web/shell.html).
+    file(GLOB_RECURSE MEDIT_WEB_SOURCE CONFIGURE_DEPENDS
+        ${CMAKE_SOURCE_DIR}/src/*
+        ${CMAKE_SOURCE_DIR}/docs/*)
+    add_custom_command(
+        OUTPUT ${CMAKE_BINARY_DIR}/medit-source.data
+               ${CMAKE_BINARY_DIR}/medit-source.js
+        COMMAND ${EMSCRIPTEN_ROOT_PATH}/tools/file_packager
+                ${CMAKE_BINARY_DIR}/medit-source.data
+                --preload src@/demo/medit/src docs@/demo/medit/docs
+                          README.md@/demo/medit/README.md
+                          CMakeLists.txt@/demo/medit/CMakeLists.txt
+                --exclude "*.ttf" "*.png" "*.bmp"
+                --js-output=${CMAKE_BINARY_DIR}/medit-source.js --no-node
+        WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
+        DEPENDS ${MEDIT_WEB_SOURCE} ${CMAKE_SOURCE_DIR}/README.md
+        COMMENT "Packing medit's source for the browser")
+    add_custom_target(
+        medit_web_source
+        DEPENDS ${CMAKE_BINARY_DIR}/medit-source.data
+                ${CMAKE_BINARY_DIR}/medit-source.js)
+    add_dependencies(medit medit_web_source)
     set_property(
         TARGET medit
         APPEND
