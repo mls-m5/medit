@@ -106,6 +106,21 @@ std::vector<SettingInfo> createSchema() {
     };
     ret.push_back(std::move(keymap));
 
+    auto closeBrace = SettingInfo{};
+    closeBrace.key = "auto_close_brace";
+    closeBrace.section = "Editor";
+    closeBrace.type = SettingInfo::Type::Choice;
+    closeBrace.defaultValue = "on";
+    closeBrace.choices = {"on", "off"};
+    closeBrace.description = "Enter after a { adds the } it lacks (when the "
+                             "file has more { than }) on a line of its own.";
+    closeBrace.global = true;
+    closeBrace.set = [](ProjectSettings &settings, const std::string &value) {
+        settings.autoCloseBrace = value;
+        return std::string{};
+    };
+    ret.push_back(std::move(closeBrace));
+
     auto ctrlKeys = SettingInfo{};
     ctrlKeys.key = "ctrl_keys";
     ctrlKeys.section = "Editor";

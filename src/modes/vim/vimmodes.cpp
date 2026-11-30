@@ -283,7 +283,7 @@ void typeInInsert(Editor &editor, const KeyEvent &key) {
         if (end > cursor.x()) {
             erase(CursorRange{cursor, Cursor{buffer, end, cursor.y()}});
         }
-        editor.cursor(copyIndentation(split(Cursor{buffer, cursor.pos()})));
+        newLine(editor); // Indented; after { also its } (auto_close_brace)
         return;
     }
     editor.cursor(insert(key.symbol, cursor));

@@ -576,6 +576,7 @@ TEST_CASE("the settings window writes .medit.json, which the editors follow") {
     EXPECT_TRUE(f.runUntil([&] { return editor->verticalByColumn(); }));
 
     key({Key::Down}); // keymap
+    key({Key::Down}); // auto_close_brace
     key({Key::Down}); // ctrl_keys
     key({Key::Down}); // configure, after the Build heading
     key({Key::Down}); // build
@@ -648,10 +649,10 @@ TEST_CASE("global settings apply where the project does not set them") {
               "Global settings: ~/.config/medit/settings.json");
     auto *form = dynamic_cast<SettingsForm *>(window.popup()->content());
     ASSERT_NE(form, nullptr);
-    // Editor and its four global settings (with keymap), Paths and
-    // build_jobs, Files and the two autosave settings, Display, wheel_lines,
-    // signs, column_limit and git_blame.
-    EXPECT_EQ(form->rows(), 15u);
+    // Editor and its five global settings (with keymap and
+    // auto_close_brace), Paths and build_jobs, Files and the two autosave
+    // settings, Display, wheel_lines, signs, column_limit and git_blame.
+    EXPECT_EQ(form->rows(), 16u);
 
     key({Key::Text, 'l'});
     key({Key::Text, 'l'}); // tab_width 6, created with its directory.

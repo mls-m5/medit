@@ -453,4 +453,68 @@ TEST_CASE("the cursor's position in the bottom row keeps its width") {
     EXPECT_EQ(start(), first);
 }
 
+TEST_CASE("Enter after { adds the } the file lacks, indented") {
+    editing_keys_test::Fixture f{"void f() {\n    if (x) \n}\n"};
+    f.editor.bufferView().tabWidth(4);
+    f.type("jA{");
+    f.key({Key::Text, '\n'});
+    f.type("y();");
+    EXPECT_EQ(f.text(), "void f() {\n    if (x) {\n        y();\n    }\n}\n");
+}
+
+TEST_CASE("Enter after { adds no } when the file has it") {
+    editing_keys_test::Fixture f{"void f() {\n}\n"};
+    f.editor.bufferView().tabWidth(4);
+    f.type("A");
+    f.key({Key::Text, '\n'});
+    f.type("x;");
+    EXPECT_EQ(f.text(), "void f() {\n    x;\n}\n");
+}
+
+TEST_CASE("Enter between { and } puts the } on its own line") {
+    editing_keys_test::Fixture f{"int a[] = {};\n"};
+    f.editor.bufferView().tabWidth(2);
+    f.type("f}i");
+    f.key({Key::Text, '\n'});
+    f.type("1");
+    EXPECT_EQ(f.text(), "int a[] = {\n  1\n};\n");
+}
+
+TEST_CASE("auto_close_brace off: Enter after { only indents") {
+    editing_keys_test::Fixture f{"f() \n"};
+    struct Reset {
+        ~Reset() {
+            autoCloseBrace(true);
+        }
+    } reset;
+    autoCloseBrace(false);
+    f.editor.bufferView().tabWidth(4);
+    f.type("A{");
+    f.key({Key::Text, '\n'});
+    EXPECT_EQ(f.text(), "f() {\n    \n");
+}
+
+TEST_CASE("braces in strings and comments do not count") {
+    auto buffer = Buffer{};
+    buffer.text(std::string{"x = \"{\";\n// {\nc = '{';\n"});
+    EXPECT_FALSE(lacksClosingBrace(buffer, 0));
+    buffer.text(std::string{"if (a) {\n  s = \"}\";\n"});
+    EXPECT_TRUE(lacksClosingBrace(buffer, 0));
+}
+
+TEST_CASE("Enter after { closes it in human mode too") {
+    editing_keys_test::Fixture f{"\n"};
+    struct Reset {
+        ~Reset() {
+            humanKeymap(false);
+        }
+    } reset;
+    f.window.keymapOverride("human");
+    f.editor.bufferView().tabWidth(4);
+    f.type("main() {");
+    f.key({Key::Text, '\n'});
+    f.type("go();");
+    EXPECT_EQ(f.text(), "main() {\n    go();\n}\n");
+}
+
 TEST_SUIT_END

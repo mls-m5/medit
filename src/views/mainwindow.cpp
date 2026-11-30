@@ -26,6 +26,7 @@
 #include "script/gitblame.h"
 #include "script/gitchanges.h"
 #include "script/gitdiff.h"
+#include "script/indent.h"
 #include "script/localenvironment.h"
 #include "script/searchresults.h"
 #include "script/staticcommandregister.h"
@@ -2196,6 +2197,7 @@ void MainWindow::applyEditorSettings() {
     }
     ctrlShortcutsFirst = settings.ctrlKeys != "vim";
     _sidebar.asciiSigns(settings.signs == "ascii");
+    autoCloseBrace(settings.autoCloseBrace != "off");
     for (auto &editor : _editors) {
         applyEditorSettings(*editor);
     }

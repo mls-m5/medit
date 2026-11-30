@@ -105,3 +105,106 @@ void insertTab(Editor &editor) {
     const auto count = width - column % width;
     editor.cursor(insert(cursor, FString{count, ' '}));
 }
+
+namespace {
+
+bool autoCloseBraceValue = true;
+
+/// The line's text as characters, blanks at its start counted.
+std::string lineText(const Buffer &buffer, size_t y) {
+    return std::string{buffer.lineAt(y)};
+}
+
+} // namespace
+
+bool autoCloseBrace() {
+    return autoCloseBraceValue;
+}
+
+void autoCloseBrace(bool value) {
+    autoCloseBraceValue = value;
+}
+
+bool lacksClosingBrace(const Buffer &buffer, size_t line) {
+    constexpr auto reach = size_t{5000};
+    const auto count = buffer.lines().size();
+    const auto first = line > reach ? line - reach : 0;
+    const auto last = std::min(count, line + reach);
+    auto depth = long{0};
+    for (auto y = first; y < last; ++y) {
+        const auto text = lineText(buffer, y);
+        auto quote = char{0};
+        for (size_t i = 0; i < text.size(); ++i) {
+            const auto c = text[i];
+            if (quote) {
+                if (c == '\\') {
+                    ++i; // An escaped character
+                }
+                else if (c == quote) {
+                    quote = 0;
+                }
+                continue;
+            }
+            if (c == '"' || c == '\'') {
+                quote = c;
+            }
+            else if (c == '/' && i + 1 < text.size() && text[i + 1] == '/') {
+                break; // The rest is a comment.
+            }
+            else if (c == '{') {
+                ++depth;
+            }
+            else if (c == '}') {
+                --depth;
+            }
+        }
+    }
+    return depth > 0;
+}
+
+void newLine(Editor &editor) {
+    auto cursor = editor.cursor();
+    auto &buffer = cursor.buffer();
+    const auto y = cursor.y();
+    const auto line = FString{buffer.lineAt(y)};
+    auto base = indentation(cursor);
+
+    // Right after a { (blanks between allowed)?
+    auto before = cursor.x();
+    while (before > 0 &&
+           (line.at(before - 1).c == ' ' || line.at(before - 1).c == '\t')) {
+        --before;
+    }
+    const auto afterBrace = before > 0 && line.at(before - 1).c == '{';
+    // A } right after the cursor ("{|}")?
+    auto after = cursor.x();
+    while (after < line.size() &&
+           (line.at(after).c == ' ' || line.at(after).c == '\t')) {
+        ++after;
+    }
+    const auto closesHere = after < line.size() && line.at(after).c == '}';
+
+    auto lineStart = split(cursor); // The rest of the line below
+    if (!afterBrace) {
+        editor.cursor(insert(lineStart, base));
+        return;
+    }
+    auto inner = base;
+    inner += FString{indentUnit(editor)};
+    if (closesHere) {
+        // {|} : the } on its own line under the {.
+        auto text = inner;
+        text += FString{"\n"};
+        text += base;
+        insert(lineStart, text);
+        editor.cursor(Cursor{buffer, inner.size(), y + 1});
+        return;
+    }
+    auto at = insert(lineStart, inner);
+    if (autoCloseBrace() && lacksClosingBrace(buffer, y)) {
+        // The } it lacks, below the new line.
+        insert(::end(Cursor{buffer, 0, y + 1}),
+               FString{"\n"} + base + FString{"}"});
+    }
+    editor.cursor(Cursor{buffer, at.x(), y + 1});
+}

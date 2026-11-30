@@ -71,6 +71,9 @@ struct ProjectSettings {
     /// "wheel_lines": lines a step of the mouse wheel scrolls; 0 for the
     /// default (3).
     size_t wheelLines = 0;
+    /// "auto_close_brace": "on" (or unset, the default) adds the } a { lacks
+    /// on Enter after it; "off" does not.
+    std::string autoCloseBrace;
     /// "keymap": "vim" (or unset, the default) or "human": vim's modes, or
     /// typing as in an ordinary editor (see createHumanMode).
     std::string keymap;

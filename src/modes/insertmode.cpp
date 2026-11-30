@@ -3,6 +3,8 @@
 #include "modes/mode.h"
 #include "modes/parentmode.h"
 #include "screen/cursorstyle.h"
+#include "script/ienvironment.h"
+#include "script/indent.h"
 #include "script/standardcommands.h"
 #include "text/cursorops.h"
 #include "views/editor.h"
@@ -20,7 +22,7 @@ std::shared_ptr<IMode> createInsertMode() {
         {{Key::Escape}, {sc.normal_mode}},
         {KeyEvent{Key::KeyCombination, '\b', Modifiers::Ctrl},
          {sc.erase_before_word}},
-        {{"\n"}, {sc.combine(sc.split, sc.copy_indentation)}},
+        {{"\n"}, {[](auto env) { newLine(env->editor()); }}},
         {{"}"}, sc.close_brace},
     }};
     map.defaultAction({sc.insert});
