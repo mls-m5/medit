@@ -9,6 +9,10 @@ generate vim tests from real vim
 - [x] Show/hide console
 - [x] Resize window
 - [x] Quick-open
+  - [ ] A comma and a number after the name in the locator (Ctrl+O; also
+        Ctrl+X was meant?), e.g. `main.cpp,120`, opens the file at that line
+- [ ] Click a file name with a line (and column) in the console's output,
+      e.g. `src/main.cpp:120:5: error`, to go there
 - [ ] Vim
   - [x] Rewrite the vim engine (one model for counts, operators and motions
         instead of key maps per mode): src/modes/vim (parser, engine, modes)
