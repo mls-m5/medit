@@ -352,8 +352,7 @@ ActionResultT findVimAction(FStringView buffer, VimMode modeName) {
         return {vim::PartialMatch};
     }
 
-    auto f = [modeName,
-              commandType,
+    auto f = [commandType,
               buffer = FString{buffer},
               selectionF =
                   selectionFunction.f](std::shared_ptr<IEnvironment> env) {

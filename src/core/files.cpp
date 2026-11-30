@@ -364,6 +364,6 @@ void Files::updateHighlighting() {
     _updateTimeHandle = timer.setTimeout(1s, [this, updateFunction] {
         auto &queue = _core.context().guiQueue();
 
-        queue.addTask([this, updateFunction] { updateFunction(); });
+        queue.addTask([updateFunction] { updateFunction(); });
     });
 }

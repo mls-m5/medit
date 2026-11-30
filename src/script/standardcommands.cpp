@@ -135,9 +135,6 @@ StandardCommands create() {
 
         auto &e = env->editor();
         auto cursor = e.cursor();
-        auto line = e.buffer().lineAt(cursor.y());
-        //        env->registers().save(standardRegister, std::string{line},
-        //        true);
         REPEAT {
             deleteLine(e.cursor());
         }
@@ -557,7 +554,7 @@ StandardCommands create() {
         auto currentIndentation = ::indentation(cursor);
         auto lineStart = ::home(cursor);
         auto indentationStop = lineStart;
-        for (auto c : currentIndentation) {
+        for (size_t i = 0; i < currentIndentation.size(); ++i) {
             indentationStop = right(indentationStop);
         }
         erase(CursorRange{lineStart, indentationStop});

@@ -109,9 +109,6 @@ void debug(std::shared_ptr<IEnvironment> env) {
         }
         env->context().guiQueue().addTask([env, str = std::string{str}] {
             env->console().buffer().pushBack(FString{str, Palette::comment});
-            auto cursor = env->console().buffer().end();
-            //            cursor.x(0);
-            //            env->console().cursor(cursor);
         });
     };
 

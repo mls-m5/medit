@@ -52,7 +52,7 @@ void runInConsole(std::shared_ptr<IEnvironment> env,
 }
 
 /// The build itself, after configuring if needed.
-void runBuild(std::shared_ptr<IEnvironment> env,
+[[maybe_unused]] void runBuild(std::shared_ptr<IEnvironment> env,
               bool clear,
               std::function<void(bool)> then) {
     const auto &settings = env->project().settings();
@@ -74,7 +74,7 @@ void runBuild(std::shared_ptr<IEnvironment> env,
 }
 
 /// The File API query for the targets, before CMake configures.
-void queryTargets(IEnvironment &env) {
+[[maybe_unused]] void queryTargets(IEnvironment &env) {
     auto error = std::string{};
     const auto &settings = env.project().settings();
     const auto buildDir =
@@ -182,7 +182,7 @@ void test(std::shared_ptr<IEnvironment> env) {
 namespace {
 
 /// `text` matched literally in a ctest -R regular expression.
-std::string regexEscaped(const std::string &text) {
+[[maybe_unused]] std::string regexEscaped(const std::string &text) {
     auto ret = std::string{};
     for (char c : text) {
         if (std::string_view{".[]()*+?^$|\\{}"}.find(c) !=

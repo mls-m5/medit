@@ -26,13 +26,13 @@ EM_JS(void,
           cell(x, y).innerText = String.fromCharCode([c1]);
           cell(x, y).style.background = rgb(bgr, bgb, bgb);
           cell(x, y).style.color = rgb(fgr, fgb, fgb);
-      });
+      })
 
-EM_JS(void, moveCursor, (int x, int y), { moveCarret(x, y); });
+EM_JS(void, moveCursor, (int x, int y), { moveCarret(x, y); })
 
 namespace {
 
-auto staticPointer = (HtmlScreen *){nullptr};
+[[maybe_unused]] auto staticPointer = static_cast<HtmlScreen *>(nullptr);
 
 struct CellContent {
     Utf8Char c;
@@ -99,7 +99,7 @@ struct HtmlScreen::Grid {
 
         cell.c = c.c;
         auto style = [&]() -> Style & {
-            if (c.f < styles.size()) {
+            if (static_cast<size_t>(c.f) < styles.size()) {
                 return styles.at(c.f);
             }
             return styles.front();
@@ -111,8 +111,8 @@ struct HtmlScreen::Grid {
 
     void refresh() {
         size_t index = 0;
-        for (size_t y = 0; y < height; ++y) {
-            for (size_t x = 0; x < width; ++x) {
+        for (int y = 0; y < height; ++y) {
+            for (int x = 0; x < width; ++x) {
                 //                if (auto &cell = cells.at(index);
                 //                !cell.updated) {
                 auto &cell = cells.at(index);
