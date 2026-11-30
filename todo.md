@@ -4,7 +4,10 @@ Todo:
       read-only buffer in the editor
 - [x] view specific git commits: Enter (or F2) on a commit in the log shows it
 generate vim tests from real vim
-
+- [ ] git push ssh with password protected ssh keys
+- [ ] Separata vyer för att kunna bygga med flera agenter samtidigt i worktrees. Så att man kan välja vilken 
+- [ ] Inbyggd terminal där man kan köra claude code. (stort projekt)
+- [ ] När man skriver breakpoints så kommer gdbs felmeddelanden upp på skärmen istället för i terminalen (bug)
 
 - [x] Show/hide console
 - [x] Resize window

@@ -25,7 +25,7 @@ InternalCharType getType(Cursor cursor) {
         return InternalCharType::Space;
     }
     return InternalCharType::Other;
-};
+}
 
 } // namespace
 
