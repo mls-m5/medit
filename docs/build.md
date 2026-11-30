@@ -11,7 +11,9 @@ nlohmann/json 3.12.0; it needs network access.
 
 `lib/json.h` is pinned to `8837881` (trailing commas in settings files are
 accepted). `lib/lsp-client` is no longer a submodule: its full history is merged into
-this repository (subtree merge of upstream through `e66e0bb`).
+this repository (subtree merge of upstream through `e66e0bb`). So is
+`lib/matrix-screen` (through `c82989e`); its `lib/sdlpp` is a submodule of
+medit.
 The GitHub Actions native build installs `libncurses-dev` and `libpcre2-dev`;
 the container build uses Ubuntu 24.04 and installs the same packages. Test dependency upgrades with
 a fresh build directory as well as the existing test suite.
