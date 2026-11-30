@@ -1,6 +1,8 @@
 # Design: medit on any page
 
-Status: proposed.
+Status: steps 1 to 4 are done (`src/embed`, `web/embed`; the example page
+is published with the site as `embed/`). Not yet: the iframe layer (step 5),
+and a build without SDL (the module is 2.1 MB of wasm, SDL included).
 
 ## Goals
 
