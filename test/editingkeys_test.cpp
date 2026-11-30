@@ -5,6 +5,7 @@
 #include "script/indent.h"
 #include "script/standardcommands.h"
 #include "text/buffer.h"
+#include "text/cursorrangeops.h"
 #include "views/editor.h"
 #include "views/findbar.h"
 #include <fstream>
@@ -369,6 +370,54 @@ TEST_CASE("the start screen's button switches to human mode and back") {
     rows = editing_keys_test::drawnRows(f);
     EXPECT_TRUE(editing_keys_test::contains(rows, "Switch to vim mode"));
     EXPECT_TRUE(editing_keys_test::contains(rows, "human mode: typing types"));
+}
+
+TEST_CASE("dragging the mouse selects: visual mode in vim, else a selection") {
+    editing_keys_test::Fixture f{"hello world\nsecond line\n"};
+    f.window.resize(100, 30);
+    auto at = [&](size_t x, size_t y) {
+        return f.editor.bufferView().cursorToScreen(Position{x, y});
+    };
+    auto from = at(6, 0);
+    auto to = at(4, 1);
+    f.window.mouseDown(static_cast<int>(from.x()), static_cast<int>(from.y()));
+    f.window.mouseMove(static_cast<int>(to.x()), static_cast<int>(to.y()));
+    f.window.mouseUp(static_cast<int>(to.x()), static_cast<int>(to.y()));
+    EXPECT_EQ(static_cast<std::string>(f.editor.mode().name()), "visual");
+    EXPECT_EQ(toString(f.editor.selection()), "world\nsecon");
+    f.type("d"); // vim acts on it
+    EXPECT_EQ(f.text(), "hello d line\n");
+
+    // A click without moving drops a selection.
+    f.type("vl");
+    auto click = at(0, 0);
+    f.window.mouseDown(static_cast<int>(click.x()),
+                       static_cast<int>(click.y()));
+    f.window.mouseUp(static_cast<int>(click.x()), static_cast<int>(click.y()));
+    EXPECT_EQ(static_cast<std::string>(f.editor.mode().name()), "normal");
+    EXPECT_TRUE(f.editor.selection().empty());
+}
+
+TEST_CASE("dragging selects in human mode too") {
+    editing_keys_test::Fixture f{"hello world\n"};
+    struct Reset {
+        ~Reset() {
+            humanKeymap(false);
+        }
+    } reset;
+    f.window.keymapOverride("human");
+    f.window.resize(100, 30);
+    auto from = f.editor.bufferView().cursorToScreen(Position{0, 0});
+    auto to = f.editor.bufferView().cursorToScreen(Position{5, 0});
+    f.window.mouseDown(static_cast<int>(from.x()), static_cast<int>(from.y()));
+    f.window.mouseMove(static_cast<int>(to.x()), static_cast<int>(to.y()));
+    f.window.mouseUp(static_cast<int>(to.x()), static_cast<int>(to.y()));
+    EXPECT_EQ(static_cast<std::string>(f.editor.mode().name()), "human");
+    EXPECT_EQ(toString(f.editor.selection()), "hello");
+    f.type("X"); // Typing replaces it
+    EXPECT_EQ(f.text(), "X world\n");
+    f.type("YZ");
+    EXPECT_EQ(f.text(), "XYZ world\n");
 }
 
 TEST_SUIT_END

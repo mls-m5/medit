@@ -246,9 +246,9 @@ CursorRange Editor::selection() {
 
     if (_selectionAnchor) {
         auto range = CursorRange{*selectionAnchor(), rawCursor()};
-
-        range.endPosition(right(range.end(), false));
-
+        if (_mode->isSelectionInclusive()) {
+            range.endPosition(right(range.end(), false));
+        }
         return range;
     }
     return {rawCursor()};

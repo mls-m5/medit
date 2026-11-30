@@ -18,6 +18,7 @@
 #include "modes/insertmode.h"
 #include "modes/mode.h"
 #include "modes/normalmode.h"
+#include "modes/vim/vimmodes.h"
 #include "modes/vim/vimstate.h"
 #include "navigation/inavigation.h"
 #include "screen/iscreen.h"
@@ -1811,6 +1812,19 @@ bool MainWindow::mouseDown(int x, int y) {
                              x == static_cast<int>(view.x()) &&
                              y >= static_cast<int>(view.y()) &&
                              y < static_cast<int>(view.y() + view.height());
+        // A click drops a selection (vim's visual mode ends); a drag from
+        // the text makes a new one (see mouseMove).
+        const auto inText = !inSigns && x >= static_cast<int>(view.x()) &&
+                            y >= static_cast<int>(view.y()) &&
+                            y < static_cast<int>(view.y() + view.height());
+        if (e.isInside(x, y) && inText) {
+            if (e.mode().name().starts_with("visual")) {
+                e.mode(createNormalMode());
+            }
+            else {
+                e.clearSelection();
+            }
+        }
         if (e.mouseDown(x, y)) {
             _currentEditor = i;
             _inputFocus = &e;
@@ -1818,6 +1832,12 @@ bool MainWindow::mouseDown(int x, int y) {
                 StandardCommands::get()
                     .namedCommands.at("debug_toggle_breakpoint")
                     .f(_env);
+            }
+            else if (inText) {
+                _drag = Drag::Editor;
+                _dragEditor = i;
+                _dragFrom = e.cursor().pos();
+                _dragSelecting = false;
             }
             return true;
         }
@@ -1930,8 +1950,47 @@ bool MainWindow::mouseMove(int x, int y) {
         // The separator follows the mouse.
         resizePanels(0, static_cast<int>(_layout.editorHeight) - y);
         return true;
+    case Drag::Editor:
+        return dragSelect(x, y);
     }
     return false;
+}
+
+bool MainWindow::dragSelect(int x, int y) {
+    if (_dragEditor >= _editors.size()) {
+        return false;
+    }
+    auto &editor = *_editors.at(_dragEditor);
+    auto &view = editor.bufferView();
+    if (view.width() == 0 || view.height() == 0) {
+        return true;
+    }
+    // Within the text, also when the mouse leaves it.
+    const auto column =
+        std::clamp(x,
+                   static_cast<int>(view.x()),
+                   static_cast<int>(view.x() + view.width()) - 1);
+    const auto row = std::clamp(y,
+                                static_cast<int>(view.y()),
+                                static_cast<int>(view.y() + view.height()) - 1);
+    const auto to = fix(view.cursorFromScreenPosition(
+        Position{static_cast<size_t>(column), static_cast<size_t>(row)}));
+    if (!_dragSelecting) {
+        if (to.pos() == _dragFrom) {
+            return true; // Still on the first character: a click.
+        }
+        _dragSelecting = true;
+        editor.cursor(Cursor{editor.buffer(), _dragFrom});
+        if (editor.mode().name() == "normal") {
+            editor.mode(vim::createVimVisualMode(false)); // Anchored here
+        }
+        else {
+            editor.selectionAnchor(Cursor{editor.buffer(), _dragFrom});
+        }
+    }
+    editor.cursor(to, false);
+    triggerRedraw();
+    return true;
 }
 
 bool MainWindow::mouseUp(int, int) {

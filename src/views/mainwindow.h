@@ -109,9 +109,15 @@ struct MainWindow : public Window {
         None,
         Sidebar, // The tree's divider: sideways resizes, up and down scrolls
         Console, // The line above the console: resizes it
+        Editor,  // Text: selects from where the button went down
     };
     Drag _drag = Drag::None;
     int _dragStartX = 0;
+    /// Drag::Editor: which editor, where it started, and whether the
+    /// selection has begun (the mouse has left the first character).
+    size_t _dragEditor = 0;
+    Position _dragFrom;
+    bool _dragSelecting = false;
     /// Arrow keys resize the panels until Enter or Escape.
     bool _resizingPanels = false;
     FString _splitString;
@@ -367,6 +373,8 @@ struct MainWindow : public Window {
     /// The file location under the console's cursor ("main.cpp:120:5"),
     /// opened if the file exists. @return whether there was one.
     bool openConsoleLocation();
+    /// Drag::Editor: the selection from where the drag started to `x`, `y`.
+    bool dragSelect(int x, int y);
     /// Whether the start screen is shown now.
     bool isWelcomeShown();
     /// The keymap for this session whatever the settings say (--keymap,

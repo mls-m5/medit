@@ -33,6 +33,13 @@ public:
     /// character
     virtual bool shouldSelectPlusOne() const = 0;
 
+    /// Whether a selection ends with the character under the cursor (vim's
+    /// way) or before it (other editors', where the cursor is between
+    /// characters).
+    virtual bool isSelectionInclusive() const {
+        return true;
+    }
+
     /// True for all modes but for vim-insert mode. If true. Every key press
     /// triggers a major change mark in the buffers history
     virtual bool isEverythingMajor() const = 0;

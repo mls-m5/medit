@@ -3,6 +3,7 @@
 #include "modes/insertmode.h"
 #include "script/ienvironment.h"
 #include "text/buffer.h"
+#include "text/cursorrangeops.h"
 #include "views/editor.h"
 
 namespace {
@@ -41,6 +42,22 @@ public:
             editor.buffer().history().markMajor();
         }
         _wasWordCharacter = isWordCharacter;
+        // A selection is replaced by what is typed, and removed by
+        // Backspace and Delete, as in other editors.
+        if (auto selection = editor.selection(); !selection.empty()) {
+            const auto isTyping =
+                key.key == Key::Text && key.modifiers == Modifiers::None;
+            const auto isErase =
+                key.key == Key::Backspace || key.key == Key::Delete;
+            if (isTyping || isErase) {
+                editor.buffer().history().markMajor();
+                editor.cursor(erase(selection));
+                editor.clearSelection();
+                if (isErase) {
+                    return true;
+                }
+            }
+        }
         return _inner->keyPress(env);
     }
 
@@ -62,7 +79,10 @@ public:
         return 1;
     }
     bool shouldSelectPlusOne() const override {
-        return true;
+        return true; // The cursor may be after a line's last character.
+    }
+    bool isSelectionInclusive() const override {
+        return false; // The cursor is between characters.
     }
     bool isEverythingMajor() const override {
         return false; // Words, see keyPress.
