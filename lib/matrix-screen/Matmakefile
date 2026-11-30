@@ -1,0 +1,23 @@
+
+# using matmake2: https://github.com/laserskold/matmake2
+
+main
+  out = demo
+  src =
+    demo/*.cpp
+  config =
+    c++17
+    Wall
+  command = [exe]
+  ldflags =
+    -lSDL2
+    -lSDL2_ttf
+  copy =
+    data
+
+all
+  in = @main
+  includes =
+    include
+    lib/sdlpp/include
+
