@@ -11,7 +11,9 @@ namespace buffered_screen_test {
 struct Fixture {
     MockScreen backend;
     IScreen::CallbackT resize;
+    /// What the screen behind shows: it keeps rows between refreshes.
     std::map<size_t, FString> sent;
+    size_t draws = 0;
     BufferedScreen screen{&backend};
     size_t width;
 
@@ -22,6 +24,7 @@ struct Fixture {
         backend.mock_draw_3.onCall([this](size_t x, size_t y, FStringView s) {
             EXPECT_EQ(x, 0u);
             sent[y] = FString{s};
+            ++draws;
         });
         backend.mock_cursor_2.nice();
         backend.mock_refresh_0.nice();
@@ -30,7 +33,6 @@ struct Fixture {
     }
 
     std::string row(size_t y = 0) {
-        sent.clear();
         screen.refresh();
         return static_cast<std::string>(sent.at(y));
     }
@@ -121,6 +123,33 @@ TEST_CASE("a row drawn over with plain text is plain again") {
     f.screen.draw(0, 0, FString{"abcdef"});
     EXPECT_EQ(f.row(), "abcdef");
     EXPECT_EQ(f.row(), "abcdef");
+}
+
+TEST_CASE("only the rows that changed are sent again") {
+    buffered_screen_test::Fixture f{6, 3};
+    f.screen.draw(0, 0, FString{"abc"});
+    f.screen.draw(0, 1, FString{"def"});
+    f.screen.refresh();
+    EXPECT_EQ(f.draws, 3u); // All of them the first time.
+
+    f.draws = 0;
+    f.screen.draw(0, 0, FString{"abc"}); // As it was
+    f.screen.draw(0, 1, FString{"dXf"});
+    f.screen.refresh();
+    EXPECT_EQ(f.draws, 1u);
+    EXPECT_EQ(static_cast<std::string>(f.sent.at(1)), "dXf   ");
+
+    // Only the format changed (as when highlighting comes): sent.
+    f.draws = 0;
+    f.screen.draw(0, 0, FString{"abc", 3});
+    f.screen.refresh();
+    EXPECT_EQ(f.draws, 1u);
+
+    // After a resize, all of it again.
+    f.draws = 0;
+    f.resize({ResizeEvent{5, 3}});
+    f.screen.refresh();
+    EXPECT_EQ(f.draws, 3u);
 }
 
 TEST_SUIT_END

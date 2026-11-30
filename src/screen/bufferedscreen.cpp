@@ -17,6 +17,20 @@ bool isContinuation(const FChar &c) {
     return c.c.front() == continuationByte;
 }
 
+/// The same characters in the same formats (FString's == compares only the
+/// characters).
+bool sameCells(const FString &a, const FString &b) {
+    if (a.size() != b.size()) {
+        return false;
+    }
+    for (size_t i = 0; i < a.size(); ++i) {
+        if (a.at(i).c != b.at(i).c || a.at(i).f != b.at(i).f) {
+            return false;
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 // The screen as one cell per column, like the terminal and the GUI: a wide
@@ -35,6 +49,10 @@ struct BufferedScreen::Canvas {
     };
 
     std::vector<Line> lines;
+    /// Each row as last sent to the screen behind: refresh() sends only the
+    /// rows that differ (that screen keeps what it was sent). Empty: send
+    /// them all.
+    std::vector<Line> sent;
     size_t width = 0;
     size_t height = 0;
     size_t _cursorX = 0, _cursorY = 0;
@@ -56,6 +74,7 @@ struct BufferedScreen::Canvas {
 
         this->width = width;
         this->height = height;
+        sent.clear(); // The screen behind is cleared or resized too.
     }
 
     void draw(size_t x, size_t y, FStringView str) {
@@ -194,9 +213,37 @@ struct BufferedScreen::Canvas {
         screen.draw(0, y, row);
     }
 
+    static bool sameLine(const Line &a, const Line &b) {
+        if (a.special != b.special || a.marks.size() != b.marks.size() ||
+            !sameCells(a.cells, b.cells)) {
+            return false;
+        }
+        for (size_t i = 0; i < a.marks.size(); ++i) {
+            if (a.marks[i].first != b.marks[i].first ||
+                a.marks[i].second.c != b.marks[i].second.c ||
+                a.marks[i].second.f != b.marks[i].second.f) {
+                return false;
+            }
+        }
+        return true;
+    }
+
     void refresh(IScreen &screen) {
-        for (size_t y = 0; y < lines.size(); ++y) {
-            send(screen, y, lines.at(y));
+        if (sent.size() != lines.size()) {
+            sent.assign(lines.size(), Line{});
+            for (size_t y = 0; y < lines.size(); ++y) {
+                send(screen, y, lines.at(y));
+                sent.at(y) = lines.at(y);
+            }
+        }
+        else {
+            for (size_t y = 0; y < lines.size(); ++y) {
+                if (sameLine(lines.at(y), sent.at(y))) {
+                    continue; // The screen behind still shows it.
+                }
+                send(screen, y, lines.at(y));
+                sent.at(y) = lines.at(y);
+            }
         }
 
         screen.cursor(_cursorX, _cursorY);
@@ -239,6 +286,7 @@ void BufferedScreen::title(std::string title) {
 }
 
 void BufferedScreen::palette(const Palette &palette) {
+    _canvas->sent.clear(); // New colours: everything again.
     _backend->palette(palette);
 }
 
