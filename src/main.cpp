@@ -12,6 +12,7 @@
 #include "files/project.h"
 #include "registerdefaultplugins.h"
 #include "screen/bufferedscreen.h"
+#include "screen/iconnection.h"
 #include "settings.h"
 #include "thinmain.h"
 #include "views/mainwindow.h"
@@ -30,6 +31,7 @@
 #include "core/jstimer.h"
 #include "screen/canvasscreen.h"
 #include <emscripten.h>
+#include <emscripten/val.h>
 
 // One thread: the browser's. The queues and the timer run on its event loop.
 using QueueType = JsJobQueue;
@@ -265,7 +267,23 @@ struct MainData {
 // exits
 std::unique_ptr<MainData> mainData;
 
+#ifdef __EMSCRIPTEN__
+/// The version in the page's caption (web/shell.html)
+void showVersionOnPage() {
+    auto element =
+        emscripten::val::global("document")
+            .call<emscripten::val>("getElementById", std::string{"version"});
+    if (!element.isNull()) {
+        element.set("textContent",
+                    std::string{"\u00b7 "} + meditVersion().text());
+    }
+}
+#endif
+
 void MainData::start(const Settings &settings) {
+#ifdef __EMSCRIPTEN__
+    showVersionOnPage();
+#endif
     jobQueue = std::make_shared<QueueType>();
     guiQueue = std::make_shared<QueueType>();
     timer = std::make_shared<TimerType>();

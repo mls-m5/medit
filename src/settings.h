@@ -170,7 +170,8 @@ flags:
                 std::exit(0);
             }
             else if (arg == "--help" || arg == "-h") {
-                std::cout << helpStr << std::endl;
+                std::cout << "medit " << meditVersion().text() << "\n"
+                          << helpStr << std::endl;
                 std::exit(0);
             }
             else {
