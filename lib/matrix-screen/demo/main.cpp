@@ -65,14 +65,14 @@ int main(int argc, char **argv) {
 
         {
             auto &c = screen.at(1, 1);
-            c.texture = screen.cache.getCharacter(renderer, "ä");
+            c.glyph = screen.cache.getCharacter(renderer, "ä");
             c.fg = sdl::White;
             c.bg = sdl::Red;
         }
 
         {
             auto &c = screen.at(1, 4);
-            c.texture = screen.cache.getCharacter(renderer, "o");
+            c.glyph = screen.cache.getCharacter(renderer, "o");
             c.fg = sdl::White;
             c.bg = sdl::Blue;
         }

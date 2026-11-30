@@ -153,8 +153,6 @@ bool hasVisibleVideoDriver() {
 struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
     std::vector<FString> lines;
     std::vector<FString> shownLines;
-    /// Cells with a wide character, found while rendering the lines.
-    std::vector<std::pair<int, int>> _wideCells;
     std::mutex refreshMutex;
     std::mutex _functionMutex;
     CursorStyle _cursorStyle = CursorStyle::Block;
@@ -492,18 +490,15 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
         const auto width = static_cast<size_t>(_screen->canvas.width);
         for (size_t x = 0; x < str.size() && x < width; ++x) {
             auto c = str.at(x);
-            if (charColumns(c.c) == 2 && x + 1 < width) {
-                _wideCells.push_back(
-                    {static_cast<int>(x), static_cast<int>(y)});
-            }
 
             if (!static_cast<uint32_t>(c.c)) {
                 continue;
             }
             auto &s = _screen->canvas.at(x, y);
 
-            // Todo: Check what needs to be updated in some smart way
-            s.texture =
+            // A wide character is drawn over its two cells.
+            s.columns = charColumns(c.c) == 2 && x + 1 < width ? 2 : 1;
+            s.glyph =
                 _screen->cache.getCharacter(_renderer, std::string_view{c.c});
 
             auto style = [&]() -> Style & {
@@ -515,25 +510,6 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
 
             s.bg = style.bg;
             s.fg = style.fg;
-        }
-    }
-
-    /// The matrix screen draws each glyph in one cell: draw wide characters
-    /// again over their two cells.
-    void renderWideCells(sdl::Rect rect) {
-        for (auto [x, y] : _wideCells) {
-            if (y >= rect.y + rect.h) {
-                continue;
-            }
-            auto &cell = _screen->canvas.at(x, y);
-            auto dst = _screen->getDstRect(x, y, rect, 0, 0);
-            dst.w *= 2;
-            _renderer.drawColor(cell.bg);
-            _renderer.fillRect(dst);
-            if (cell.texture) {
-                cell.texture.colorMod(cell.fg);
-                _renderer.copy(cell.texture, dst);
-            }
         }
     }
 
@@ -572,7 +548,6 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
 
             {
                 auto d = ProfileDuration{"Render Lines"};
-                _wideCells.clear();
                 for (size_t y = 0; y < shownLines.size(); ++y) {
                     renderLine(y, shownLines.at(y));
                 }
@@ -586,7 +561,6 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
             {
                 auto d = ProfileDuration{"RenderScreen"};
                 _screen->render(_renderer, 0, 0, rect);
-                renderWideCells(rect);
             }
             drawBottomLine(_renderer);
 

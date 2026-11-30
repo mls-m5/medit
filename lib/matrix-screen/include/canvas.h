@@ -8,10 +8,14 @@
 namespace matscreen {
 
 struct CanvasCell {
-    sdl::TextureView texture = {};
+    Glyph glyph = {}; ///< In the character cache's atlas
 
     sdl::Color fg = {255, 255, 255, 255};
     sdl::Color bg = {0, 0, 0, 255};
+
+    /// Cells the glyph covers: 2 for a wide character (the next cell is not
+    /// drawn over then, only its background).
+    int columns = 1;
 };
 
 struct Canvas {
