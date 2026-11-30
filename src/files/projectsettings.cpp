@@ -219,6 +219,16 @@ bool ProjectSettings::load(std::filesystem::path projectFile) {
     // Every setting is read again on each load, so that removing one from
     // the file resets it.
     for (auto &setting : settingsSchema()) {
+        // The host's settings: never from the project's file (see
+        // SettingInfo::hostOnly)
+        if (setting.hostOnly) {
+            const auto value = settingValue(global, setting);
+            if (auto error = setting.set(*this, value.value_or(""));
+                !error.empty()) {
+                logStatusMessage(error, " in ", globalSettingsPath());
+            }
+            continue;
+        }
         auto value = setting.perConfiguration && configurationJson
                          ? settingValue(*configurationJson, setting)
                          : std::nullopt;

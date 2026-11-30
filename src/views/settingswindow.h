@@ -70,7 +70,14 @@ public:
     //! @see IKeySink
     bool keyPress(std::shared_ptr<IEnvironment>) override;
 
+    /// Shown but not changed: a guest of a shared session and the host's
+    /// global settings
+    void readOnly(bool value) {
+        _readOnly = value;
+    }
+
 private:
+    bool _readOnly = false;
     struct SettingRow {
         const SettingInfo *setting; ///< The key in the file this form writes
         const SettingInfo *base;    ///< As in the schema

@@ -12,6 +12,7 @@
 #include "files/config.h"
 #include "files/diskcheck.h"
 #include "files/project.h"
+#include "files/restrictedfilesystem.h"
 #include "files/settingsschema.h"
 #include "files/unsavablefile.h"
 #include "help.h"
@@ -2510,28 +2511,14 @@ bool MainWindow::isWelcomeShown() {
 
 bool MainWindow::mayUse(const std::filesystem::path &path,
                         std::string_view what) {
-    if (!_sharedSessionGuest) {
+    // The same rule as the window's file system (RestrictedFileSystem)
+    auto *restricted = dynamic_cast<RestrictedFileSystem *>(&fileSystem());
+    if (!restricted || restricted->allows(path)) {
         return true;
-    }
-    const auto &settings = _env->core().project().settings();
-    if (settings.shareOutsideProject == "on") {
-        return true;
-    }
-    // After "..", links and the working directory
-    auto error = std::error_code{};
-    const auto file = std::filesystem::weakly_canonical(
-        std::filesystem::absolute(path), error);
-    const auto root = std::filesystem::weakly_canonical(settings.root, error);
-    if (!error && !root.empty()) {
-        const auto relative = file.lexically_relative(root);
-        if (!relative.empty() && *relative.begin() != ".." &&
-            !relative.is_absolute()) {
-            return true;
-        }
     }
     statusMessage(FString{std::string{what} + ": " + path.string() +
-                              " is outside the project, which guests may "
-                              "not reach (share_outside_project)",
+                              " is outside what guests may reach (the "
+                              "project and share_allowed_paths)",
                           Palette::error});
     return false;
 }
@@ -2542,9 +2529,30 @@ IFileSystem &MainWindow::fileSystem() {
     if (!_sharedSessionGuest || settings.shareOutsideProject == "on") {
         return core.fileSystem();
     }
-    // The project; later also the folders a setting lists
+    // The project, and the folders share_allowed_paths lists
     auto roots = std::vector<std::filesystem::path>{settings.root};
-    return core.restrictedFileSystem(std::move(roots));
+    auto rest = std::string_view{settings.shareAllowedPaths};
+    while (!rest.empty()) {
+        const auto end = rest.find(':');
+        auto folder = std::string{rest.substr(0, end)};
+        rest = end == std::string_view::npos ? std::string_view{}
+                                             : rest.substr(end + 1);
+        if (folder.empty()) {
+            continue;
+        }
+        const auto *home = std::getenv("HOME");
+        if (home && (folder == "~" || folder.starts_with("~/"))) {
+            folder = std::string{home} + folder.substr(1);
+        }
+        auto path = std::filesystem::path{folder};
+        roots.push_back(path.is_relative() ? settings.root / path : path);
+    }
+    // Never medit's own settings, whatever the folders (the host's)
+    auto denied = std::vector<std::filesystem::path>{};
+    if (auto global = globalSettingsPath(); !global.empty()) {
+        denied.push_back(global.parent_path());
+    }
+    return core.restrictedFileSystem(std::move(roots), std::move(denied));
 }
 
 bool MainWindow::mayRestart(std::string_view what) {

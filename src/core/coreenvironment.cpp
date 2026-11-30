@@ -71,11 +71,12 @@ IDebugger *CoreEnvironment::debugger() {
 }
 
 IFileSystem &CoreEnvironment::restrictedFileSystem(
-    std::vector<std::filesystem::path> roots) {
-    auto &fileSystem = _restrictedFileSystems[roots];
+    std::vector<std::filesystem::path> roots,
+    std::vector<std::filesystem::path> denied) {
+    auto &fileSystem = _restrictedFileSystems[{roots, denied}];
     if (!fileSystem) {
-        fileSystem = std::make_unique<RestrictedFileSystem>(*_fileSystem,
-                                                            std::move(roots));
+        fileSystem = std::make_unique<RestrictedFileSystem>(
+            *_fileSystem, std::move(roots), std::move(denied));
     }
     return *fileSystem;
 }

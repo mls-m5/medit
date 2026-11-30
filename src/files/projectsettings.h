@@ -108,6 +108,8 @@ struct ProjectSettings {
     /// "share_outside_project": "on" lets guests open files outside the
     /// project; "off" (unset, the default) does not
     std::string shareOutsideProject;
+    /// "share_allowed_paths": more folders guests may reach, ':' between
+    std::string shareAllowedPaths;
 
     bool operator==(const ProjectSettings &) const = default;
 

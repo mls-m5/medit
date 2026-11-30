@@ -652,8 +652,8 @@ TEST_CASE("global settings apply where the project does not set them") {
     // Editor and its five global settings (with keymap and
     // auto_close_brace), Paths and build_jobs, Files and the two autosave
     // settings, Display, wheel_lines, signs, column_limit and git_blame,
-    // Sharing and its seven.
-    EXPECT_EQ(form->rows(), 24u);
+    // Sharing and its eight.
+    EXPECT_EQ(form->rows(), 25u);
 
     key({Key::Text, 'l'});
     key({Key::Text, 'l'}); // tab_width 6, created with its directory.

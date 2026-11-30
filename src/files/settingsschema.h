@@ -33,6 +33,10 @@ struct SettingInfo {
     bool global = false;
     /// Can differ between the project's configurations ("configurations").
     bool perConfiguration = false;
+    /// The host's (who runs medit): read from the global settings only,
+    /// never from a project's file, which the guests of a shared session
+    /// can edit. For the settings that decide what guests may do.
+    bool hostOnly = false;
 
     /// Sets the setting in `settings` from its text, or to unset if empty.
     /// @return An error for a value it does not accept (which leaves the

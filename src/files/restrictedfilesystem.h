@@ -13,10 +13,12 @@
 /// limits what they ask for; buffers already open stay the core's.
 class RestrictedFileSystem : public IFileSystem {
 public:
+    /// `denied`: never, even inside a root (medit's own settings)
     RestrictedFileSystem(IFileSystem &inner,
-                         std::vector<std::filesystem::path> roots);
+                         std::vector<std::filesystem::path> roots,
+                         std::vector<std::filesystem::path> denied = {});
 
-    /// Whether `path` is in one of the roots
+    /// Whether `path` is in one of the roots and not in a denied one
     bool allows(const Path &path) const;
 
     const std::vector<std::filesystem::path> &roots() const {
@@ -32,5 +34,6 @@ public:
 
 private:
     IFileSystem &_inner;
-    std::vector<std::filesystem::path> _roots; ///< Resolved
+    std::vector<std::filesystem::path> _roots;  ///< Resolved
+    std::vector<std::filesystem::path> _denied; ///< Resolved
 };

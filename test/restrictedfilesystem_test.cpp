@@ -71,4 +71,17 @@ TEST_CASE("more roots than one") {
     EXPECT_EQ(fs.read(d.outside / "secret.txt").value_or(""), "secret");
 }
 
+TEST_CASE("a denied folder stays closed inside a root") {
+    auto d = restricted_test::Directories{};
+    std::filesystem::create_directories(d.project / ".config" / "medit");
+    std::ofstream{d.project / ".config" / "medit" / "settings.json"} << "{}";
+    auto fs = RestrictedFileSystem{
+        localFileSystem(), {d.project}, {d.project / ".config" / "medit"}};
+    EXPECT_FALSE(
+        fs.read(d.project / ".config" / "medit" / "settings.json").has_value());
+    EXPECT_FALSE(fs.write(d.project / ".config" / "medit" / "settings.json",
+                          R"({"share_outside_project": "on"})"));
+    EXPECT_TRUE(fs.read(d.project / "src" / "main.cpp").has_value());
+}
+
 TEST_SUIT_END

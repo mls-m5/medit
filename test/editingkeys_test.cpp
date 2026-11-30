@@ -429,6 +429,26 @@ TEST_CASE("a guest may open files in the project, not outside it") {
     std::filesystem::remove(outside);
 }
 
+TEST_CASE("share_allowed_paths lets guests into more folders, not medit's") {
+    editing_keys_test::Fixture f{"abc\n"};
+    f.screen.mock_title_1.nice();
+    auto &window = f.window;
+    const auto extra = f.home.path / "library";
+    std::filesystem::create_directories(extra);
+    std::ofstream{extra / "lib.h"} << "lib\n";
+    const auto global = globalSettingsPath();
+    std::filesystem::create_directories(global.parent_path());
+    std::ofstream{global} << R"({"share_allowed_paths": "~/library"})";
+    f.core.project().refreshNow();
+
+    window.sharedSessionGuest(true);
+    EXPECT_TRUE(window.fileSystem().read(extra / "lib.h").has_value());
+    EXPECT_TRUE(window.open(extra / "lib.h"));
+    // Never medit's own settings, though they are in the home directory
+    EXPECT_FALSE(window.fileSystem().read(global).has_value());
+    EXPECT_FALSE(window.fileSystem().write(global, "{}"));
+}
+
 TEST_CASE("human mode undoes a word at a time") {
     editing_keys_test::Fixture f{"\n"};
     f.window.keymapOverride("human");

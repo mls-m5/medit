@@ -335,10 +335,20 @@ runs all the time (the hub below), without SSH.
       `IEnvironment::fileSystem()`) gives a window its own. `Files::open`,
       `save`, `rename` and `remove` take it.
     - Without sharing, and for the host, nothing is limited.
-  - **Next: more folders.** A global setting, `share_allowed_paths`, a list
-    of folders that guests may also reach (a shared library next to the
-    project, say). `MainWindow::fileSystem()` already makes the roots as a
-    list: the project's root, then these.
+  - **More folders:** `share_allowed_paths`, folders that guests may also
+    reach (a shared library next to the project, say), separated by `:` as
+    in PATH; `~` is the home directory, and a relative one is from the
+    project's root.
+  - **The host's settings are the host's.** A guest could otherwise change
+    them in three ways, each closed:
+    1. The settings that decide what guests may do (the Sharing section)
+       are `hostOnly`: read from the global settings only, never from a
+       project's `.medit.json`, which guests can edit; the project's form
+       does not show them.
+    2. A guest's settings form shows the global settings read-only.
+    3. A guest's file system refuses medit's own settings directory
+       (`~/.config/medit`) even inside an allowed folder, say when the
+       shared project is the home directory.
 - **The host quitting** (medit started normally, then shared) ends sharing
   and medit, instead of leaving medit running unseen in their terminal.
 - **Done:** `share`, `stop_sharing`, the settings, waiting to be let in, and

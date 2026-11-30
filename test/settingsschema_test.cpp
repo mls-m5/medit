@@ -206,6 +206,21 @@ TEST_CASE("global settings apply without a project file") {
     EXPECT_EQ(settings.tabWidth, 6u);
 }
 
+TEST_CASE("the host's settings are never read from the project's file") {
+    using namespace settings_schema_test;
+    auto home = TemporaryHome{};
+    home.writeGlobal(R"({"share_approval": "anyone"})");
+    // What a guest could write in the shared project
+    auto file = TemporaryFile{
+        R"({"share_outside_project": "on", "share_approval": "none",
+            "share_allowed_paths": "/"})"};
+    auto settings = ProjectSettings{};
+    ASSERT_EQ(settings.load(file.path), true);
+    EXPECT_EQ(settings.shareOutsideProject, "");
+    EXPECT_EQ(settings.shareApproval, "anyone"); // The global one
+    EXPECT_EQ(settings.shareAllowedPaths, "");
+}
+
 TEST_CASE("the debug working directory is from the root, and created") {
     using namespace settings_schema_test;
     auto file = TemporaryFile{""};

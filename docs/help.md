@@ -57,7 +57,9 @@ your own for every project. Among them: `tab_width`, `keymap`,
 address is shown and copied, and you are asked before each person comes
 in. `stop_sharing` ends it. It needs `web_root` in the settings (and, to
 reach it from elsewhere, the `share_` settings for an ssh tunnel). Each
-person has their own windows, cursor and vim or human mode.
+person has their own windows, cursor and vim or human mode. Guests reach
+only the project's files and the folders in `share_allowed_paths`; the
+Sharing settings are yours, read from your own settings only.
 
 ## In the browser
 

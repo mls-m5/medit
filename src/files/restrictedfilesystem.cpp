@@ -16,11 +16,18 @@ std::filesystem::path resolved(const std::filesystem::path &path) {
 } // namespace
 
 RestrictedFileSystem::RestrictedFileSystem(
-    IFileSystem &inner, std::vector<std::filesystem::path> roots)
+    IFileSystem &inner,
+    std::vector<std::filesystem::path> roots,
+    std::vector<std::filesystem::path> denied)
     : _inner{inner} {
     for (auto &root : roots) {
         if (auto r = resolved(root); !r.empty()) {
             _roots.push_back(std::move(r));
+        }
+    }
+    for (auto &path : denied) {
+        if (auto d = resolved(path); !d.empty()) {
+            _denied.push_back(std::move(d));
         }
     }
 }
@@ -30,11 +37,13 @@ bool RestrictedFileSystem::allows(const Path &path) const {
     if (file.empty()) {
         return false;
     }
-    return std::any_of(_roots.begin(), _roots.end(), [&](const auto &root) {
-        const auto relative = file.lexically_relative(root);
+    auto under = [&](const auto &directory) {
+        const auto relative = file.lexically_relative(directory);
         return !relative.empty() && !relative.is_absolute() &&
                *relative.begin() != "..";
-    });
+    };
+    return std::none_of(_denied.begin(), _denied.end(), under) &&
+           std::any_of(_roots.begin(), _roots.end(), under);
 }
 
 std::optional<std::string> RestrictedFileSystem::read(const Path &path) {

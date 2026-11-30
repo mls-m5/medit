@@ -61,7 +61,9 @@ public:
     /// fileSystem() kept to `roots` (RestrictedFileSystem), for the guests
     /// of a shared session. One for each set of roots, kept as long as the
     /// core, as the buffers opened through it keep it. The GUI thread only.
-    IFileSystem &restrictedFileSystem(std::vector<std::filesystem::path> roots);
+    IFileSystem &restrictedFileSystem(
+        std::vector<std::filesystem::path> roots,
+        std::vector<std::filesystem::path> denied = {});
 
     /// Every log message for the windows (each routes it to its console's
     /// tabs, its status line), until unsubscribeToConsoleCallback(ref)
@@ -76,7 +78,9 @@ public:
 
 private:
     class ISharing *_sharing = nullptr;
-    std::map<std::vector<std::filesystem::path>, std::unique_ptr<IFileSystem>>
+    std::map<std::pair<std::vector<std::filesystem::path>,
+                       std::vector<std::filesystem::path>>,
+             std::unique_ptr<IFileSystem>>
         _restrictedFileSystems;
 
     ThreadContext *_context =

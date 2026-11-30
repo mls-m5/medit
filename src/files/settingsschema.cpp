@@ -378,6 +378,7 @@ std::vector<SettingInfo> createSchema() {
         info.type = SettingInfo::Type::Text;
         info.description = std::move(description);
         info.global = true;
+        info.hostOnly = true;
         info.set = [field](ProjectSettings &settings,
                            const std::string &value) {
             settings.*field = value;
@@ -397,6 +398,11 @@ std::vector<SettingInfo> createSchema() {
          "The address others open (as https://server/medit/); the token is "
          "added.",
          &ProjectSettings::shareUrl);
+    text("share_allowed_paths",
+         "More folders that guests of a shared session may reach, besides "
+         "the project, separated by ':'; ~ is your home, a relative one is "
+         "from the project's root.",
+         &ProjectSettings::shareAllowedPaths);
     text("web_root",
          "The browser client's files, which share serves "
          "(build/emscripten/client; see docs/build.md).",
@@ -412,6 +418,7 @@ std::vector<SettingInfo> createSchema() {
     port.description = "Without a tunnel: the port share serves on, on "
                        "localhost.";
     port.global = true;
+    port.hostOnly = true;
     port.set = [](ProjectSettings &settings, const std::string &value) {
         settings.sharePort = 0;
         if (value.empty()) {
@@ -436,6 +443,7 @@ std::vector<SettingInfo> createSchema() {
                            "who started sharing, anyone already in, or "
                            "nobody asked.";
     approval.global = true;
+    approval.hostOnly = true;
     approval.set = [](ProjectSettings &settings, const std::string &value) {
         settings.shareApproval = value;
         return std::string{};
@@ -451,6 +459,7 @@ std::vector<SettingInfo> createSchema() {
     outside.description = "Whether guests of a shared session may open, "
                           "save or rename files outside the project.";
     outside.global = true;
+    outside.hostOnly = true;
     outside.set = [](ProjectSettings &settings, const std::string &value) {
         settings.shareOutsideProject = value;
         return std::string{};

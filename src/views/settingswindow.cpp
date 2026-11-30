@@ -75,6 +75,9 @@ SettingsForm::SettingsForm(SettingsScope scope,
         if (scope == SettingsScope::Global && !setting.global) {
             continue; // Belongs to a project.
         }
+        if (scope != SettingsScope::Global && setting.hostOnly) {
+            continue; // Only in the global settings.
+        }
         if (scope == SettingsScope::Configuration &&
             !setting.perConfiguration) {
             continue; // The same in every configuration.
@@ -198,6 +201,12 @@ std::string SettingsForm::controlValue(const SettingRow &row) const {
 
 void SettingsForm::write(SettingRow &row,
                          const std::optional<std::string> &value) {
+    if (_readOnly) {
+        status("The global settings are the host's; a guest can't change "
+               "them");
+        readFiles();
+        return;
+    }
     if (path().empty()) {
         status("No home directory for the global settings");
         readFiles();
@@ -284,6 +293,10 @@ void showSettings(std::shared_ptr<IEnvironment> env) {
         FString{"Global settings: " + shortPath(globalPath)},
         FString{"Configuration: " + configuration + " in " + projectTitle},
     };
+    // A guest's: the host's global settings only shown
+    if (env->mainWindow().isSharedSessionGuest()) {
+        forms.at(1)->readOnly(true);
+    }
     auto popup =
         std::make_shared<Popup>(&env->mainWindow(), FString{titles.at(0)});
     auto weakPopup = std::weak_ptr{popup};
