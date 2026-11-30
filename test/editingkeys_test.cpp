@@ -480,22 +480,21 @@ TEST_CASE("each window shows the other users' cursors in its buffer") {
 
     // What is drawn: Anna's name after the line her cursor is on
     auto rows = drawnRows(f);
-    constexpr auto none = std::string::npos;
     auto row = [&](std::string_view text) {
         for (auto &[y, content] : rows) {
             if (content.find(text) != std::string::npos) {
-                return y;
+                return std::optional{y};
             }
         }
-        return none;
+        return std::optional<size_t>{};
     };
-    ASSERT_NE(row("◂ Anna"), none);
+    ASSERT_TRUE(row("◂ Anna").has_value());
     EXPECT_EQ(row("◂ Anna"), row("two"));
 
     // Gone with the window
     other.reset();
     rows = drawnRows(f);
-    EXPECT_EQ(row("◂ Anna"), none);
+    EXPECT_FALSE(row("◂ Anna").has_value());
 }
 
 TEST_CASE("human mode undoes a word at a time") {
