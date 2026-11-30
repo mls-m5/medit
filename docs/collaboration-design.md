@@ -326,6 +326,35 @@ that path, the WebSocket upgrade included. So nginx guards the upgrade itself,
 and medit needs no cookie there. The cookie login is for when medit is
 reached without nginx.
 
+**Sockets, not ports.** A port is a number that any program can take.
+- When the tunnel is down and another program on the server listens on 8080,
+  nginx sends the internet to that program.
+- When medit is not running at home and another program listens there on
+  8080, the tunnel leads to that one.
+
+Unix sockets close both: they are files, with an owner and permissions, and
+only medit creates its own. OpenSSH forwards socket to socket:
+
+```sh
+ssh -N -R /run/medit/you.sock:/run/user/1000/medit/web.sock you@server
+```
+
+```nginx
+proxy_pass http://unix:/run/medit/you.sock:/;
+```
+
+This needs three things:
+- **medit:** it serves its WebSocket on a Unix socket as well
+  (`--host web --socket PATH`).
+- **sshd:** `StreamLocalBindUnlink yes`, so that a socket left from an
+  earlier tunnel is replaced.
+- **The directory:** `/run/medit` is shared with nginx's group, and nobody
+  else can write in it.
+
+Keep sshd's `GatewayPorts no` (the default) in any case. A forwarded port
+then only listens on the server's loopback and is never reachable around
+nginx.
+
 Without SSH, medit itself could connect out to the server as the host of a
 session. The order is then:
 1. **The host signs in first.** medit connects out and proves it is the
