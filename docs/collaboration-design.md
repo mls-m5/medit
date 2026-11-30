@@ -271,6 +271,37 @@ password (`auth_basic`) and the `proxy_pass` to the socket.
 Later, the same button could instead register the session with a server that
 runs all the time (the hub below), without SSH.
 
+**How `share` is built.**
+
+- **The control:** `ISharing` in `CoreEnvironment` is an interface that
+  `main.cpp` implements, as it owns the users and the server. The commands
+  `share` and `stop_sharing` call it.
+- **The settings** (global):
+
+  | Setting | What |
+  |---|---|
+  | `share_ssh_host` | `you@server`; empty: no tunnel, listen on localhost:`share_port` (for trying it on one machine) |
+  | `share_remote_socket` | The socket on the server that nginx passes on to |
+  | `share_url` | The address to give others; the token is added |
+  | `share_port` | Without a tunnel: the port (4304) |
+  | `share_approval` | Who lets a new person in: `host` (who started sharing, the default), `anyone` (any user already in), or `none` |
+  | `web_root` | The browser client's files (`build/emscripten/client`) |
+
+- **Starting:** `share` makes a new token and serves the WebSocket on
+  `$XDG_RUNTIME_DIR/medit/share-<pid>.sock` (mode 0600). With a host it also
+  starts `ssh -N -o ExitOnForwardFailure=yes -o ServerAliveInterval=30 -R
+  <remote>:<local> <host>` through the command runner. The address with the
+  token is shown in the status line and copied to the clipboard.
+- **Stopping:** when ssh exits, sharing stops. Its exit code is in the status
+  line, and its output on the `server` channel.
+- **Waiting to be let in:** a new connection gets a screen of its own at
+  once, saying "waiting for Anna to let you in". The approver gets a popup:
+  "someone wants to join: let in / turn away". Letting in makes a user of
+  the same screen (the same `SerializeScreen`, which has had the hello).
+  Turning away closes the connection.
+- **`stop_sharing`** stops ssh and the server, and disconnects every user
+  that came through it.
+
 **Asking before letting someone in.** Whatever the way in, a new person is
 first shown to those already in the session: "Anna wants to join — allow /
 deny". Only then do they get a screen. A leaked link or password alone is then
