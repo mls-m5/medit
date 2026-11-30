@@ -1,7 +1,9 @@
 # Design: medit as a server with thin clients in the browser
 
 Status: proposed. The protocol work (see "Today") and stage 1 step 1, the thin
-client in the terminal, are done.
+client in the terminal, are done. Step 2 is written but not committed. It
+waits for `docs/version-design.md` (the hello) and `docs/logging-design.md`
+(the server's messages); see "Step 2 so far".
 
 ## Goals
 
@@ -97,8 +99,46 @@ These apply to every transport:
     does.
   - `clipboardData()` on a remote screen returns the user's last copy, which is
     kept on the server.
-- **Version:** both sides start with `{"method": "hello", "version": 1}`. On a
-  mismatch the client shows "server and client versions differ" and stops.
+- **Version:** both sides start with a hello carrying the version. See
+  `docs/version-design.md`.
+
+### Step 2 so far
+
+Written and tested, but not committed:
+
+- **`TcpConnection`:**
+  - a writing thread with a queue, so the editor never waits for the network;
+  - the connection is closed when more than 16 MB wait to be sent;
+  - a close notice (`IConnection::onClose`);
+  - the destructor no longer waits for its own thread.
+- **`TcpServer`:**
+  - listens on `--addr` (localhost by default);
+  - closes every connection when it stops;
+  - no longer crashes when it stops before anyone connected.
+- **Users:**
+  - quitting ends your own session (`MainWindow::onQuit`), and a dropped
+    connection removes its user;
+  - medit stops when the last user has left: at once when they quit, after
+    `--linger` (300 s) when the connection dropped, and never with
+    `--keep-running`;
+  - tasks queued for a user who has gone do nothing.
+- **`SerializeScreen`:**
+  - a message from a client that can't be read is dropped instead of ending
+    the server;
+  - no event reaches a user after it unsubscribed;
+  - reading the clipboard waits at most a second, and otherwise gives the
+    last copy;
+  - a `hello` with a protocol number is sent first. It becomes the version in
+    `docs/version-design.md`.
+- **Server messages:** they go to the terminal through `serverLog` (`fputs` to
+  stderr). This becomes the `server` channel in `docs/logging-design.md`.
+
+Found and fixed on the way (committed): a `BufferView` kept listening to its
+buffer after it was destroyed. Closing a window while another still showed
+the buffer then crashed on the next edit.
+
+Tested in tmux: two thin clients, one quits and the other goes on; the other
+is killed and the server stops after `--linger`.
 
 ### 3. A WebSocket server with Boost.Beast
 
