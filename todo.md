@@ -13,6 +13,10 @@ generate vim tests from real vim
         `main.cpp:120:5`, opens the file there
 - [x] Click a file name with a line (and column) in the console's output,
       e.g. `src/main.cpp:120:5: error`, to go there
+- [ ] Remove blanks at the end of lines when saving, a setting that can be
+      turned off ("trim_whitespace"); on Ctrl+S, not autosave (it would take
+      a blank just typed); markdown's two-space line breaks?
+- [x] Select by dragging the mouse (GUI, terminal, browser)
 - [ ] Vim
   - [x] Rewrite the vim engine (one model for counts, operators and motions
         instead of key maps per mode): src/modes/vim (parser, engine, modes)
