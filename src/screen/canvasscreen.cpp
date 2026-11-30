@@ -41,6 +41,21 @@ std::string cssColor(const Color &color) {
     return text;
 }
 
+/// The same characters in the same formats (FString's == compares only the
+/// characters: a row that only changes colour, as when highlighting comes,
+/// must be drawn again).
+bool sameCells(const FString &a, const FString &b) {
+    if (a.size() != b.size()) {
+        return false;
+    }
+    for (size_t i = 0; i < a.size(); ++i) {
+        if (a.at(i).c != b.at(i).c || a.at(i).f != b.at(i).f) {
+            return false;
+        }
+    }
+    return true;
+}
+
 /// UTF-8 characters, one by one.
 std::vector<Utf8Char> characters(const std::string &text) {
     auto ret = std::vector<Utf8Char>{};
@@ -62,6 +77,7 @@ public:
         : _canvas{val::global("Module")["canvas"]}
         , _context{_canvas.call<val>("getContext", std::string{"2d"})} {
         createInput();
+        showRenderer();
         _styles.resize(16);
         listen();
         fit();
@@ -217,6 +233,19 @@ private:
 
     void focus() {
         _input.call<void>("focus");
+    }
+
+    /// Says on the page (web/shell.html's caption) that this screen is the
+    /// one drawing: it has started.
+    void showRenderer() {
+        auto note = val::global("document")
+                        .call<val>("getElementById", std::string{"renderer"});
+        if (!note.isNull()) {
+            note.set("textContent",
+                     std::string{"\u00b7 drawn with the canvas renderer"});
+        }
+        val::global("console").call<void>(
+            "log", std::string{"medit: the canvas renderer is drawing"});
     }
 
     void listen() {
@@ -439,7 +468,7 @@ private:
         for (size_t y = 0; y < _lines.size(); ++y) {
             const auto touchesCursor =
                 cursorMoved && (y == _cursorY || y == _shownCursorY);
-            if (_lines[y] != _shown[y] || touchesCursor) {
+            if (!sameCells(_lines[y], _shown[y]) || touchesCursor) {
                 changed.push_back(y);
             }
         }
