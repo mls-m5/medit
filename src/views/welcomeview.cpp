@@ -62,7 +62,7 @@ void WelcomeView::draw(IScreen &screen) {
     for (size_t row = 0; row < height(); ++row) {
         screen.draw(x(), y() + row, fill);
     }
-    const auto human = isHumanKeymap();
+    const auto human = _isHuman();
     auto rows = std::vector<FString>{};
     auto buttonRow = size_t{0};
 

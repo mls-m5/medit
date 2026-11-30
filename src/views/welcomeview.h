@@ -2,14 +2,17 @@
 
 #include "views/view.h"
 #include <cstddef>
+#include <functional>
 
 /// The start screen: drawn over the first editor when medit starts without
 /// a file, until anything changes (see MainWindow::showWelcome). "medit",
 /// the mode, a button to switch it, and the shortcuts to know first.
 class WelcomeView : public View {
 public:
-    explicit WelcomeView(IView *parent)
-        : View{parent} {}
+    /// `isHuman`: the window's keymap, for the mode and the button
+    WelcomeView(IView *parent, std::function<bool()> isHuman)
+        : View{parent}
+        , _isHuman{std::move(isHuman)} {}
 
     void draw(IScreen &screen) override;
     void onResize(size_t, size_t) override {}
@@ -18,6 +21,7 @@ public:
     bool isButton(int x, int y) const;
 
 private:
+    std::function<bool()> _isHuman;
     size_t _buttonX = 0;
     size_t _buttonY = 0;
     size_t _buttonWidth = 0;

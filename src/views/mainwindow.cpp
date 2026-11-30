@@ -1828,7 +1828,7 @@ bool MainWindow::mouseDown(int x, int y) {
                             y < static_cast<int>(view.y() + view.height());
         if (e.isInside(x, y) && inText) {
             if (e.mode().name().starts_with("visual")) {
-                e.mode(createNormalMode());
+                e.mode(createNormalMode(e.isHuman()));
             }
             else {
                 e.clearSelection();
@@ -2157,6 +2157,8 @@ void MainWindow::splitEditor() {
     _editors.back()->showLines(true);
     _editors.back()->showScrollbar(true);
     _editors.back()->showHeader(true, _env->core().project().settings().root);
+    _editors.back()->human(_human);
+    _editors.back()->mode(createNormalMode(_human));
     applyEditorSettings(*_editors.back());
 }
 
@@ -2220,6 +2222,10 @@ void MainWindow::applyEditorSettings(Editor &editor) {
 
 std::string MainWindow::keepGlobalSetting(std::string_view key,
                                           const std::string &value) {
+    if (_sharedSession) {
+        // The settings file is the host's, and every window applies it.
+        return " (for you, in this session)";
+    }
     for (auto &setting : settingsSchema()) {
         if (setting.key != key) {
             continue;
@@ -2248,8 +2254,8 @@ std::string MainWindow::keepGlobalSetting(std::string_view key,
 }
 
 void MainWindow::applyKeymap(bool human) {
-    const auto changed = human != isHumanKeymap();
-    humanKeymap(human);
+    const auto changed = human != _human;
+    _human = human;
     if (human) {
         _humanHintUntil = std::chrono::steady_clock::now() + _humanHintDuration;
         // Drawn again without the hint when its time is up.
@@ -2268,7 +2274,8 @@ void MainWindow::applyKeymap(bool human) {
         return;
     }
     for (auto &editor : _editors) {
-        editor->mode(createNormalMode());
+        editor->human(_human);
+        editor->mode(createNormalMode(_human));
     }
     triggerRedraw();
 }
@@ -2278,7 +2285,7 @@ void MainWindow::showWelcome() {
     if (!editor) {
         return;
     }
-    _welcome = std::make_unique<WelcomeView>(this);
+    _welcome = std::make_unique<WelcomeView>(this, [this] { return _human; });
     _welcomeBuffer = editor->buffer().shared_from_this();
     _welcomeRevision = editor->buffer().history().revision();
     triggerRedraw();
@@ -2300,14 +2307,22 @@ bool MainWindow::isWelcomeShown() {
 }
 
 void MainWindow::switchVimMode() {
-    const auto human = !isHumanKeymap();
-    _keymapOverride.reset();
-    _appliedKeymap = human ? "human" : "vim";
+    const auto human = !_human;
+    const auto keymap = std::string{human ? "human" : "vim"};
+    // In a shared session the choice is this user's own: kept as the
+    // session's keymap, not written for everyone (keepGlobalSetting).
+    if (_sharedSession) {
+        _keymapOverride = keymap;
+    }
+    else {
+        _keymapOverride.reset();
+    }
+    _appliedKeymap = keymap;
     applyKeymap(human);
     auto message =
         std::string{human ? "human mode: typing types"
                           : "vim mode: i to type, Escape for commands"};
-    message += keepGlobalSetting("keymap", human ? "human" : "vim");
+    message += keepGlobalSetting("keymap", keymap);
     statusMessage(FString{message});
 }
 

@@ -242,12 +242,6 @@ TEST_CASE("Ctrl+F starts with the word under the cursor, vim's / empty") {
 
 TEST_CASE("switch_vim_mode switches to human mode and back, kept globally") {
     editing_keys_test::Fixture f{"abc\n"};
-    // Not left on for the other tests.
-    struct Reset {
-        ~Reset() {
-            humanKeymap(false);
-        }
-    } reset;
     auto run = [&](const char *name) {
         StandardCommands::get().namedCommands.at(name).f(f.window._env);
     };
@@ -267,13 +261,42 @@ TEST_CASE("switch_vim_mode switches to human mode and back, kept globally") {
     EXPECT_EQ(f.text(), "ddbc\n");
 }
 
+TEST_CASE("in a shared session each window has its own vim or human mode") {
+    editing_keys_test::Fixture f{"abc\n"};
+    MockScreen otherScreen;
+    otherScreen.mock_palette_1.expectNum(1);
+    otherScreen.mock_title_1.nice();
+    f.screen.mock_title_1.nice();
+    MainWindow other{f.core, otherScreen, f.context};
+    other.resize(100, 30);
+    f.window.sharedSession(true);
+    other.sharedSession(true);
+    const auto settingsBefore = [] {
+        auto file = std::ifstream{globalSettingsPath()};
+        return std::string{std::istreambuf_iterator<char>{file}, {}};
+    }();
+
+    StandardCommands::get()
+        .namedCommands.at("switch_vim_mode")
+        .f(f.window._env);
+    EXPECT_TRUE(f.window.isHuman());
+    EXPECT_EQ(static_cast<std::string>(f.editor.mode().name()), "human");
+    EXPECT_FALSE(other.isHuman());
+    EXPECT_EQ(static_cast<std::string>(other.currentEditor()->mode().name()),
+              "normal");
+
+    // Not written for everyone, and kept when the settings are applied again
+    auto file = std::ifstream{globalSettingsPath()};
+    EXPECT_EQ(std::string(std::istreambuf_iterator<char>{file}, {}),
+              settingsBefore);
+    f.window.applyEditorSettings();
+    other.applyEditorSettings();
+    EXPECT_TRUE(f.window.isHuman());
+    EXPECT_FALSE(other.isHuman());
+}
+
 TEST_CASE("human mode undoes a word at a time") {
     editing_keys_test::Fixture f{"\n"};
-    struct Reset {
-        ~Reset() {
-            humanKeymap(false);
-        }
-    } reset;
     f.window.keymapOverride("human");
     f.type("one two");
     EXPECT_EQ(f.text(), "one two\n");
@@ -287,11 +310,6 @@ TEST_CASE("human mode undoes a word at a time") {
 
 TEST_CASE("the bottom row says how to get vim back, for a while") {
     editing_keys_test::Fixture f{"\n"};
-    struct Reset {
-        ~Reset() {
-            humanKeymap(false);
-        }
-    } reset;
     f.window._humanHintDuration = std::chrono::milliseconds{50};
     f.window.keymapOverride("human");
     auto status = std::string{};
@@ -349,11 +367,6 @@ TEST_CASE("the start screen shows until something changes, then never") {
 
 TEST_CASE("the start screen's button switches to human mode and back") {
     editing_keys_test::Fixture f{""};
-    struct Reset {
-        ~Reset() {
-            humanKeymap(false);
-        }
-    } reset;
     f.window.showWelcome();
     editing_keys_test::drawnRows(f); // Places the button.
     // Its middle: found on the row that has it.
@@ -400,11 +413,6 @@ TEST_CASE("dragging the mouse selects: visual mode in vim, else a selection") {
 
 TEST_CASE("dragging selects in human mode too") {
     editing_keys_test::Fixture f{"hello world\n"};
-    struct Reset {
-        ~Reset() {
-            humanKeymap(false);
-        }
-    } reset;
     f.window.keymapOverride("human");
     f.window.resize(100, 30);
     auto from = f.editor.bufferView().cursorToScreen(Position{0, 0});
@@ -504,11 +512,6 @@ TEST_CASE("braces in strings and comments do not count") {
 
 TEST_CASE("Enter after { closes it in human mode too") {
     editing_keys_test::Fixture f{"\n"};
-    struct Reset {
-        ~Reset() {
-            humanKeymap(false);
-        }
-    } reset;
     f.window.keymapOverride("human");
     f.editor.bufferView().tabWidth(4);
     f.type("main() {");

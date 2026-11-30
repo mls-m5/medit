@@ -8,8 +8,6 @@
 
 namespace {
 
-bool humanKeymapValue = false;
-
 class HumanMode : public IMode {
 public:
     bool keyPress(std::shared_ptr<IEnvironment> env) override {
@@ -97,12 +95,4 @@ private:
 
 std::shared_ptr<IMode> createHumanMode() {
     return std::make_shared<HumanMode>();
-}
-
-bool isHumanKeymap() {
-    return humanKeymapValue;
-}
-
-void humanKeymap(bool value) {
-    humanKeymapValue = value;
 }

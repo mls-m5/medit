@@ -5,10 +5,9 @@
 #include "modes/vim/vimmodes.h"
 #include <memory>
 
-std::shared_ptr<IMode> createNormalMode() {
-    // The mode editors are in: human mode with "keymap": "human", else vim's
-    // normal mode on the parser and the engine (docs/vim-review.md).
-    if (isHumanKeymap()) {
+std::shared_ptr<IMode> createNormalMode(bool human) {
+    // Vim's normal mode is on the parser and the engine (docs/vim-review.md).
+    if (human) {
         return createHumanMode();
     }
     return vim::createVimNormalMode();

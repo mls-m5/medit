@@ -107,6 +107,8 @@ struct User {
          ThreadContext &context) {
         nativeScreen = std::make_unique<SerializeScreen>(conn);
         setup(settings, core, context);
+        // One of several: what each switches is their own
+        mainWindow->sharedSession(true);
     }
 #endif
 

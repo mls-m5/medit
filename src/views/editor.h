@@ -175,6 +175,15 @@ public:
         return _verticalByColumn;
     }
 
+    /// Human mode rather than vim's as this editor's normal mode (see
+    /// createNormalMode); set by its window, whose keymap it is.
+    void human(bool value) {
+        _human = value;
+    }
+    bool isHuman() const {
+        return _human;
+    }
+
     /// Close the buffer and open another buffer previously opened in editor
     /// @return true if another buffer was found and false if no other buffer
     /// existed
@@ -206,6 +215,7 @@ private:
     /// Where the cursor was when the view was last fitted to it.
     Position _fittedCursor;
     bool _verticalByColumn = true;
+    bool _human = false;
     /// The column j and k keep, for the position they left the cursor at.
     std::optional<std::pair<Position, size_t>> _wantedColumn;
     std::shared_ptr<IMode> _mode;

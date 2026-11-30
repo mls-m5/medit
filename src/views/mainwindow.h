@@ -102,6 +102,8 @@ struct MainWindow : public Window {
     std::chrono::milliseconds _humanHintDuration{8000};
     /// Human mode or vim's modes in every editor, from now on.
     void applyKeymap(bool human);
+    bool _human = false;
+    bool _sharedSession = false;
     bool _gitBlame = false; ///< In the status line (git_blame)
 
     /// A drag that started on a divider.
@@ -367,6 +369,11 @@ struct MainWindow : public Window {
     void toggleGitBlame();
     /// Vim's modes or human mode ("keymap"), kept in the global settings.
     void switchVimMode();
+    /// Whether this window's editors are in human mode rather than vim's.
+    /// Each window has its own (each user of a shared session).
+    bool isHuman() const {
+        return _human;
+    }
     /// The start screen over the current editor, until anything changes
     /// there (see WelcomeView); for a start without a file.
     void showWelcome();
@@ -377,6 +384,12 @@ struct MainWindow : public Window {
     bool dragSelect(int x, int y);
     /// Whether the start screen is shown now.
     bool isWelcomeShown();
+    /// One of several users of a shared session (medit --host): toggles
+    /// such as switch_vim_mode are this window's own, and are not written to
+    /// the global settings, which are the host's and apply to every window.
+    void sharedSession(bool shared) {
+        _sharedSession = shared;
+    }
     /// The keymap for this session whatever the settings say (--keymap,
     /// ?vim=false in the browser): "vim" or "human".
     void keymapOverride(std::string keymap);

@@ -23,7 +23,7 @@ Editor::Editor(IView *parent, std::shared_ptr<Buffer> buffer)
     : View{parent}
     , _bufferView(parent, std::move(buffer))
     , _cursor(_bufferView.buffer(), {})
-    , _mode(createNormalMode()) {}
+    , _mode(createNormalMode(false)) {} // The window sets its own keymap
 
 IFile *Editor::file() {
     return buffer().file();

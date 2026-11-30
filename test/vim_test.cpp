@@ -102,7 +102,7 @@ std::shared_ptr<IMode> createMode(char c) {
     case 'B':
         return createVisualMode(true);
     }
-    return createNormalMode();
+    return createNormalMode(false);
 }
 
 std::pair<std::string, std::string> diffText(std::string a, std::string b) {

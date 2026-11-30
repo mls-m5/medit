@@ -210,12 +210,12 @@ StandardCommands create() {
         }
     };
     DEF(save) {
-        env->editor().mode(createNormalMode());
+        env->editor().mode(createNormalMode(env->editor().isHuman()));
         saveInteraction(env);
     };
     DEF(save_overwrite) {
         auto &e = env->editor();
-        e.mode(createNormalMode());
+        e.mode(createNormalMode(e.isHuman()));
         if (!e.file() || e.file()->isReadOnly()) {
             saveInteraction(env);
             return;
@@ -399,7 +399,7 @@ StandardCommands create() {
         env->editor().mode(createInsertMode());
     };
     DEF(normal_mode) {
-        env->editor().mode(createNormalMode());
+        env->editor().mode(createNormalMode(env->editor().isHuman()));
     };
 
     DEF(toggle_comment) {
