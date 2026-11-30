@@ -301,6 +301,12 @@ runs all the time (the hub below), without SSH.
   Turning away closes the connection.
 - **`stop_sharing`** stops ssh and the server, and disconnects every user
   that came through it.
+- **The host quitting** (medit started normally, then shared) ends sharing
+  and medit, instead of leaving medit running unseen in their terminal.
+- **Done:** `share`, `stop_sharing`, the settings, waiting to be let in, and
+  ssh's errors in the host's status line. Tried with a browser on one machine;
+  the tunnel to a real server is not tried yet (there was no ssh where it was
+  written).
 
 **Asking before letting someone in.** Whatever the way in, a new person is
 first shown to those already in the session: "Anna wants to join — allow /

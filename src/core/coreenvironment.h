@@ -38,6 +38,14 @@ public:
 
     IDebugger *debugger();
 
+    /// Sharing this session, where possible; null otherwise
+    class ISharing *sharing() const {
+        return _sharing;
+    }
+    void sharing(class ISharing *sharing) {
+        _sharing = sharing;
+    }
+
     Project &project();
 
     /// Runs external programs without a shell; see ICommandRunner.
@@ -56,6 +64,8 @@ public:
     void printToAllLogs(LogType, std::string text);
 
 private:
+    class ISharing *_sharing = nullptr;
+
     ThreadContext *_context =
         nullptr; // TODO: Handle lifetime of CoreEnvironment better
     // Before the plugins, which may keep a reference to it.

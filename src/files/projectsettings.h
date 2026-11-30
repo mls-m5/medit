@@ -91,6 +91,21 @@ struct ProjectSettings {
     /// "autosave_delay": seconds; 0 for the default.
     size_t autosaveDelay = 0;
 
+    /// Sharing a session (share; docs/collaboration-design.md), global:
+    /// "share_ssh_host": ssh's destination for the tunnel; empty: none, and
+    /// the session is served on localhost:share_port.
+    std::string shareSshHost;
+    /// "share_remote_socket": the tunnel's socket on that host
+    std::string shareRemoteSocket;
+    /// "share_url": the address to give others (the token is added)
+    std::string shareUrl;
+    /// "share_port": without a tunnel; 0 for the default (4304)
+    size_t sharePort = 0;
+    /// "share_approval": "host" (unset, the default), "anyone" or "none"
+    std::string shareApproval;
+    /// "web_root": the browser client's files (build/emscripten/client)
+    std::string webRoot;
+
     bool operator==(const ProjectSettings &) const = default;
 
     bool load(std::filesystem::path path);

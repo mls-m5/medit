@@ -368,6 +368,80 @@ std::vector<SettingInfo> createSchema() {
     };
     ret.push_back(std::move(blame));
 
+    // Sharing a session (share; docs/collaboration-design.md)
+    auto text = [&ret](std::string key,
+                       std::string description,
+                       std::string ProjectSettings::*field) {
+        auto info = SettingInfo{};
+        info.key = std::move(key);
+        info.section = "Sharing";
+        info.type = SettingInfo::Type::Text;
+        info.description = std::move(description);
+        info.global = true;
+        info.set = [field](ProjectSettings &settings,
+                           const std::string &value) {
+            settings.*field = value;
+            return std::string{};
+        };
+        ret.push_back(std::move(info));
+    };
+    text("share_ssh_host",
+         "Where share opens its tunnel (ssh's destination, as you@server), "
+         "for a reverse proxy there; empty: no tunnel, served on localhost.",
+         &ProjectSettings::shareSshHost);
+    text("share_remote_socket",
+         "The socket on that host the tunnel opens, which the proxy passes "
+         "on to (as /run/medit/you.sock).",
+         &ProjectSettings::shareRemoteSocket);
+    text("share_url",
+         "The address others open (as https://server/medit/); the token is "
+         "added.",
+         &ProjectSettings::shareUrl);
+    text("web_root",
+         "The browser client's files, which share serves "
+         "(build/emscripten/client; see docs/build.md).",
+         &ProjectSettings::webRoot);
+
+    auto port = SettingInfo{};
+    port.key = "share_port";
+    port.section = "Sharing";
+    port.type = SettingInfo::Type::Number;
+    port.defaultValue = "4304";
+    port.min = 1;
+    port.max = 65535;
+    port.description = "Without a tunnel: the port share serves on, on "
+                       "localhost.";
+    port.global = true;
+    port.set = [](ProjectSettings &settings, const std::string &value) {
+        settings.sharePort = 0;
+        if (value.empty()) {
+            return std::string{};
+        }
+        auto number = parseNumber(value, 1, 65535);
+        if (!number) {
+            return std::string{"share_port is not a port (1 to 65535)"};
+        }
+        settings.sharePort = *number;
+        return std::string{};
+    };
+    ret.push_back(std::move(port));
+
+    auto approval = SettingInfo{};
+    approval.key = "share_approval";
+    approval.section = "Sharing";
+    approval.type = SettingInfo::Type::Choice;
+    approval.defaultValue = "host";
+    approval.choices = {"host", "anyone", "none"};
+    approval.description = "Who lets a new person into a shared session: "
+                           "who started sharing, anyone already in, or "
+                           "nobody asked.";
+    approval.global = true;
+    approval.set = [](ProjectSettings &settings, const std::string &value) {
+        settings.shareApproval = value;
+        return std::string{};
+    };
+    ret.push_back(std::move(approval));
+
     return ret;
 }
 

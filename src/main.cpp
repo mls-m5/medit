@@ -1,6 +1,8 @@
 #include "main.h"
 #include "core/context.h"
 #include "core/coreenvironment.h"
+#include "core/icommandrunner.h"
+#include "core/isharing.h"
 #include "core/jobqueue.h"
 #include "core/meditlog.h"
 #include "core/os.h"
@@ -16,10 +18,15 @@
 #include "settings.h"
 #include "thinmain.h"
 #include "views/mainwindow.h"
+#include <algorithm>
+#include <cstdlib>
 #include <exception>
 #include <filesystem>
 #include <iostream>
+#include <mutex>
+#include <optional>
 #include <string>
+#include <unistd.h>
 #include <vector>
 
 #include "screen/guiscreen.h"
@@ -118,7 +125,10 @@ struct User {
     }
 
 #ifndef __EMSCRIPTEN__
+    /// `serialized`: the SerializeScreen on `conn`, which may have been
+    /// drawn on already (waiting to be let in)
     User(std::shared_ptr<IConnection> conn,
+         std::unique_ptr<IScreen> serialized,
          CoreEnvironment &core,
          const Settings &settings,
          ThreadContext &context,
@@ -126,7 +136,7 @@ struct User {
          LeaveT leave)
         : id{id}
         , connection{conn} {
-        nativeScreen = std::make_unique<SerializeScreen>(conn);
+        nativeScreen = std::move(serialized);
         conn->onClose([leave, id] { leave(id, false); });
         setup(settings, core, context, leave);
         // One of several: what each switches is their own
@@ -162,6 +172,7 @@ struct User {
 
         mainWindow = std::make_shared<MainWindow>(core, *screen, context);
         mainWindow->onQuit([leave, id = id] { leave(id, true); });
+        mainWindow->userId(id);
         if (!settings.keymap.empty()) {
             mainWindow->keymapOverride(settings.keymap);
         }
@@ -232,7 +243,11 @@ struct User {
     }
 };
 
-struct MainData {
+struct MainData
+#ifndef __EMSCRIPTEN__
+    : public ISharing
+#endif
+{
     std::unique_ptr<CoreEnvironment> core;
     std::shared_ptr<IJobQueue> guiQueue;
     std::shared_ptr<IJobQueue> jobQueue;
@@ -242,8 +257,47 @@ struct MainData {
 #ifndef __EMSCRIPTEN__
     std::unique_ptr<TcpServer> server;
     std::unique_ptr<WebServer> webServer;
+
+    /// share: someone connected, not let in yet
+    struct Waiting {
+        size_t id = 0;
+        std::shared_ptr<IConnection> connection;
+        std::unique_ptr<IScreen> screen; ///< A SerializeScreen on it
+    };
+    /// share (see ISharing); before the users, so they go first
+    struct Shared {
+        std::unique_ptr<WebServer> server;
+        std::unique_ptr<RunningCommand> ssh;
+        size_t host = 0;
+        std::string approval;
+        std::string address;
+        std::vector<size_t> guests;
+        std::vector<Waiting> waiting;
+    };
+    std::optional<Shared> shared;
+    /// Counts the sharings, so that a stale ssh exit is ignored
+    size_t shareGeneration = 0;
+    std::optional<Settings> startSettings;
+
+    std::string share(size_t host) override;
+    std::string stopSharing() override;
+    bool isSharing() const override {
+        return shared.has_value();
+    }
+    void sharedConnection(std::shared_ptr<IConnection> connection);
+    void letIn(size_t id, bool yes);
+    User *user(size_t id) {
+        for (auto &user : users) {
+            if (user->id == id) {
+                return user.get();
+            }
+        }
+        return nullptr;
+    }
 #endif
     std::vector<std::unique_ptr<User>> users;
+    /// Without --host: the user at medit's own screen
+    size_t localUser = 0;
     size_t lastUserId = 0;
     bool isServer = false;
     bool keepRunning = false;
@@ -295,6 +349,10 @@ void MainData::start(const Settings &settings) {
 
     mainData->core = std::make_unique<CoreEnvironment>(*context, settings.file);
 
+#ifndef __EMSCRIPTEN__
+    core->sharing(this);
+    startSettings = settings;
+#endif
     registerDefaultPlugins(*core);
     core->plugins().sort();
 
@@ -317,6 +375,7 @@ void MainData::start(const Settings &settings) {
             guiQueue->addTask([this, conn, settings] {
                 users.push_back(std::make_unique<User>(
                     conn,
+                    std::make_unique<SerializeScreen>(conn),
                     *core,
                     settings,
                     *context,
@@ -370,6 +429,7 @@ void MainData::start(const Settings &settings) {
             *context,
             ++lastUserId,
             [this](size_t id, bool quit) { leave(id, quit); }));
+        localUser = lastUserId;
     }
 }
 
@@ -385,6 +445,17 @@ void MainData::leave(size_t id, bool quit) {
                 << "user " << id << (quit ? " quit" : " disconnected") << " ("
                 << users.size() << " left)";
         }
+#ifndef __EMSCRIPTEN__
+        if (shared) {
+            std::erase(shared->guests, id);
+        }
+        // The one at medit's own screen quit: sharing ends with medit (the
+        // process must not go on unseen in their terminal).
+        if (!isServer && id == localUser) {
+            quitMedit(*context);
+            return;
+        }
+#endif
         if (!users.empty() || keepRunning) {
             return;
         }
@@ -404,8 +475,233 @@ void MainData::leave(size_t id, bool quit) {
     });
 }
 
+#ifndef __EMSCRIPTEN__
+namespace {
+
+/// Where share serves its socket: $XDG_RUNTIME_DIR/medit (only this user)
+std::filesystem::path shareSocketPath() {
+    const auto *runtime = std::getenv("XDG_RUNTIME_DIR");
+    auto directory =
+        std::filesystem::path{runtime && *runtime ? runtime : "/tmp"} / "medit";
+    std::filesystem::create_directories(directory);
+    std::filesystem::permissions(directory,
+                                 std::filesystem::perms::owner_all,
+                                 std::filesystem::perm_options::replace);
+    return directory / ("share-" + std::to_string(::getpid()) + ".sock");
+}
+
+} // namespace
+
+std::string MainData::share(size_t host) {
+    const auto &settings = core->project().settings();
+    if (settings.webRoot.empty()) {
+        return "share: set web_root to the browser client's files "
+               "(build/emscripten/client, see docs/build.md)";
+    }
+    auto options =
+        WebServer::Options{.root = settings.webRoot, .token = randomToken()};
+    const auto tunnel = !settings.shareSshHost.empty();
+    if (tunnel) {
+        options.socket = shareSocketPath();
+    }
+    else {
+        options.port =
+            settings.sharePort ? static_cast<int>(settings.sharePort) : 4304;
+    }
+
+    auto sharing = Shared{};
+    try {
+        sharing.server = std::make_unique<WebServer>(options);
+    }
+    catch (const std::exception &e) {
+        return std::string{"share: can't serve: "} + e.what();
+    }
+    sharing.host = host;
+    sharing.approval =
+        settings.shareApproval.empty() ? "host" : settings.shareApproval;
+    sharing.address =
+        tunnel ? settings.shareUrl + "?token=" + options.token
+               : "http://localhost:" + std::to_string(sharing.server->port()) +
+                     "/?token=" + options.token;
+    sharing.server->accept([this](std::shared_ptr<IConnection> connection) {
+        guiQueue->addTask(
+            [this, connection] { sharedConnection(std::move(connection)); });
+    });
+
+    const auto generation = ++shareGeneration;
+    if (tunnel) {
+        auto forward =
+            settings.shareRemoteSocket + ":" + options.socket.string();
+        // ssh's last complaint, for the host (from ssh's thread)
+        auto lastError = std::make_shared<std::pair<std::mutex, std::string>>();
+        // No questions (BatchMode): a key or an agent, else it fails.
+        sharing.ssh = core->commandRunner().start(
+            Command{{"ssh",
+                     "-N",
+                     "-o",
+                     "BatchMode=yes",
+                     "-o",
+                     "ExitOnForwardFailure=yes",
+                     "-o",
+                     "ServerAliveInterval=30",
+                     "-R",
+                     forward,
+                     settings.shareSshHost}},
+            CommandOutput::lines(
+                [](std::string_view line) { log(Channel::server) << line; },
+                [lastError](std::string_view line) {
+                    log(Channel::server, LogLevel::warning) << "ssh: " << line;
+                    auto lock = std::lock_guard{lastError->first};
+                    lastError->second = line;
+                }),
+            [this, generation, lastError](const CommandResult &result) {
+                const auto code = result.exitCode;
+                auto why = std::string{};
+                {
+                    auto lock = std::lock_guard{lastError->first};
+                    why = lastError->second;
+                }
+                if (code == -1) {
+                    why = "ssh could not be started";
+                }
+                guiQueue->addTask([this, generation, code, why] {
+                    if (!shared || generation != shareGeneration) {
+                        return; // Stopped already
+                    }
+                    const auto host = shared->host;
+                    stopSharing();
+                    if (auto *u = user(host)) {
+                        u->mainWindow->statusMessage(
+                            FString{"sharing stopped: ssh ended (" +
+                                        std::to_string(code) + ")" +
+                                        (why.empty() ? "" : ": " + why),
+                                    Palette::error});
+                    }
+                });
+            });
+    }
+
+    shared = std::move(sharing);
+    // Each window's toggles are its own now (see sharedSession).
+    for (auto &u : users) {
+        u->mainWindow->sharedSession(true);
+    }
+    if (auto *u = user(host)) {
+        u->mainWindow->copyToClipboard(shared->address);
+    }
+    log(Channel::server) << "sharing at " << shared->address;
+    return "sharing at " + shared->address + " (copied)";
+}
+
+std::string MainData::stopSharing() {
+    if (!shared) {
+        return "not sharing";
+    }
+    auto ending = std::move(*shared);
+    shared.reset();
+    ++shareGeneration;
+    ending.ssh.reset(); // Stops the tunnel
+    for (auto id : ending.guests) {
+        std::erase_if(users, [id](const auto &u) { return u->id == id; });
+    }
+    ending.waiting.clear();
+    ending.server.reset();
+    for (auto &u : users) {
+        if (u->id == localUser) {
+            u->mainWindow->sharedSession(false);
+        }
+    }
+    log(Channel::server) << "sharing stopped";
+    return "sharing stopped";
+}
+
+void MainData::sharedConnection(std::shared_ptr<IConnection> connection) {
+    if (!shared) {
+        connection->close();
+        return;
+    }
+    const auto id = ++lastUserId;
+    auto screen = std::make_unique<SerializeScreen>(connection);
+    connection->onClose([this, id] {
+        guiQueue->addTask([this, id] {
+            if (shared) {
+                std::erase_if(shared->waiting,
+                              [id](auto &w) { return w.id == id; });
+            }
+        });
+    });
+    shared->waiting.push_back({id, connection, std::move(screen)});
+    log(Channel::server) << "user " << id << " is waiting to be let in";
+
+    auto approvers = std::vector<User *>{};
+    if (shared->approval == "host" || shared->approval.empty()) {
+        if (auto *host = user(shared->host)) {
+            approvers.push_back(host);
+        }
+    }
+    if (shared->approval == "anyone" || approvers.empty()) {
+        for (auto &u : users) {
+            approvers.push_back(u.get());
+        }
+    }
+    if (shared->approval == "none" || approvers.empty()) {
+        letIn(id, true);
+        return;
+    }
+    auto &waitingScreen = *shared->waiting.back().screen;
+    waitingScreen.draw(0, 0, FString{"medit: waiting to be let in..."});
+    waitingScreen.refresh();
+    for (auto *approver : approvers) {
+        approver->mainWindow->askToLetIn(
+            "someone (user " + std::to_string(id) + ")",
+            [this, id](bool yes) { letIn(id, yes); });
+    }
+}
+
+void MainData::letIn(size_t id, bool yes) {
+    if (!shared) {
+        return;
+    }
+    auto it = std::find_if(shared->waiting.begin(),
+                           shared->waiting.end(),
+                           [id](auto &w) { return w.id == id; });
+    if (it == shared->waiting.end()) {
+        return; // Answered already, or gone
+    }
+    auto waiting = std::move(*it);
+    shared->waiting.erase(it);
+    if (!yes) {
+        waiting.screen->clear();
+        waiting.screen->draw(0, 0, FString{"medit: you were not let in"});
+        waiting.screen->refresh();
+        waiting.connection->close();
+        log(Channel::server) << "user " << id << " was turned away";
+        return;
+    }
+    waiting.connection->onClose({});
+    auto guest = std::make_unique<User>(
+        waiting.connection,
+        std::move(waiting.screen),
+        *core,
+        *startSettings,
+        *context,
+        id,
+        [this](size_t id, bool quit) { leave(id, quit); });
+    users.push_back(std::move(guest));
+    shared->guests.push_back(id);
+    log(Channel::server) << "user " << id << " was let in (" << users.size()
+                         << " in all)";
+}
+#endif
+
 void MainData::stop() {
+#ifndef __EMSCRIPTEN__
+    if (shared) {
+        stopSharing();
+    }
+#endif
     if (core) {
+        core->sharing(nullptr);
         // Their watchers post to the queues.
         core->files().stopWatching();
         core->project().stopWatching();

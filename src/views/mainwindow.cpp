@@ -4,6 +4,7 @@
 #include "core/context.h"
 #include "core/coreenvironment.h"
 #include "core/ijobqueue.h"
+#include "core/isharing.h"
 #include "core/itimer.h"
 #include "core/logtype.h"
 #include "core/plugins.h"
@@ -116,6 +117,8 @@ StaticCommandRegister MainWindowReg{{
     {"toggle_git_blame",
      [](auto &&env) { env->mainWindow().toggleGitBlame(); }},
     {"switch_vim_mode", [](auto &&env) { env->mainWindow().switchVimMode(); }},
+    {"share", [](auto &&env) { env->mainWindow().share(); }},
+    {"stop_sharing", [](auto &&env) { env->mainWindow().stopSharing(); }},
     {"help",
      [](auto &&env) {
          // Read-only, named as markdown for its colours.
@@ -2311,6 +2314,44 @@ bool MainWindow::isWelcomeShown() {
         return false;
     }
     return true;
+}
+
+void MainWindow::copyToClipboard(std::string text) {
+    _screen.clipboardData(std::move(text));
+}
+
+void MainWindow::share() {
+    auto *sharing = _env->core().sharing();
+    if (!sharing) {
+        statusMessage(FString{"share: not possible here"});
+        return;
+    }
+    if (sharing->isSharing()) {
+        statusMessage(FString{"share: already sharing; stop_sharing stops"});
+        return;
+    }
+    statusMessage(FString{sharing->share(_userId)});
+}
+
+void MainWindow::stopSharing() {
+    auto *sharing = _env->core().sharing();
+    if (!sharing || !sharing->isSharing()) {
+        statusMessage(FString{"stop_sharing: not sharing"});
+        return;
+    }
+    statusMessage(FString{sharing->stopSharing()});
+}
+
+void MainWindow::askToLetIn(std::string who, std::function<void(bool)> answer) {
+    showChoice(
+        FString{who + " wants to join"},
+        [] {
+            return std::vector<QuickListItem>{
+                {.text = FString{"let in"}, .value = "yes"},
+                {.text = FString{"turn away"}, .value = "no"},
+            };
+        },
+        [answer](std::string value) { answer(value == "yes"); });
 }
 
 void MainWindow::quit() {

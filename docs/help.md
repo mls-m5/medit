@@ -51,6 +51,14 @@ medit's shortcuts work in both modes.
 your own for every project. Among them: `tab_width`, `keymap`,
 `column_limit`, `autosave`, `git_blame`, `signs`.
 
+## Sharing
+
+`share` in the palette lets others into this medit from a browser: the
+address is shown and copied, and you are asked before each person comes
+in. `stop_sharing` ends it. It needs `web_root` in the settings (and, to
+reach it from elsewhere, the `share_` settings for an ssh tunnel). Each
+person has their own windows, cursor and vim or human mode.
+
 ## In the browser
 
 There medit has a file system of its own, in memory, gone when the page

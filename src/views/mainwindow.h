@@ -104,6 +104,7 @@ struct MainWindow : public Window {
     void applyKeymap(bool human);
     bool _human = false;
     bool _sharedSession = false;
+    size_t _userId = 0;
     std::function<void()> _onQuit;
     bool _gitBlame = false; ///< In the status line (git_blame)
 
@@ -391,6 +392,22 @@ struct MainWindow : public Window {
         _onQuit = std::move(f);
     }
     void quit();
+
+    /// This window's user (main gives each an id), for sharing
+    void userId(size_t id) {
+        _userId = id;
+    }
+    size_t userId() const {
+        return _userId;
+    }
+    /// share / stop_sharing (see ISharing)
+    void share();
+    void stopSharing();
+    /// Asks whether to let `who` into the shared session; `answer` gets
+    /// true to let them in. Escape leaves them waiting.
+    void askToLetIn(std::string who, std::function<void(bool)> answer);
+    /// Puts `text` on the clipboard of this window's screen
+    void copyToClipboard(std::string text);
 
     /// One of several users of a shared session (medit --host): toggles
     /// such as switch_vim_mode are this window's own, and are not written to

@@ -115,7 +115,14 @@ build/default/medit --host web --web-root build/emscripten/client
 ```
 
 It listens on localhost only, with a new random token each run (`--token`
-to choose one). `--socket PATH` listens on a Unix socket instead, or as well
+to choose one).
+
+From a running medit, `share` (in the palette) serves it the same way, and
+asks you before letting each person in. It needs the setting `web_root` (the
+client's files); with `share_ssh_host`, `share_remote_socket` and `share_url`
+it opens an ssh tunnel to a server whose nginx passes `share_url` on to that
+socket (docs/collaboration-design.md). ssh must log in without asking (a key
+or an agent). `--socket PATH` listens on a Unix socket instead, or as well
 with `--port`, for a tunnel and a reverse proxy
 (docs/collaboration-design.md).
 
