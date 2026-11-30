@@ -432,4 +432,25 @@ TEST_CASE("} first on its line goes to its {'s indentation") {
     EXPECT_EQ(f.text(), "    void f() {\n    }\n");
 }
 
+TEST_CASE("the cursor's position in the bottom row keeps its width") {
+    auto text = std::string{};
+    for (int i = 0; i < 20; ++i) {
+        text += "a line of text that is long enough\n";
+    }
+    editing_keys_test::Fixture f{text};
+    f.window.resize(100, 30);
+    auto start = [&] {
+        auto rows = editing_keys_test::drawnRows(f);
+        auto &bottom = rows[f.window.height() - 1];
+        return bottom.rfind('/') == std::string::npos
+                   ? std::string::npos
+                   : bottom.find_last_not_of(' ', bottom.rfind('/') - 1);
+    };
+    const auto first = start(); // 1/21, 1
+    f.type("9jw");              // Line 10, column 3
+    EXPECT_EQ(start(), first);
+    f.type("$"); // Column 34
+    EXPECT_EQ(start(), first);
+}
+
 TEST_SUIT_END

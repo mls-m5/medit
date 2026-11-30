@@ -1476,10 +1476,18 @@ void MainWindow::draw(IScreen &screen) {
         _screen.draw(0, height() - 1, statusMessage.substr(0, width()));
 
         auto cur = editor->cursor();
-        auto cursorMessage =
-            FString{std::to_string(cur.y() + 1) + "/" +
-                    std::to_string(cur.buffer().lines().size()) + ", " +
-                    std::to_string(cur.x() + 1)};
+        // Of fixed width as the cursor moves (the line as wide as the line
+        // count, the column three wide), so what is left of it stays put.
+        const auto lineCount = std::to_string(cur.buffer().lines().size());
+        auto line = std::to_string(cur.y() + 1);
+        auto column = std::to_string(cur.x() + 1);
+        if (line.size() < lineCount.size()) {
+            line.insert(0, lineCount.size() - line.size(), ' ');
+        }
+        if (column.size() < 3) {
+            column.append(3 - column.size(), ' ');
+        }
+        auto cursorMessage = FString{line + "/" + lineCount + ", " + column};
         if (auto build = buildStatus(); !build.empty()) {
             cursorMessage = FString{build, Palette::comment} + FString{"  "} +
                             cursorMessage;
