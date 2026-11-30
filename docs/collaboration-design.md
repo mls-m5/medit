@@ -301,6 +301,21 @@ runs all the time (the hub below), without SSH.
   Turning away closes the connection.
 - **`stop_sharing`** stops ssh and the server, and disconnects every user
   that came through it.
+- **Asking to come in with a name and a message:** before a guest's
+  connection asks to be let in, the browser page asks for a name and a short
+  message ("Anna: here for the review"). It remembers the name in
+  `localStorage`, and the message is shown in the host's question. Both are
+  limited in length and shown as plain text. They are sent in the client's
+  hello (`name`, `message`). The name is also the user's name in the session
+  (see Users).
+- **Files outside the project:** a guest's window may only open files under
+  the project's root (after resolving `..` and links), unless the host's
+  setting `share_outside_project` is on; it is off by default. This applies
+  to the guest's open, file tree, find in project, the console's file
+  locations and save as. The host's own window is not limited. It is not a
+  sandbox, since the console and builds can still run anything (see "A
+  container as a sandbox"), but it stops the easy mistakes and the casual
+  look around.
 - **The host quitting** (medit started normally, then shared) ends sharing
   and medit, instead of leaving medit running unseen in their terminal.
 - **Done:** `share`, `stop_sharing`, the settings, waiting to be let in, and
@@ -369,6 +384,9 @@ location /medit/ {
     proxy_read_timeout 1h;
 }
 ```
+
+A complete example, with the tunnel, the socket's directory and the
+password: `docs/examples/nginx-medit.conf`.
 
 medit's page must then use relative addresses, so that it works under
 `/medit/`. nginx's `auth_basic` can add a second password in front. Together
@@ -518,6 +536,8 @@ Each step is testable on its own. The tests use two `MainWindow`s on one
 | 10 | WebSocket on a Unix socket; `share` and `stop_sharing` start and stop the ssh tunnel; the settings; ask before letting someone in | A new connection waits until a user allows it; a fake `ssh` that exits stops sharing with a message |
 | 11 | The nginx and sshd recipes in the docs; the thin client over a Unix socket | `--connect unix --cli` in tmux; a real tunnel to a test server |
 | 12 | Password login, `--open-for`, rate limit, nginx and container recipes in the docs | Wrong password, too many tries, an expired opening |
+| 13 | A name and a message when asking to come in | The host's question shows them; a long or odd one is cut and shown as text |
+| 14 | Guests limited to the project's files (`share_outside_project`, off) | A guest's open of `../x` or an absolute path outside is refused; the host's is not |
 | later | Relay with links and end-to-end encryption; builds per worktree; one medit per machine | |
 
 Steps 1–5 only need the web server's stage 1. Steps 6–7 can be done at any
