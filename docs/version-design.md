@@ -1,6 +1,6 @@
 # Design: medit's version, and refusing what doesn't match
 
-Status: proposed.
+Status: steps 1 and 2 are done.
 
 ## Goals
 
@@ -68,9 +68,8 @@ message, and the client's first, carry the version:
   change version halfway, so once checked it stays right, and every frame
   stays smaller. The hello is checked before anything else is handled.
 
-The `protocolVersion = 1` that `SerializeScreen` sends now (not yet
-committed) becomes this. Until a hello has been answered, the client handles
-nothing but the hello.
+Until the other side's hello has come, each side handles nothing else
+(`screen/hello.h`).
 
 ## Steps
 

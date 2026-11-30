@@ -38,4 +38,6 @@ private:
     /// The server speaks another protocol: a message is shown, and nothing
     /// more is handled.
     bool _incompatible = false;
+    /// The server said hello with a version that can talk to this one
+    bool _greeted = false;
 };

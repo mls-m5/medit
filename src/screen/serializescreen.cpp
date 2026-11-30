@@ -3,6 +3,8 @@
 #include "core/meditlog.h"
 #include "core/outarchive.h"
 #include "core/profiler.h"
+#include "core/version.h"
+#include "screen/hello.h"
 #include "syntax/palette.h"
 #include <iostream>
 #include <sstream>
@@ -13,12 +15,11 @@ using namespace std::literals;
 SerializeScreen::SerializeScreen(std::shared_ptr<IConnection> connection)
     : _connection{connection} {
     connection->subscribe([this](std::string_view str) { receive(str); });
-    // First: which protocol this is (see DeserializeScreen)
+    // First: which version this is (docs/version-design.md)
     auto ss = std::ostringstream{};
     {
         auto arch = OutArchive{ss};
-        arch.set("method", "hello"s);
-        arch.set("version", protocolVersion);
+        writeHello(arch, meditVersion());
     }
     send(ss.str());
 }
@@ -195,6 +196,24 @@ void SerializeScreen::receive(std::string_view str) {
 void SerializeScreen::handle(std::string_view str) {
     auto ss = std::istringstream{std::string{str}};
     auto arch = InArchive{ss};
+
+    if (arch.get<std::string>("method") == "hello") {
+        auto version = readHello(arch);
+        if (!version || !version->compatible(meditVersion())) {
+            log(Channel::server, LogLevel::warning)
+                << "refused a client of version "
+                << (version ? version->text() : std::string{"unknown"})
+                << "; this is " << meditVersion().text();
+            _connection->close();
+            return;
+        }
+        log(Channel::server) << "a client of version " << version->text();
+        _greeted = true;
+        return;
+    }
+    if (!_greeted) {
+        return; // Nothing before a hello that can talk to this
+    }
 
     long id = 0;
 

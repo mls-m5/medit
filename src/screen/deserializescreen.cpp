@@ -3,9 +3,10 @@
 #include "core/meditlog.h"
 #include "core/outarchive.h"
 #include "core/profiler.h"
+#include "core/version.h"
 #include "screen/cursorstyle.h"
+#include "screen/hello.h"
 #include "screen/screenframe.h"
-#include "screen/serializescreen.h"
 #include "syntax/palette.h"
 #include <iostream>
 #include <sstream>
@@ -14,6 +15,13 @@
 
 DeserializeScreen::DeserializeScreen(std::shared_ptr<IScreen> screen)
     : _screen{screen} {
+    // First, before any event: this client's version
+    auto ss = std::ostringstream{};
+    {
+        auto arch = OutArchive{ss};
+        writeHello(arch, meditVersion());
+    }
+    send(ss.str());
     _screen->subscribe(
         [this](IScreen::EventListT list) { screenCallback(std::move(list)); });
 }
@@ -66,21 +74,26 @@ void DeserializeScreen::handle(std::string_view str) {
     auto method = arch.get<std::string>("method");
 
     if (method == "hello") {
-        const auto version = arch.get<int>("version");
-        if (version != SerializeScreen::protocolVersion) {
-            // Nothing else this side would understand: said on the screen.
-            _incompatible = true;
-            _screen->clear();
-            _screen->draw(
-                0,
-                0,
-                FString{"medit: the server speaks protocol " +
-                        std::to_string(version) + ", this client " +
-                        std::to_string(SerializeScreen::protocolVersion) +
-                        ". Use the same version of medit on both."});
-            _screen->refresh();
+        auto version = readHello(arch);
+        if (version && version->compatible(meditVersion())) {
+            _greeted = true;
+            return;
         }
+        // Nothing else this side would understand: said on the screen.
+        _incompatible = true;
+        _screen->clear();
+        _screen->draw(
+            0,
+            0,
+            FString{"medit: the server is medit " +
+                    (version ? version->text() : std::string{"(unknown)"}) +
+                    ", this is " + meditVersion().text() +
+                    ". Use the same major.minor on both."});
+        _screen->refresh();
         return;
+    }
+    if (!_greeted) {
+        return; // Nothing before the server's hello
     }
 
     if (method == "frame") {

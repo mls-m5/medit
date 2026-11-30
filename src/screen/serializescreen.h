@@ -18,9 +18,6 @@
 //! at once.
 class SerializeScreen : public IScreen {
 public:
-    /// Sent first ("hello"); a client that speaks another stops with a
-    /// message (DeserializeScreen). Raised when the messages change.
-    static constexpr int protocolVersion = 1;
     static constexpr auto requestTimeout = std::chrono::seconds{1};
 
     SerializeScreen(std::shared_ptr<IConnection> connection);
@@ -76,6 +73,9 @@ private:
     CallbackT _callback;               ///< Behind _callbackMutex
     std::vector<Event> _pendingEvents; ///< Before subscribe(); the same
     std::string _copied; ///< The last clipboardData(text), the fallback
+    /// The client said hello with a version that can talk to this one;
+    /// before that its messages are not handled. The network thread only.
+    bool _greeted = false;
 
     ScreenFrame _frame;
     /// What the client has, sent again only when changed

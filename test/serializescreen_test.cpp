@@ -1,4 +1,5 @@
 #include "core/outarchive.h"
+#include "core/version.h"
 #include "mls-unit-test/unittest.h"
 #include "mock/screen/mockscreen.h"
 #include "screen/deserializescreen.h"
@@ -243,8 +244,8 @@ TEST_CASE("a client that speaks another protocol says so and stops") {
     output->mock_clear_0.nice();
     output->mock_refresh_0.expectNum(1);
 
-    ds.write(R"({"method": "hello", "version": 99})");
-    EXPECT_NE(drawn.find("protocol 99"), std::string::npos);
+    ds.write(R"({"method": "hello", "version": [0, 99, 0], "build": "x"})");
+    EXPECT_NE(drawn.find("0.99.0+x"), std::string::npos);
 
     // Nothing after it is drawn
     auto ss = std::ostringstream{};
@@ -257,6 +258,52 @@ TEST_CASE("a client that speaks another protocol says so and stops") {
     }
     ds.write(ss.str());
     EXPECT_EQ(draws, 1);
+}
+
+TEST_CASE("a server takes a client of another step, not another minor") {
+    struct Client : IConnection {
+        CallbackT toServer;
+        bool closed = false;
+        void subscribe(CallbackT f) override {
+            toServer = f;
+        }
+        void unsubscribe() override {}
+        void close() override {
+            closed = true;
+        }
+        void write(std::string_view) override {}
+        void waitForClose() override {}
+
+        void hello(int minor, int step) {
+            toServer(R"({"method": "hello", "version": [)" +
+                     std::to_string(meditVersion().major) + ", " +
+                     std::to_string(minor) + ", " + std::to_string(step) +
+                     R"(], "build": "x"})");
+        }
+        void key() {
+            toServer(R"({"events": [{"event_type": 5, "event": )"
+                     R"({"width": 10, "height": 5}}]})");
+        }
+    };
+    const auto &version = meditVersion();
+    {
+        auto client = std::make_shared<Client>();
+        auto ss = SerializeScreen{client};
+        auto events = 0;
+        ss.subscribe([&](auto &&) { ++events; });
+        client->key(); // Before a hello: not handled
+        EXPECT_EQ(events, 0);
+        client->hello(version.minor, version.step + 1);
+        client->key();
+        EXPECT_EQ(events, 1);
+        EXPECT_FALSE(client->closed);
+    }
+    {
+        auto client = std::make_shared<Client>();
+        auto ss = SerializeScreen{client};
+        client->hello(version.minor + 1, 0);
+        EXPECT_TRUE(client->closed);
+    }
 }
 
 TEST_CASE("clipboardData() falls back to the last copy without an answer") {
