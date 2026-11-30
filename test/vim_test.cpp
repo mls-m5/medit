@@ -106,9 +106,6 @@ std::shared_ptr<IMode> createMode(char c) {
 }
 
 std::pair<std::string, std::string> diffText(std::string a, std::string b) {
-    if (a.empty() || b.empty()) {
-        return {};
-    }
 
     while (!(a.empty() || b.empty())) {
         if (a.front() == b.front()) {
@@ -368,6 +365,8 @@ struct TestSuitVim : public unittest::StaticTestSuit {
 
                     auto result = std::string{};
                     auto previous = std::string{};
+                    // Also when a command leaves the buffer empty.
+                    auto hasRun = false;
 
                     for (auto &part : test) {
                         if (false) {
@@ -379,7 +378,7 @@ struct TestSuitVim : public unittest::StaticTestSuit {
                                       << part.position.y() << "\n";
                         }
 
-                        if (!result.empty()) {
+                        if (hasRun) {
                             if (false) {
                                 std::cout
                                     << "resulting text from previous:\n'''";
@@ -424,6 +423,7 @@ struct TestSuitVim : public unittest::StaticTestSuit {
 
                         result = content({buffer->begin(), buffer->end()});
                         previous = part;
+                        hasRun = true;
                         std::cout << "\n";
                     }
                     std::cout.flush();
