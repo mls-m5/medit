@@ -4,6 +4,8 @@
 //   const editor = await medit.create(element, {path: "a.cpp", text: "..."});
 //   editor.text(); editor.text("new"); editor.onChange(f); editor.onSave(f);
 //   editor.focus(); editor.destroy();
+//   editor.setDiagnostics([{line, column, endLine, endColumn, severity, message}]);
+//   editor.goto(line, column); editor.keymap("vim" | "human");
 //
 // medit (medit-embed-core.js and .wasm) and its font are loaded from next to
 // this script, once, on the first create.
@@ -70,6 +72,11 @@
             },
             onChange: function (callback) { module.onChange(id, callback); },
             onSave: function (callback) { module.onSave(id, callback); },
+            // Lines and columns from 1, as compilers print them; replaces the
+            // diagnostics given before ([] clears them)
+            setDiagnostics: function (list) { module.setDiagnostics(id, Array.from(list || [])); },
+            goto: function (line, column) { module.gotoPosition(id, line | 0, (column || 1) | 0); },
+            keymap: function (name) { module.setKeymap(id, String(name)); },
             focus: function () {
                 const input = document.getElementById(canvas.dataset.meditInput);
                 if (input) {

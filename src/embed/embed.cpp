@@ -6,6 +6,7 @@
 #include "core/coreenvironment.h"
 #include "core/jsjobqueue.h"
 #include "core/jstimer.h"
+#include "embed/pagediagnostics.h"
 #include "registerdefaultplugins.h"
 #include "screen/bufferedscreen.h"
 #include "screen/canvasscreen.h"
@@ -190,6 +191,56 @@ void setText(int id, std::string text) {
     }
 }
 
+/// The page's diagnostics, shown like a language server's (replacing those
+/// the page gave before); an empty list clears them
+void setDiagnostics(int id, val list) {
+    auto *editor = embed->find(id);
+    if (!editor) {
+        return;
+    }
+    auto page = std::vector<PageDiagnostic>{};
+    const auto length =
+        list["length"].isUndefined() ? 0u : list["length"].as<unsigned>();
+    for (unsigned i = 0; i < length; ++i) {
+        const auto item = list[i];
+        page.push_back({
+            .line = option<long>(item, "line", 1),
+            .column = option<long>(item, "column", 1),
+            .endLine = option<long>(item, "endLine", 0),
+            .endColumn = option<long>(item, "endColumn", 0),
+            .severity = option<std::string>(item, "severity", "error"),
+            .message = option<std::string>(item, "message", ""),
+        });
+    }
+    // Not through the buffer's change signal: that is the page's onChange
+    editor->document().diagnostics().publish(pageDiagnosticsSource,
+                                             toDiagnostics(page));
+    editor->window->triggerRedraw();
+}
+
+/// Moves the cursor to a line and column (from 1) and scrolls it into view
+void gotoPosition(int id, long line, long column) {
+    auto *editor = embed->find(id);
+    if (!editor) {
+        return;
+    }
+    auto *view = editor->window->currentEditor();
+    auto &buffer = view->buffer();
+    const auto y = static_cast<size_t>(line > 1 ? line - 1 : 0);
+    const auto x = static_cast<size_t>(column > 1 ? column - 1 : 0);
+    view->cursor(Cursor{buffer, x, y}, true); // Fitted into the buffer
+    view->fitCursor();
+    editor->window->triggerRedraw();
+}
+
+/// "human" or "vim", as the option at creation
+void setKeymap(int id, std::string keymap) {
+    if (auto *editor = embed->find(id)) {
+        editor->window->keymapOverride(keymap);
+        editor->window->triggerRedraw();
+    }
+}
+
 void onChange(int id, val callback) {
     if (auto *editor = embed->find(id)) {
         editor->onChange = callback;
@@ -221,6 +272,9 @@ EMSCRIPTEN_BINDINGS(medit_embed) {
     emscripten::function("setText", &setText);
     emscripten::function("onChange", &onChange);
     emscripten::function("onSave", &onSave);
+    emscripten::function("setDiagnostics", &setDiagnostics);
+    emscripten::function("gotoPosition", &gotoPosition);
+    emscripten::function("setKeymap", &setKeymap);
     emscripten::function("destroy", &destroy);
 }
 

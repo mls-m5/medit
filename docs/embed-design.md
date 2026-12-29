@@ -36,6 +36,10 @@ the user's disk.
   editor.onSave((text) => …);     // Ctrl+S
   editor.focus();
   editor.destroy();               // gone, its canvas removed
+  editor.setDiagnostics([{line: 3, column: 5, severity: "error",
+                          message: "expected ';'"}]);
+  editor.goto(3, 5);              // the cursor there, scrolled into view
+  editor.keymap("vim");           // or "human"
 </script>
 ```
 
@@ -63,6 +67,23 @@ later calls reuse it.
 The defaults are for a small editor on a page: one document, human keys, a
 status line and the palette, nothing else. The example page shows how to
 turn the rest on.
+
+### Diagnostics and going to a line
+
+A page that checks the text itself (a compiler running in the page, a
+server) shows what it found in the editor, as a language server's
+diagnostics are shown: `setDiagnostics(list)` replaces the ones it gave
+before, `[]` clears them. Each item is `{line, column, endLine, endColumn,
+severity, message}` with lines and columns from 1, as compilers print them;
+`endLine`/`endColumn` may be left out (one character), `severity` is
+`"error"` (the default), `"warning"` or `"note"`. They are published under
+the source `page` (`src/embed/pagediagnostics.h`), not through the buffer's
+change signal, so they do not call `onChange`. They stay where they were
+when the text changes, until the page gives new ones.
+
+`goto(line, column)` moves the cursor (fitted into the text) and scrolls it
+into view, for a click on a diagnostic in the page. `keymap(name)` switches
+between `"human"` and `"vim"` as the option does at creation.
 
 ## Examples
 
