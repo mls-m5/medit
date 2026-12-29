@@ -1,5 +1,7 @@
 # Design: completion that says more, its edits, and fixes on Alt+Enter
 
+Status: done (18839f1, 0492240, eab7c21). Tried with clangd 14.
+
 Three steps for C++ (clangd) and other language servers:
 
 1. The completion list says what each entry is.
