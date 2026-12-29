@@ -7,8 +7,10 @@
 #include <future>
 #include <istream>
 #include <memory>
+#include <optional>
 #include <stdexcept>
 #include <string_view>
+#include <vector>
 
 namespace lsp {
 
@@ -168,6 +170,9 @@ private:
 
     void send(const nlohmann::json &json);
 
+    /// handle(), with what a callback throws caught (and written to stderr)
+    void handleCaught(const nlohmann::json &json);
+
     /// The server is running (always for a send function)
     bool isRunning() const;
 
@@ -179,6 +184,9 @@ private:
     std::unique_ptr<Connection> _connection;
 #endif
     SendFunctionT _send;
+    /// With a send function, between the initialize request and the
+    /// initialized notification: the messages that wait for them
+    std::optional<std::vector<std::string>> _held;
     static inline long _messageId = 0;
     CallbackT _callback;
     bool _abort = false;

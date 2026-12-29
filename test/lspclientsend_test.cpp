@@ -80,6 +80,56 @@ TEST_CASE("notifications go to their subscribers, other text is ignored") {
     EXPECT_EQ(method, "window/logMessage");
 }
 
+TEST_CASE("nothing but initialize goes before initialized") {
+    auto sent = std::vector<std::string>{};
+    auto client =
+        lsp::LspClient{[&](std::string text) { sent.push_back(text); }};
+    // The methods sent, in order, separated by spaces
+    auto methods = [&] {
+        auto ret = std::string{};
+        for (auto &text : sent) {
+            auto message = nlohmann::json::parse(text);
+            ret += (ret.empty() ? "" : " ") +
+                   message.value("method", std::string{});
+        }
+        return ret;
+    };
+    client.request(
+        "initialize"sv,
+        nlohmann::json{},
+        [](const nlohmann::json &) {},
+        ignore);
+    client.notify("textDocument/didOpen"sv, nlohmann::json{});
+    client.request(
+        "textDocument/completion"sv,
+        nlohmann::json{},
+        [](const nlohmann::json &) {},
+        ignore);
+    EXPECT_EQ(methods(), "initialize");
+
+    client.notify("initialized"sv, nlohmann::json::object());
+    EXPECT_EQ(methods(),
+              "initialize initialized textDocument/didOpen "
+              "textDocument/completion");
+}
+
+TEST_CASE("an answer its callback cannot read is dropped, not thrown") {
+    auto sent = std::vector<std::string>{};
+    auto client =
+        lsp::LspClient{[&](std::string text) { sent.push_back(text); }};
+    client.request(
+        "textDocument/signatureHelp"sv,
+        nlohmann::json{},
+        [](const nlohmann::json &j) {
+            // A null where an object was expected throws a type_error
+            j["result"].value("activeSignature", 0);
+        },
+        ignore);
+    const auto id = nlohmann::json::parse(sent.front())["id"];
+    client.receive(nlohmann::json{{"id", id}, {"result", nullptr}}.dump());
+    EXPECT_EQ(sent.size(), 1);
+}
+
 TEST_SUIT_END
 
 } // namespace lspclientsend_test

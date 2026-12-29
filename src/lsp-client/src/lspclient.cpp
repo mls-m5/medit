@@ -1,4 +1,5 @@
 #include "lsp/lspclient.h"
+#include <iostream>
 #include <sstream>
 
 #ifndef __EMSCRIPTEN__
@@ -34,7 +35,20 @@ void lsp::LspClient::receive(std::string_view message) {
     if (json.is_discarded()) {
         return; // Not JSON: nothing to answer
     }
-    handle(json);
+    handleCaught(json);
+}
+
+void lsp::LspClient::handleCaught(const nlohmann::json &json) {
+    // An answer of an unexpected shape (a null where an object was
+    // expected) throws in its callback; on the reader thread that would end
+    // the program. The message is dropped instead.
+    try {
+        handle(json);
+    }
+    catch (std::exception &e) {
+        std::cerr << "lsp: a message from the server could not be handled: "
+                  << e.what() << "\n";
+    }
 }
 
 lsp::LspClient::~LspClient() {
@@ -93,7 +107,7 @@ void lsp::LspClient::inputThread(std::istream &in) {
             auto json = nlohmann::json{};
             in >> json;
 
-            handle(json);
+            handleCaught(json);
 
             contentLength = 0;
 
@@ -112,7 +126,29 @@ void lsp::LspClient::inputThread(std::istream &in) {
 
 void lsp::LspClient::send(const nlohmann::json &json) {
     if (_send) {
+        // Nothing but the initialize request goes before its answer
+        // (LSP: "initialized" is the first message after it). Such a server
+        // is not waited for, so what is sent meanwhile is held until then.
+        // Answers to the server's own requests (no method) are not held.
+        const auto method = json.is_object() && json.contains("method") &&
+                                    json["method"].is_string()
+                                ? json["method"].get<std::string>()
+                                : std::string{};
+        if (_held && !method.empty() && method != "initialized") {
+            _held->push_back(json.dump());
+            return;
+        }
         _send(json.dump());
+        if (method == "initialize") {
+            _held.emplace();
+        }
+        else if (method == "initialized" && _held) {
+            auto held = std::move(*_held);
+            _held.reset();
+            for (auto &message : held) {
+                _send(std::move(message));
+            }
+        }
         return;
     }
 
