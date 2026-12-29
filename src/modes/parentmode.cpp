@@ -15,6 +15,7 @@ std::shared_ptr<IMode> createParentMode() {
         return std::pair<KeyMatch, CommandT>{key, std::move(f)};
     };
     auto map = KeyMap{{
+        named(KeyEvent{Key::F1}, sc.f("hover"), "hover"),
         named(KeyEvent{Key::F2}, sc.f("goto_definition"), "goto_definition"),
         named(KeyEvent{Key::F4}, sc.switch_header, "switch_header"),
         named(KeyEvent{Key::F5}, sc.debug_run, "debug_run"),

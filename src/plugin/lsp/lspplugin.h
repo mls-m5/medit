@@ -51,6 +51,17 @@ public:
 
     bool updateBuffer(Buffer &);
 
+    /// What is under the cursor, in a note over it (the command hover)
+    void hover(std::shared_ptr<IEnvironment> env);
+
+    /// The signature of the call being typed, in a note (signature_help:
+    /// typing ( or , asks for it, MainWindow::signatureOnTyping)
+    void signatureHelp(std::shared_ptr<IEnvironment> env);
+
+    /// The server's formatting of the whole file (format_document), as one
+    /// change that can be undone
+    void formatDocument(std::shared_ptr<IEnvironment> env);
+
     static void registerPlugin(CoreEnvironment &core, Plugins &);
 
     struct Instance {

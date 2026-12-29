@@ -1444,6 +1444,8 @@ void MainWindow::draw(IScreen &screen) {
     if (_inputFocus != &_sidebar)
         _completeView->draw(screen);
 
+    drawInfo(screen);
+
     // Over the editor's text, below its title row.
     if (isWelcomeShown()) {
         auto *editor = currentEditor();
@@ -1558,6 +1560,15 @@ bool MainWindow::keyPress(std::shared_ptr<IEnvironment> env) {
         }
         return true; // Nothing behind a popup gets keys.
     }
+    if (_info.kind != InfoKind::None) {
+        if (env->key() == KeyEvent{Key::Escape}) {
+            hideInfo();
+            return true;
+        }
+        if (_info.kind == InfoKind::Hover) {
+            hideInfo();
+        }
+    }
     if (_resizingPanels) {
         const auto key = env->key();
         if (key == KeyEvent{Key::Left}) {
@@ -1665,6 +1676,7 @@ bool MainWindow::keyPress(std::shared_ptr<IEnvironment> env) {
             env->core().files().updateHighlighting();
             _jumpList.updatePosition(e->shared_from_this());
             completeOnTrigger(env->key());
+            signatureOnTyping(env->key());
         }
         scheduleAutosave();
         if (escapes) {
@@ -2924,6 +2936,96 @@ void MainWindow::completeOnTrigger(const KeyEvent &key) {
         }
         return;
     }
+}
+
+void MainWindow::showInfo(InfoKind kind, std::vector<FString> lines) {
+    auto *editor = currentEditor();
+    if (!editor || lines.empty() || kind == InfoKind::None) {
+        hideInfo();
+        return;
+    }
+    _info.kind = kind;
+    _info.lines = std::move(lines);
+    _info.anchor = editor->cursor().pos();
+    triggerRedraw();
+}
+
+void MainWindow::hideInfo() {
+    ++_info.ticket;
+    if (_info.kind != InfoKind::None) {
+        _info.kind = InfoKind::None;
+        _info.lines.clear();
+        triggerRedraw();
+    }
+}
+
+void MainWindow::signatureOnTyping(const KeyEvent &key) {
+    const auto shown = _info.kind == InfoKind::Signature;
+    const auto typed = key.key == Key::Text && key.modifiers == Modifiers::None;
+    if (shown && typed && key.symbol == ')') {
+        hideInfo();
+        return;
+    }
+    const auto opens = typed && (key.symbol == '(' || key.symbol == ',');
+    const auto edits = typed || key.key == Key::Backspace ||
+                       key.key == Key::Delete || key.key == Key::Left ||
+                       key.key == Key::Right;
+    if (!opens && !(shown && edits)) {
+        return;
+    }
+    auto &commands = StandardCommands::get().namedCommands;
+    if (auto found = commands.find("signature_help");
+        found != commands.end() && found->second.f) {
+        found->second.f(_env);
+    }
+}
+
+void MainWindow::drawInfo(IScreen &screen) {
+    auto *editor = currentEditor();
+    if (_info.kind == InfoKind::None || !editor || _info.lines.empty() ||
+        editor->width() < 12) {
+        return;
+    }
+    // Framed, at most 10 rows of text and as wide as the editor allows;
+    // above the cursor's row if there is room, else below it
+    const auto rows = std::min<size_t>(_info.lines.size(), 10);
+    auto inner = size_t{0};
+    for (size_t i = 0; i < rows; ++i) {
+        inner = std::max(inner, _info.lines[i].size());
+    }
+    inner = std::min(inner + 2, editor->width() - 2);
+    const auto at = editor->screenPositionFromCursor(_info.anchor);
+    const auto top = editor->bufferView().y();
+    auto y = at.y() >= top + rows + 2 ? at.y() - rows - 2 : at.y() + 1;
+    auto x = std::max(at.x(), editor->x());
+    if (x + inner + 2 > editor->x() + editor->width()) {
+        x = editor->x() + editor->width() - inner - 2;
+    }
+    const auto ascii = _env->core().project().settings().signs == "ascii";
+    auto frame = [&](std::string_view left,
+                     std::string_view middle,
+                     std::string_view right) {
+        auto line = std::string{left};
+        for (size_t i = 0; i < inner; ++i) {
+            line += middle;
+        }
+        line += right;
+        return FString{line, Palette::lineNumbers};
+    };
+    screen.draw(x, y, ascii ? frame("+", "-", "+") : frame("┌", "─", "┐"));
+    const auto side = FString{ascii ? "|" : "│", Palette::lineNumbers};
+    for (size_t i = 0; i < rows; ++i) {
+        auto text = FString{" ", Palette::standard};
+        text += FString{_info.lines[i].substr(0, inner - 2)};
+        if (text.size() < inner) {
+            text += FString{inner - text.size(), FChar{' ', Palette::standard}};
+        }
+        screen.draw(x, y + 1 + i, side);
+        screen.draw(x + 1, y + 1 + i, text);
+        screen.draw(x + inner + 1, y + 1 + i, side);
+    }
+    screen.draw(
+        x, y + rows + 1, ascii ? frame("+", "-", "+") : frame("└", "─", "┘"));
 }
 
 void MainWindow::autoComplete() {

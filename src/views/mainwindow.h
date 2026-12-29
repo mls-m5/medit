@@ -556,6 +556,45 @@ struct MainWindow : public Window {
     /// the completion source's trigger characters (a language server's ".")
     void completeOnTrigger(const KeyEvent &key);
 
+    /// What the note at the cursor shows (showInfo)
+    enum class InfoKind {
+        None,
+        Hover,     ///< About what is under the cursor; gone with a key
+        Signature, ///< The call being typed; stays while typing
+    };
+
+    /// A note over the current editor at the cursor (a language server's
+    /// hover information, the signature of the call being typed). It takes
+    /// no keys: Escape hides it, a hover also goes with the next key, and a
+    /// signature is asked for again as the call is typed (the command
+    /// signature_help, see signatureOnTyping).
+    void showInfo(InfoKind kind, std::vector<FString> lines);
+    void hideInfo();
+    InfoKind infoKind() const {
+        return _info.kind;
+    }
+    /// Changes when the note is hidden: an answer that comes later is shown
+    /// only if the ticket is still the one when it was asked for
+    size_t infoTicket() const {
+        return _info.ticket;
+    }
+
+private:
+    /// After `key` was typed in an editor: ( and , ask for the call's
+    /// signature (the command signature_help), and typing goes on asking
+    /// while it shows; ) hides it
+    void signatureOnTyping(const KeyEvent &key);
+
+    void drawInfo(IScreen &screen);
+
+    struct Info {
+        InfoKind kind = InfoKind::None;
+        std::vector<FString> lines;
+        Position anchor; ///< In the buffer: where it was asked for
+        size_t ticket = 0;
+    } _info;
+
+public:
     void showLocator();
 
     void showFileSwitcher();
