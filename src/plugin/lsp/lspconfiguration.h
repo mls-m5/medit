@@ -2,8 +2,14 @@
 
 #include <filesystem>
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
+#include <vector>
+
+namespace lsp {
+class LspClient;
+}
 
 struct LspConfiguration {
     LspConfiguration(const LspConfiguration &) = default;
@@ -18,9 +24,30 @@ struct LspConfiguration {
     static std::optional<LspConfiguration> getConfiguration(
         std::filesystem::path path, std::filesystem::path buildDir = {});
 
+    using ConnectFunctionT = std::function<std::unique_ptr<lsp::LspClient>()>;
+
+    /// A server that is not a program medit starts (a page's server in the
+    /// browser, docs/embed-design.md "Language servers"): `connect` makes
+    /// its client (LspClient with a send function). It is used for files
+    /// with these extensions (".msp"), before the built-in servers.
+    static void addServer(std::vector<std::filesystem::path> extensions,
+                          std::string name,
+                          std::string languageId,
+                          ConnectFunctionT connect);
+
     std::string command;
 
+    /// What its diagnostics are published as
+    std::string name = "clangd";
+
+    /// The languageId of its documents (textDocument/didOpen)
+    std::string languageId = "cpp";
+
     std::function<bool(std::filesystem::path)> isFileSupported;
+
+    /// Set for a server added with addServer: makes its client, instead of
+    /// starting `command`
+    ConnectFunctionT connect;
 
 private:
     /// Get the lsp configuration for the typical extension

@@ -129,8 +129,10 @@ with `--port`, for a tunnel and a reverse proxy
 
 In the browser there is one thread and no other processes: the job queue
 and the timer run on the browser's event loop, the screen is stepped from
-`emscripten_set_main_loop`. Left out: the language servers, gdb, building,
-running, git and formatters (anything that runs a program). Saving, search,
+`emscripten_set_main_loop`. Left out: gdb, building, running, git, formatters
+and the language servers medit starts natively (anything that runs a program);
+a page can give a language server it runs itself, in a worker
+(docs/embed-design.md "Language servers the page runs"). Saving, search,
 find in project, highlighting, vim, the palette and the system clipboard
 (copy, and Ctrl+V through the browser's paste event) work. Some keys belong to
 the browser (Ctrl+W, Ctrl+T, Ctrl+N); their commands are in the palette.

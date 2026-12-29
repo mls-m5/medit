@@ -536,6 +536,9 @@ struct MainWindow : public Window {
 
     /// User want to auto complete
     void autoComplete();
+    /// After `key` was typed in an editor: the completion, if it is one of
+    /// the completion source's trigger characters (a language server's ".")
+    void completeOnTrigger(const KeyEvent &key);
 
     void showLocator();
 

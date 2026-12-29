@@ -6,6 +6,9 @@
 //   editor.focus(); editor.destroy();
 //   editor.setDiagnostics([{line, column, endLine, endColumn, severity, message}]);
 //   editor.goto(line, column); editor.keymap("vim" | "human");
+//   const server = await medit.languageServer({extensions: [".msp"],
+//       languageId: "matsprak", send: (text) => worker.postMessage(text)});
+//   server.receive(message);
 //
 // medit (medit-embed-core.js and .wasm) and its font are loaded from next to
 // this script, once, on the first create.
@@ -93,5 +96,24 @@
         };
     }
 
-    window.medit = {create: create};
+    // A language server the page runs (in a worker, say) for files with
+    // these extensions; before the editors of such files are made. medit's
+    // own client talks to it: options.send(text) gets each of medit's
+    // messages (JSON text), and receive(message) takes the server's.
+    async function languageServer(options) {
+        const module = await load();
+        const id = module.addLanguageServer({
+            extensions: Array.from(options.extensions || []),
+            name: String(options.name || 'language server'),
+            languageId: String(options.languageId || 'plaintext'),
+            send: function (text) { options.send(text); },
+        });
+        return {
+            receive: function (message) {
+                module.receiveFromServer(id, typeof message === 'string' ? message : JSON.stringify(message));
+            },
+        };
+    }
+
+    window.medit = {create: create, languageServer: languageServer};
 })();

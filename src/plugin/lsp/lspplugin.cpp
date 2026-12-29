@@ -2,6 +2,7 @@
 #include "core/context.h"
 #include "core/coreenvironment.h"
 #include "core/ijobqueue.h"
+#include "core/itimer.h"
 #include "core/logtype.h"
 #include "core/meditlog.h"
 #include "core/plugins.h"
@@ -16,6 +17,7 @@
 #include "script/searchresults.h"
 #include "script/standardcommands.h"
 #include "syntax/basichighligting.h"
+#include "syntax/matsprakhighlighting.h"
 #include "syntax/palette.h"
 #include "text/changes.h"
 #include "text/cursorrangeops.h"
@@ -23,6 +25,7 @@
 #include "views/editor.h"
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <filesystem>
 #include <iostream>
 #include <memory>
@@ -101,6 +104,132 @@ Position clangPositionToMeditPosition(lsp::Position pos) {
     return Position(pos.character, pos.line);
 }
 
+DiagnosticType diagnosticType(lsp::DiagnosticSeverity severity) {
+    switch (severity) {
+    case lsp::DiagnosticSeverity::Warning:
+        return DiagnosticType::Warning;
+    case lsp::DiagnosticSeverity::Information:
+    case lsp::DiagnosticSeverity::Hint:
+        return DiagnosticType::Note;
+    default:
+        return DiagnosticType::Error;
+    }
+}
+
+/// What the client can take, beyond medit's defaults in InitializeParams.
+/// Positions in characters (UTF-32), as medit counts them.
+void addCapabilities(nlohmann::json &params) {
+    auto &capabilities = params["capabilities"];
+    capabilities["general"]["positionEncodings"] = {"utf-32"};
+    auto &text = capabilities["textDocument"];
+    text["publishDiagnostics"]["relatedInformation"] = false;
+    text["hover"]["contentFormat"] = {"markdown", "plaintext"};
+    text["signatureHelp"]["signatureInformation"]["parameterInformation"]
+        ["labelOffsetSupport"] = true;
+    text["definition"]["linkSupport"] = false;
+    text["semanticTokens"]["requests"]["full"] = true;
+    text["semanticTokens"]["formats"] = {"relative"};
+    text["semanticTokens"]["tokenTypes"] = {
+        "namespace",  "type",          "class",     "enum",     "interface",
+        "struct",     "typeParameter", "parameter", "variable", "property",
+        "enumMember", "event",         "function",  "method",   "macro",
+        "keyword",    "modifier",      "comment",   "string",   "number",
+        "regexp",     "operator",      "decorator"};
+    text["semanticTokens"]["tokenModifiers"] = nlohmann::json::array();
+}
+
+/// The colour of a semantic token's type (its name in the server's legend);
+/// standard for those left to the static highlighting (variables, operators)
+FormatType semanticFormat(std::string_view type) {
+    for (auto name : {"type",
+                      "class",
+                      "enum",
+                      "interface",
+                      "struct",
+                      "typeParameter",
+                      "concept"}) {
+        if (type == name) {
+            return Palette::type;
+        }
+    }
+    if (type == "function" || type == "method") {
+        return Palette::identifier;
+    }
+    if (type == "keyword" || type == "modifier") {
+        return Palette::statement;
+    }
+    if (type == "macro") {
+        return Palette::preprocessor;
+    }
+    if (type == "comment") {
+        return Palette::comment;
+    }
+    if (type == "string") {
+        return Palette::string;
+    }
+    if (type == "number") {
+        return Palette::constant;
+    }
+    return Palette::standard;
+}
+
+/// The highlighting under the semantic tokens: what the file would have
+/// without a language server
+void staticHighlighting(Buffer &buffer) {
+    if (MatsprakHighlighting::shouldEnable(buffer.path())) {
+        MatsprakHighlighting::highlightStatic(buffer);
+    }
+    else {
+        BasicHighlighting::highlightStatic(buffer);
+    }
+}
+
+/// A snippet's text without its fields' markers ($1, ${2:name}, $0)
+std::string withoutSnippetFields(std::string_view snippet) {
+    auto ret = std::string{};
+    for (size_t i = 0; i < snippet.size(); ++i) {
+        const auto c = snippet[i];
+        if (c == '\\' && i + 1 < snippet.size()) {
+            ret.push_back(snippet[++i]);
+            continue;
+        }
+        if (c != '$' || i + 1 >= snippet.size()) {
+            ret.push_back(c);
+            continue;
+        }
+        if (std::isdigit(static_cast<unsigned char>(snippet[i + 1]))) {
+            while (i + 1 < snippet.size() &&
+                   std::isdigit(static_cast<unsigned char>(snippet[i + 1]))) {
+                ++i;
+            }
+            continue;
+        }
+        if (snippet[i + 1] == '{') {
+            // ${1:text} is text, ${1} nothing
+            auto colon = snippet.find(':', i);
+            auto end = snippet.find('}', i);
+            if (end == std::string_view::npos) {
+                ret.push_back(c);
+                continue;
+            }
+            if (colon != std::string_view::npos && colon < end) {
+                ret += snippet.substr(colon + 1, end - colon - 1);
+            }
+            i = end;
+            continue;
+        }
+        ret.push_back(c);
+    }
+    return ret;
+}
+
+std::string stringMember(const nlohmann::json &json, const char *name) {
+    if (auto it = json.find(name); it != json.end() && it->is_string()) {
+        return it->get<std::string>();
+    }
+    return {};
+}
+
 } // namespace
 
 using namespace lsp;
@@ -108,7 +237,15 @@ using namespace lsp;
 LspPlugin::Instance::Instance(LspConfiguration c, LspPlugin *parent)
     : config{std::move(c)} {
 
-    client = std::make_unique<LspClient>(config.command);
+    // A process is waited for (whether it started is known from its first
+    // answer); a server given by the page answers later, on the same thread.
+    const auto waits = !config.connect;
+#ifdef __EMSCRIPTEN__
+    client = config.connect();
+#else
+    client = config.connect ? config.connect()
+                            : std::make_unique<LspClient>(config.command);
+#endif
 
     // Whether the server started: the first answer only. The server may also
     // end later (killed with medit by Ctrl+C), long after this constructor:
@@ -127,10 +264,44 @@ LspPlugin::Instance::Instance(LspConfiguration c, LspPlugin *parent)
     auto rootPath = parent->_core->project().settings().root;
     auto rootUri = pathToUri(rootPath);
 
-    client->request(
+    auto params = nlohmann::json(
         InitializeParams{.workspaceFolders = {WorkspaceFolder{
-                             .uri = rootUri, .name = rootPath.stem()}}},
-        [initialized](const nlohmann::json &) { initialized->settle(true); },
+                             .uri = rootUri, .name = rootPath.stem()}}});
+    addCapabilities(params);
+    client->request(
+        InitializeParams::method,
+        params,
+        [this, initialized, waits, parent](const nlohmann::json &message) {
+            if (auto result = message.find("result");
+                result != message.end() && result->is_object() &&
+                result->contains("capabilities")) {
+                capabilities = (*result)["capabilities"];
+                auto legend = nlohmann::json::array();
+                if (auto tokens = capabilities.find("semanticTokensProvider");
+                    tokens != capabilities.end() && tokens->is_object() &&
+                    tokens->contains("legend") &&
+                    (*tokens)["legend"].is_object()) {
+                    legend = (*tokens)["legend"].value("tokenTypes", legend);
+                }
+                for (auto &type : legend) {
+                    tokenTypes.push_back(type.is_string()
+                                             ? type.get<std::string>()
+                                             : std::string{});
+                }
+            }
+            initialized->settle(true);
+            if (!waits) {
+                client->notify("initialized", nlohmann::json::object());
+                // The files opened meanwhile get their semantic tokens
+                parent->_core->context().guiQueue().addTask([this, parent] {
+                    for (auto &buffer : parent->_core->files().buffers()) {
+                        if (config.isFileSupported(buffer->path())) {
+                            parent->requestSemanticsToken(buffer, *this);
+                        }
+                    }
+                });
+            }
+        },
         [initialized](auto &&j) {
             std::cerr << "error\n";
             std::cerr << j << "\n";
@@ -149,7 +320,8 @@ LspPlugin::Instance::Instance(LspConfiguration c, LspPlugin *parent)
 
             for (auto &item : params.diagnostics) {
                 bufferDiagnostics.push_back(Diagnostics::Diagnostic{
-                    .source = "clangd",
+                    .type = diagnosticType(item.severity),
+                    .source = config.name,
                     //                        "lsp-" +
                     //                        item.source, // item.source, could
                     //                        not get this to work
@@ -165,7 +337,7 @@ LspPlugin::Instance::Instance(LspConfiguration c, LspPlugin *parent)
                  path = uriToPath(params.uri),
                  bufferDiagnostics] {
                     parent->_core->files().publishDiagnostics(
-                        path, "clangd", bufferDiagnostics);
+                        path, config.name, bufferDiagnostics);
                 });
         }});
 
@@ -178,10 +350,28 @@ LspPlugin::Instance::Instance(LspConfiguration c, LspPlugin *parent)
         std::cerr << std::setw(4) << j << "\n";
     });
 
+    if (!waits) {
+        return; // Its answer comes later; requests go to it meanwhile
+    }
     if (!initializedFuture.get()) {
         throw std::runtime_error{"Failed to initialize lsp plugin"};
     }
     client->notify("initialized", nlohmann::json{});
+}
+
+std::string LspPlugin::Instance::triggerCharacters(
+    std::string_view provider) const {
+    auto ret = std::string{};
+    if (auto it = capabilities.find(provider);
+        it != capabilities.end() && it->is_object()) {
+        for (auto &c :
+             it->value("triggerCharacters", nlohmann::json::array())) {
+            if (c.is_string()) {
+                ret += c.get<std::string>();
+            }
+        }
+    }
+    return ret;
 }
 
 LspPlugin::LspPlugin(CoreEnvironment *core)
@@ -196,7 +386,10 @@ LspPlugin::~LspPlugin() {
     auto futures = std::vector<std::future<void>>{};
 
     for (auto &instance : _instances) {
-        futures.push_back(instance->client->shutdown());
+        // A page's server cannot answer while this waits (the same thread)
+        if (!instance->config.connect) {
+            futures.push_back(instance->client->shutdown());
+        }
     }
 
     for (auto &f : futures) {
@@ -227,13 +420,15 @@ void LspPlugin::bufferEvent(BufferEvent &event) {
             .textDocument =
                 TextDocumentItem{
                     .uri = pathToUri(event.path),
-                    .languageId = "cpp",
+                    .languageId = config.languageId,
                     .version = event.buffer->history().revision(),
                     .text = content,
                 },
         };
 
         client->notify(params);
+        _bufferVersions[event.buffer->path().string()] =
+            event.buffer->history().revision();
         requestSemanticsToken(event.buffer, *ins);
     }
     if (event.type == BufferEvent::Close) {
@@ -249,6 +444,7 @@ void LspPlugin::bufferEvent(BufferEvent &event) {
         };
 
         client->notify(params);
+        _bufferVersions.erase(event.path.string());
     }
 }
 
@@ -314,107 +510,66 @@ LspPlugin::Instance *LspPlugin::createInstance(std::filesystem::path path) {
     }
 }
 
-void LspPlugin::handleSemanticsTokens(std::shared_ptr<Buffer> buffer,
-                                      std::vector<long> data) {
+void LspPlugin::handleSemanticsTokens(
+    std::shared_ptr<Buffer> buffer,
+    const std::vector<long> &data,
+    const std::vector<std::string> &tokenTypes) {
     auto duration = ProfileDuration{};
 
-    struct Item {
-        long *data = {};
-
-        /// at index 5*i - deltaLine: token line number, relative to the
-        /// previous
-        ///    token
-        long deltaLine = data[0];
-
-        /// at index 5*i+1 - deltaStart: token start character, relative to the
-        ///    previous token (relative to 0 or the previous token’s start if
-        ///    they are on the same line)
-        long deltaStart = data[1];
-
-        /// at index 5*i+2 - length: the length of the token.
-        long length = data[2];
-
-        /// at index 5*i+3 - tokenType: will be looked up in
-        ///    SemanticTokensLegend.tokenTypes. We currently ask that tokenType
-        ///    < 65536.
-        long tokenType = data[3];
-
-        /// at index 5*i+4 - tokenModifiers: each set bit will be looked up in
-        ///    SemanticTokensLegend.tokenModifiers
-        long tokenModifiers = data[4];
-    };
-
-    //    format(all(*buffer), IPalette::standard);
-
-    BasicHighlighting::highlightStatic(*buffer);
-
-    Cursor cur = buffer->begin();
-
-    static std::unordered_map<lsp::SemanticTokenTypes, Palette::BasicPalette>
-        translation = {
-            {SemanticTokenTypes::Type, Palette::type},
-            {SemanticTokenTypes::Class, Palette::type},
-            {SemanticTokenTypes::Enum, Palette::type},
-            {SemanticTokenTypes::Interface, Palette::type},
-            {SemanticTokenTypes::Struct, Palette::type},
-            {SemanticTokenTypes::TypeParameter, Palette::type},
-            {SemanticTokenTypes::Parameter, Palette::identifier},
-            {SemanticTokenTypes::Variable, Palette::identifier},
-            {SemanticTokenTypes::Property, Palette::identifier},
-            {SemanticTokenTypes::EnumMember, Palette::identifier},
-            {SemanticTokenTypes::Event, Palette::identifier},
-            {SemanticTokenTypes::Function, Palette::identifier},
-            {SemanticTokenTypes::Method, Palette::identifier},
-            {SemanticTokenTypes::Macro, Palette::comment},
-            {SemanticTokenTypes::Keyword, Palette::identifier},
-            {SemanticTokenTypes::Modifier, Palette::statement},
-            {SemanticTokenTypes::Comment, Palette::standard},
-            {SemanticTokenTypes::String, Palette::string},
-            {SemanticTokenTypes::Number, Palette::constant},
-            {SemanticTokenTypes::Regexp, Palette::standard},
-            {SemanticTokenTypes::Operator, Palette::standard},
-        };
-
-    auto translate = [](SemanticTokenTypes t) {
-        if (auto f = translation.find(t); f != translation.end()) {
-            return f->second;
+    // Over the static highlighting of the same text: types and functions
+    // as the server sees them (5 numbers a token: line and start relative to
+    // the previous token, length, type in the legend, modifiers)
+    staticHighlighting(*buffer);
+    auto line = size_t{0};
+    auto start = size_t{0};
+    const auto lines = buffer->lines().size();
+    for (size_t i = 0; i + 4 < data.size(); i += 5) {
+        const auto deltaLine = static_cast<size_t>(data[i]);
+        const auto deltaStart = static_cast<size_t>(data[i + 1]);
+        const auto length = static_cast<size_t>(data[i + 2]);
+        const auto type = static_cast<size_t>(data[i + 3]);
+        line += deltaLine;
+        start = deltaLine ? deltaStart : start + deltaStart;
+        if (line >= lines || type >= tokenTypes.size()) {
+            continue;
         }
-        return Palette::standard;
-    };
-
-    for (size_t i = 0; i < data.size(); i += 5) {
-        auto item = Item{data.data() + i};
-
-        cur.y(cur.y() + item.deltaLine);
-        if (item.deltaLine) {
-            cur.x(item.deltaStart);
+        const auto format = semanticFormat(tokenTypes[type]);
+        if (format == Palette::standard) {
+            continue;
         }
-        else {
-            cur.x(item.deltaStart + cur.x());
-        }
-
-        Cursor end = cur;
-        end.x(cur.x() + item.length);
-
-        format({cur, end},
-               translate(static_cast<SemanticTokenTypes>(item.tokenType)));
+        ::format(CursorRange{*buffer, {start, line}, {start + length, line}},
+                 format);
     }
-
-    //    buffer->emitChangeSignal();
+    buffer->emitChangeSignal();
 }
 
 void LspPlugin::requestSemanticsToken(std::shared_ptr<Buffer> buffer,
                                       Instance &instance) {
     auto duration = ProfileDuration{};
+    if (instance.tokenTypes.empty()) {
+        return; // Not (yet) known to have them
+    }
     auto params = SemanticTokensParams{};
     params.textDocument.uri = pathToUri(buffer->path());
 
+    // The text the server has (the last didOpen or didChange): the answer is
+    // for it, and used only if the buffer still has it
+    const auto known = _bufferVersions.find(buffer->path().string());
+    const auto revision = known != _bufferVersions.end()
+                              ? known->second
+                              : buffer->history().revision();
     instance.client->request(
         params,
-        [this, buffer](SemanticTokens data) {
-            _core->context().guiQueue().addTask([buffer, data, this] {
-                handleSemanticsTokens(buffer, data.data);
-            });
+        [this, buffer, revision, types = instance.tokenTypes](
+            SemanticTokens data) {
+            _core->context().guiQueue().addTask(
+                [buffer, data, this, revision, types] {
+                    // For the text it was asked for only: a later one has
+                    // its own answer coming
+                    if (buffer->history().revision() == revision) {
+                        handleSemanticsTokens(buffer, data.data, types);
+                    }
+                });
         },
         [this](auto &&json) {
             auto error = ResponseError{};
@@ -454,7 +609,28 @@ bool LspPlugin::updateBuffer(Buffer &buffer) {
 
     i->client->notify(params);
 
-    requestSemanticsToken(buffer.shared_from_this(), *i);
+    // The semantic tokens once the typing pauses: a request each key would
+    // keep the server busy before the completion asked for after it
+    using namespace std::chrono_literals;
+    auto &timer = _core->context().timer();
+    auto &pending = _semanticTimers[buffer.path().string()];
+    timer.cancel(pending);
+    pending = timer.setTimeout(
+        200ms,
+        [this,
+         core = _core,
+         alive = std::weak_ptr{_alive},
+         buffer = buffer.shared_from_this()] {
+            // The plugin (this) may be gone; the core is not
+            core->context().guiQueue().addTask([this, alive, buffer] {
+                if (alive.expired()) {
+                    return;
+                }
+                if (auto *i = instance(buffer->path())) {
+                    requestSemanticsToken(buffer, *i);
+                }
+            });
+        });
 
     return true;
 }
@@ -468,48 +644,108 @@ void LspComplete::list(std::shared_ptr<IEnvironment> scope,
         return;
     }
 
-    auto params = CompletionParams{};
     auto &editor = scope->editor();
-    params.textDocument.uri = pathToUri(editor.path());
-    auto cursor = editor.cursor();
-    params.position.line = cursor.y(); // + 1;
-    params.position.character = cursor.x() + 1;
+    const auto cursor = editor.cursor();
+    auto params = nlohmann::json{
+        {"textDocument", {{"uri", pathToUri(editor.path())}}},
+        {"position", {{"line", cursor.y()}, {"character", cursor.x()}}},
+        {"context", {{"triggerKind", 1}}},
+    };
 
     _lsp->updateBuffer(scope->editor().buffer());
 
-    client->request(params, [callback](lsp::CompletionList result) {
-        auto ret = CompletionList{};
-        for (auto &item : result.items) {
-
-            auto range = TextEdit::Range{
-                .begin = ::Position(item.textEdit.range.start.character - 1,
-                                    item.textEdit.range.start.line - 1),
-                .end = ::Position(item.textEdit.range.end.character - 1,
-                                  item.textEdit.range.end.line - 1),
+    client->request(
+        CompletionParams::method,
+        params,
+        [callback](const nlohmann::json &message) {
+            auto result = message.value("result", nlohmann::json{});
+            auto items = result.is_array() ? result
+                         : result.is_object()
+                             ? result.value("items", nlohmann::json::array())
+                             : nlohmann::json::array();
+            if (!items.is_array()) {
+                items = nlohmann::json::array();
+            }
+            // In the server's order (sortText), as it ranks them
+            auto sorted = std::vector<const nlohmann::json *>{};
+            for (auto &item : items) {
+                if (item.is_object()) {
+                    sorted.push_back(&item);
+                }
+            }
+            auto key = [](const nlohmann::json &item) {
+                auto sort = stringMember(item, "sortText");
+                return sort.empty() ? stringMember(item, "label") : sort;
             };
+            std::stable_sort(
+                sorted.begin(), sorted.end(), [&key](auto *a, auto *b) {
+                    return key(*a) < key(*b);
+                });
 
-            ret.push_back(ICompletionSource::CompletionItem{
-                .name = item.label, // TODO: Redo this class
-                .description = item.detail,
-                .filterText = item.filterText,
-                .lowerCaseText = toLower(item.filterText),
-                .edit =
-                    {
-                        .range = range,
-                        .text = item.textEdit.newText,
-                    },
-            });
-        }
-        callback(std::move(ret));
-    });
+            auto ret = CompletionList{};
+            for (auto *item : sorted) {
+                const auto label = stringMember(*item, "label");
+                auto filter = stringMember(*item, "filterText");
+                if (filter.empty()) {
+                    filter = label;
+                }
+                auto text = std::string{};
+                auto range = TextEdit::Range{};
+                if (auto edit = item->find("textEdit");
+                    edit != item->end() && edit->is_object()) {
+                    text = stringMember(*edit, "newText");
+                    auto r = edit->value("range", nlohmann::json::object());
+                    if (r.is_object() && r.contains("start") &&
+                        r.contains("end")) {
+                        range.begin =
+                            ::Position(r["start"].value("character", 0),
+                                       r["start"].value("line", 0));
+                        range.end = ::Position(r["end"].value("character", 0),
+                                               r["end"].value("line", 0));
+                    }
+                }
+                else {
+                    text = stringMember(*item, "insertText");
+                }
+                if (text.empty()) {
+                    text = label;
+                }
+                if (item->value("insertTextFormat", 1) == 2) {
+                    text = withoutSnippetFields(text);
+                }
+                ret.push_back(ICompletionSource::CompletionItem{
+                    .name = label,
+                    .description = FString{stringMember(*item, "detail")},
+                    .filterText = filter,
+                    .lowerCaseText = toLower(filter),
+                    .edit =
+                        {
+                            .range = range,
+                            .text = text,
+                        },
+                });
+            }
+            callback(std::move(ret));
+        },
+        [callback](const nlohmann::json) { callback({}); });
 }
 
 bool LspComplete::shouldComplete(std::shared_ptr<IEnvironment> env) {
     return static_cast<bool>(_lsp->instance(env->editor().path()));
 }
 
+std::string LspComplete::triggerCharacters(std::shared_ptr<IEnvironment> env) {
+    auto *instance = _lsp->instance(env->editor().path());
+    return instance ? instance->triggerCharacters("completionProvider")
+                    : std::string{};
+}
+
 bool LspHighlight::highlight(Buffer &buffer) {
-    return _lsp->updateBuffer(buffer);
+    // The server gets the text (and is asked for its semantic tokens, which
+    // come later); meanwhile the static highlighting (the plugins after this
+    // one) colours it.
+    _lsp->updateBuffer(buffer);
+    return false;
 }
 
 bool LspNavigation::gotoSymbol(std::shared_ptr<IEnvironment> env) {
@@ -519,25 +755,39 @@ bool LspNavigation::gotoSymbol(std::shared_ptr<IEnvironment> env) {
         return false;
     }
 
+    _lsp->updateBuffer(env->editor().buffer());
     auto params = TypeDefinitionParams{};
     params.textDocument.uri = pathToUri(env->editor().buffer().path());
     params.position = meditCursorToPosition(env->editor().cursor());
-    i->client->request(params, [env](const std::vector<Location> &locations) {
-        if (locations.empty()) {
-            return;
-        }
-
-        env->context().guiQueue().addTask([env, locations] {
-            auto pos =
-                clangPositionToMeditPosition(locations.front().range.start);
-
-            env->standardCommands().open(
-                env->shared_from_this(),
-                uriToPath(locations.front().uri).string(),
-                pos.x(),
-                pos.y());
+    i->client->request(
+        TypeDefinitionParams::method,
+        nlohmann::json(params),
+        [env](const nlohmann::json &message) {
+            // A Location, a list of them or of LocationLinks, or null
+            auto result = message.value("result", nlohmann::json{});
+            const auto &first =
+                result.is_array() && !result.empty() ? result.front() : result;
+            if (!first.is_object()) {
+                env->context().guiQueue().addTask([env] {
+                    env->statusMessage(FString{"no definition found here"});
+                });
+                return;
+            }
+            const auto uri = first.contains("targetUri")
+                                 ? stringMember(first, "targetUri")
+                                 : stringMember(first, "uri");
+            const auto range = first.value(
+                first.contains("targetSelectionRange") ? "targetSelectionRange"
+                                                       : "range",
+                nlohmann::json::object());
+            const auto start = range.value("start", nlohmann::json::object());
+            const auto x = start.value("character", 0);
+            const auto y = start.value("line", 0);
+            env->context().guiQueue().addTask([env, uri, x, y] {
+                env->standardCommands().open(
+                    env->shared_from_this(), uriToPath(uri).string(), x, y);
+            });
         });
-    });
     return true;
 }
 

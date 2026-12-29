@@ -7,6 +7,8 @@
 #include "core/jsjobqueue.h"
 #include "core/jstimer.h"
 #include "embed/pagediagnostics.h"
+#include "lsp/lspclient.h"
+#include "plugin/lsp/lspconfiguration.h"
 #include "registerdefaultplugins.h"
 #include "screen/bufferedscreen.h"
 #include "screen/canvasscreen.h"
@@ -49,6 +51,14 @@ struct PageEditor {
     }
 };
 
+/// A language server the page runs (docs/embed-design.md "Language
+/// servers"): medit's client sends to `send`, the page gives its answers to
+/// receiveFromServer
+struct PageServer {
+    val send = val::null();
+    lsp::LspClient *client = nullptr; ///< Made when a file of it opens
+};
+
 struct Embed {
     JsJobQueue jobs;
     JsJobQueue gui;
@@ -57,6 +67,7 @@ struct Embed {
     std::unique_ptr<CoreEnvironment> core;
     std::map<int, std::unique_ptr<PageEditor>> editors;
     int lastId = 0;
+    std::map<int, PageServer> servers;
 
     Embed() {
         filesystem::create_directories(root);
@@ -241,6 +252,51 @@ void setKeymap(int id, std::string keymap) {
     }
 }
 
+/// A language server for files with options.extensions ([".msp"]), before
+/// the first of them opens: options.send(text) gets each message from medit
+int addLanguageServer(val options) {
+    const auto id = static_cast<int>(embed->servers.size()) + 1;
+    embed->servers[id].send = options["send"];
+    auto extensions = std::vector<filesystem::path>{};
+    for (auto &extension :
+         emscripten::vecFromJSArray<std::string>(options["extensions"])) {
+        extensions.emplace_back(extension);
+    }
+    LspConfiguration::addServer(
+        std::move(extensions),
+        option<std::string>(options, "name", "language server"),
+        option<std::string>(options, "languageId", "plaintext"),
+        [id] {
+            auto client =
+                std::make_unique<lsp::LspClient>([id](std::string message) {
+                    auto &server = embed->servers[id];
+                    if (!server.send.isNull()) {
+                        server.send(message);
+                    }
+                });
+            embed->servers[id].client = client.get();
+            return client;
+        });
+    return id;
+}
+
+/// A message from the page's server (its JSON text)
+void receiveFromServer(int id, std::string message) {
+    auto found = embed->servers.find(id);
+    if (found == embed->servers.end() || !found->second.client) {
+        return;
+    }
+    try {
+        found->second.client->receive(message);
+    }
+    catch (std::exception &e) {
+        val::global("console").call<void>(
+            "error",
+            std::string{"medit: the language server's message failed: "} +
+                e.what());
+    }
+}
+
 void onChange(int id, val callback) {
     if (auto *editor = embed->find(id)) {
         editor->onChange = callback;
@@ -276,6 +332,8 @@ EMSCRIPTEN_BINDINGS(medit_embed) {
     emscripten::function("gotoPosition", &gotoPosition);
     emscripten::function("setKeymap", &setKeymap);
     emscripten::function("destroy", &destroy);
+    emscripten::function("addLanguageServer", &addLanguageServer);
+    emscripten::function("receiveFromServer", &receiveFromServer);
 }
 
 int main() {

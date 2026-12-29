@@ -3,6 +3,7 @@
 #include "core/coreenvironment.h"
 #include "lspconfiguration.h"
 #include "navigation/inavigation.h"
+#include "nlohmann/json.hpp"
 #include "script/ienvironment.h"
 #include "syntax/ihighlight.h"
 #include "syntax/irename.h"
@@ -64,6 +65,14 @@ public:
 
         LspConfiguration config;
         std::unique_ptr<lsp::LspClient> client;
+        /// The server's, from its answer to initialize (empty until then)
+        nlohmann::json capabilities;
+        /// The semantic tokens' types (the legend), when it has them
+        std::vector<std::string> tokenTypes;
+
+        /// The characters `provider` (e.g. "completionProvider") lists as
+        /// its triggerCharacters
+        std::string triggerCharacters(std::string_view provider) const;
     };
 
     [[nodiscard]] Instance *instance(std::filesystem::path path) {
@@ -88,11 +97,16 @@ private:
     void bufferEvent(BufferEvent &event);
 
     void handleSemanticsTokens(std::shared_ptr<Buffer> buffer,
-                               std::vector<long>);
+                               const std::vector<long> &,
+                               const std::vector<std::string> &tokenTypes);
 
     CoreEnvironment *_core = nullptr;
 
     std::unordered_map<std::string, long> _bufferVersions;
+    /// Per file: the timer that asks for its semantic tokens
+    std::unordered_map<std::string, size_t> _semanticTimers;
+    /// Gone with the plugin, for the timers' callbacks
+    std::shared_ptr<int> _alive = std::make_shared<int>();
 
     void requestSemanticsToken(std::shared_ptr<Buffer> buffer,
                                Instance &instance);
@@ -119,6 +133,7 @@ public:
 
     void list(std::shared_ptr<IEnvironment>, CompleteCallbackT) override;
     bool shouldComplete(std::shared_ptr<IEnvironment> env) override;
+    std::string triggerCharacters(std::shared_ptr<IEnvironment> env) override;
     int priority() override {
         return 100;
     }

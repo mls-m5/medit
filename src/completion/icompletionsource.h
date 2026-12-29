@@ -37,6 +37,12 @@ public:
 
     virtual bool shouldComplete(std::shared_ptr<IEnvironment>) = 0;
 
+    /// Typing one of these opens the completion (a language server's
+    /// triggerCharacters, e.g. ".")
+    virtual std::string triggerCharacters(std::shared_ptr<IEnvironment>) {
+        return {};
+    }
+
     //! High priority means that it should be selected first
     [[nodiscard]] virtual int priority() = 0;
 };

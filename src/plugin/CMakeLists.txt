@@ -15,21 +15,20 @@ target_link_libraries(
     lib_medit
     )
 
-if (NOT EMSCRIPTEN)
-    target_link_libraries(
-        medit_plugins
-        PUBLIC
-        lsp-client
-        )
+# Also in the browser, for servers the page gives (docs/embed-design.md
+# "Language servers")
+target_link_libraries(
+    medit_plugins
+    PUBLIC
+    lsp-client
+    )
 
-    target_sources(
-        medit_plugins
-        PRIVATE
-        lsp/lspplugin.cpp
-        lsp/lspconfiguration.cpp
-        )
-
-endif()
+target_sources(
+    medit_plugins
+    PRIVATE
+    lsp/lspplugin.cpp
+    lsp/lspconfiguration.cpp
+    )
 
 if (ENABLE_LEGACY_CLANG_PLUGIN)
 

@@ -1664,6 +1664,7 @@ bool MainWindow::keyPress(std::shared_ptr<IEnvironment> env) {
         if (auto e = currentEditor()) {
             env->core().files().updateHighlighting();
             _jumpList.updatePosition(e->shared_from_this());
+            completeOnTrigger(env->key());
         }
         scheduleAutosave();
         if (escapes) {
@@ -2896,6 +2897,25 @@ void MainWindow::format() {
         if (format->format(editor)) {
             break;
         }
+    }
+}
+
+void MainWindow::completeOnTrigger(const KeyEvent &key) {
+    if (key.key != Key::Text || key.modifiers != Modifiers::None ||
+        _completeView->visible() || !currentEditor() ||
+        _inputFocus != currentEditor()) {
+        return;
+    }
+    const auto typed = key.symbol.toString();
+    for (auto &source : _env->core().plugins().get<ICompletionSource>()) {
+        if (!source->shouldComplete(_env)) {
+            continue;
+        }
+        // The first source that completes here decides, as in AutoComplete
+        if (source->triggerCharacters(_env).find(typed) != std::string::npos) {
+            autoComplete();
+        }
+        return;
     }
 }
 

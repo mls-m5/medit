@@ -14,9 +14,10 @@
 #include "syntax/markdownnavigation.h"
 #include "syntax/matsprakhighlighting.h"
 
+#include "plugin/lsp/lspplugin.h"
+
 #ifndef __EMSCRIPTEN__
 #include "plugin/gdbdebugger.h"
-#include "plugin/lsp/lspplugin.h"
 #endif
 
 #ifdef ENABLE_LEGACY_CLANG_PLUGIN
@@ -36,8 +37,9 @@ void registerDefaultPlugins(CoreEnvironment &core) {
     container.createPlugin<MarkdownNavigation>();
     container.createPlugin<GitLogNavigation>();
 
-#ifndef __EMSCRIPTEN__
+    // In the browser for the page's servers only (LspConfiguration::addServer)
     LspPlugin::registerPlugin(core, container);
+#ifndef __EMSCRIPTEN__
     container.createPlugin<GdbDebugger>();
 #endif
 
