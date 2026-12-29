@@ -17,6 +17,7 @@
 #include "views/quicklist.cpp"
 #include "views/bufferswitcher.cpp"
 #include "views/findbar.cpp"
+#include "views/frame.cpp"
 #include "views/quicklistcontrol.cpp"
 #include "views/scrollview.cpp"
 #include "views/settingswindow.cpp"

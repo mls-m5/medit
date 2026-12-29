@@ -28,19 +28,21 @@ void ListView::clear() {
     contentHeight(0);
 }
 
+size_t ListView::shownWidth() const {
+    size_t width = 0;
+    for (size_t ty = 0, i = yScroll(); ty < height() && i < _lines.size();
+         ++i, ++ty) {
+        width = std::max(width, _lines.at(i).text.size());
+    }
+    return width;
+}
+
 void ListView::draw(IScreen &screen) {
     if (!visible()) {
         return;
     }
 
-    size_t width = 0;
-
-    for (size_t ty = 0, i = yScroll(); ty < height() && i < _lines.size();
-         ++i, ++ty) {
-        auto &l = _lines.at(i);
-        width = std::max(width, l.text.size());
-    }
-    this->width(width);
+    this->width(shownWidth());
 
     FString fillStr{std::string(this->width(), ' '), Palette::standard};
     FString selFillStr{std::string(this->width(), ' '), Palette::currentLine};

@@ -32,6 +32,11 @@ public:
         _title = std::move(value);
     }
 
+    /// The frame in + - | (the setting "signs": "ascii")
+    void asciiFrame(bool value) {
+        _asciiFrame = value;
+    }
+
     /// At most this many columns and rows (0: no limit); centered in the
     /// area the window gives it when there is more room.
     void maxSize(size_t width, size_t height) {
@@ -79,6 +84,7 @@ private:
     void placeContent();
 
     FString _title;
+    bool _asciiFrame = false;
     std::shared_ptr<IControl> _content;
     std::function<void()> _onClose;
     size_t _maxWidth = 0;

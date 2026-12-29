@@ -49,6 +49,7 @@
 #include "views/controls/controls.h"
 #include "views/editor.h"
 #include "views/findbar.h"
+#include "views/frame.h"
 #include "views/locator.h"
 #include "views/quicklistcontrol.h"
 #include "views/settingswindow.h"
@@ -1404,6 +1405,7 @@ void MainWindow::showPopup(std::shared_ptr<Popup> popup) {
         _popup->close();
     }
     _popup = std::move(popup);
+    _popup->asciiFrame(_env->core().project().settings().signs == "ascii");
     placePopup();
     triggerRedraw();
 }
@@ -2473,6 +2475,7 @@ void MainWindow::applyEditorSettings() {
     }
     ctrlShortcutsFirst = settings.ctrlKeys != "vim";
     _sidebar.asciiSigns(settings.signs == "ascii");
+    _completeView->asciiFrame(settings.signs == "ascii");
     autoCloseBrace(settings.autoCloseBrace != "off");
     for (auto &editor : _editors) {
         applyEditorSettings(*editor);
@@ -3069,31 +3072,20 @@ void MainWindow::drawInfo(IScreen &screen) {
     if (x + inner + 2 > editor->x() + editor->width()) {
         x = editor->x() + editor->width() - inner - 2;
     }
-    const auto ascii = _env->core().project().settings().signs == "ascii";
-    auto frame = [&](std::string_view left,
-                     std::string_view middle,
-                     std::string_view right) {
-        auto line = std::string{left};
-        for (size_t i = 0; i < inner; ++i) {
-            line += middle;
-        }
-        line += right;
-        return FString{line, Palette::lineNumbers};
-    };
-    screen.draw(x, y, ascii ? frame("+", "-", "+") : frame("┌", "─", "┐"));
-    const auto side = FString{ascii ? "|" : "│", Palette::lineNumbers};
+    drawFrame(screen,
+              x,
+              y,
+              inner + 2,
+              rows + 2,
+              _env->core().project().settings().signs == "ascii");
     for (size_t i = 0; i < rows; ++i) {
         auto text = FString{" ", Palette::standard};
         text += visibleColumns(_info.lines[i], 0, inner - 2);
         if (const auto columns = textColumns(text); columns < inner) {
             text += FString{inner - columns, FChar{' ', Palette::standard}};
         }
-        screen.draw(x, y + 1 + i, side);
         screen.draw(x + 1, y + 1 + i, text);
-        screen.draw(x + inner + 1, y + 1 + i, side);
     }
-    screen.draw(
-        x, y + rows + 1, ascii ? frame("+", "-", "+") : frame("└", "─", "┘"));
 }
 
 void MainWindow::autoComplete() {

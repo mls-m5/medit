@@ -2,7 +2,7 @@
 #include "screen/iscreen.h"
 #include "script/ienvironment.h"
 #include "syntax/palette.h"
-#include "text/displaycolumns.h"
+#include "views/frame.h"
 
 Popup::Popup(IWindow *parent, FString title)
     : View{parent}
@@ -48,35 +48,11 @@ void Popup::draw(IScreen &screen) {
     // resize.
     placeContent();
 
-    const auto inner = width() - 2;
-    auto line = [&](std::string_view left,
-                    std::string_view fill,
-                    std::string_view right) {
-        auto ret = std::string{left};
-        for (size_t i = 0; i < inner; ++i) {
-            ret += fill;
-        }
-        ret += right;
-        return FString{ret, Palette::lineNumbers};
-    };
-
-    screen.draw(x(), y(), line("┌", "─", "┐"));
-    if (!_title.empty() && inner > 4) {
-        // " title " after the corner and one line, cut to fit.
-        auto title = FString{" ", Palette::lineNumbers};
-        title += visibleColumns(_title, 0, inner - 4);
-        title += FString{" ", Palette::lineNumbers};
-        screen.draw(x() + 2, y(), title);
-    }
-
-    const auto side = FString{"│", Palette::lineNumbers};
-    const auto blank = FString{inner, FChar{' ', Palette::standard}};
+    drawFrame(screen, x(), y(), width(), height(), _asciiFrame, _title);
+    const auto blank = FString{width() - 2, FChar{' ', Palette::standard}};
     for (size_t row = 1; row + 1 < height(); ++row) {
-        screen.draw(x(), y() + row, side);
         screen.draw(x() + 1, y() + row, blank);
-        screen.draw(x() + width() - 1, y() + row, side);
     }
-    screen.draw(x(), y() + height() - 1, line("└", "─", "┘"));
 
     if (_content && _content->width() > 0 && _content->height() > 0) {
         _content->draw(screen);

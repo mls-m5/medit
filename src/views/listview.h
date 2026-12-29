@@ -34,6 +34,9 @@ public:
     //! @see IView
     void draw(IScreen &) override;
 
+    /// The widest of the rows shown (draw makes the view as wide)
+    size_t shownWidth() const;
+
     //! @see IKeySink
     bool keyPress(std::shared_ptr<IEnvironment>) override;
 

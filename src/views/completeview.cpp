@@ -4,6 +4,7 @@
 #include "text/cursorrange.h"
 #include "text/cursorrangeops.h"
 #include "views/editor.h"
+#include "views/frame.h"
 
 CompleteView::CompleteView(IView *parent,
                            Plugins::ListT<ICompletionSource> completion)
@@ -49,17 +50,36 @@ void CompleteView::place() {
     constexpr size_t maxRows = 20;
     const auto rows =
         std::max<size_t>(1, std::min(maxRows, _list.contentHeight()));
+    // The rows beside the word's, for the list and its frame
     const auto below = _bottom > _wordY + 1 ? _bottom - _wordY - 1 : 0;
     const auto above = _wordY > _top ? _wordY - _top : 0;
-    if (below >= rows || below >= above) {
-        _list.y(_wordY + 1);
-        _list.height(std::min(maxRows, std::max<size_t>(below, 1)));
+    if (below >= rows + 2 || below >= above || above < 3) {
+        _list.y(_wordY + 2);
+        _list.height(std::min(rows, below > 2 ? below - 2 : 1));
     }
     else {
-        const auto shown = std::min(rows, above);
-        _list.y(_wordY - shown);
+        const auto shown = std::min(rows, above - 2);
+        _list.y(_wordY - shown - 1);
         _list.height(shown);
     }
+}
+
+void CompleteView::draw(IScreen &screen) {
+    if (!_list.visible() || _list.isEmpty()) {
+        return;
+    }
+    // The text under the word, the frame a column to its left; moved in
+    // from the editor's edges
+    const auto width = _list.shownWidth();
+    auto x = std::max(_wordX, _left + 1);
+    if (x + width + 1 > _right) {
+        x = _right > _left + width + 1 ? _right - width - 1 : _left + 1;
+    }
+    _list.x(x);
+    _list.draw(screen);
+    const auto rows =
+        std::min(_list.height(), _list.contentHeight() - _list.yScroll());
+    drawFrame(screen, x - 1, _list.y() - 1, width + 2, rows + 2, _asciiFrame);
 }
 
 bool CompleteView::keyPress(std::shared_ptr<IEnvironment> env) {
@@ -108,10 +128,13 @@ void CompleteView::setCursor(const Cursor cursor, const Editor &bufferView) {
 
     auto screenPosition = bufferView.screenPositionFromCursor(begin);
 
-    _list.x(screenPosition.x());
+    _wordX = screenPosition.x();
+    _list.x(_wordX);
     _wordY = screenPosition.y();
     _top = bufferView.y();
     _bottom = _top + bufferView.height();
+    _left = bufferView.x();
+    _right = _left + bufferView.width();
     place();
 }
 

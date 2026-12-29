@@ -26,9 +26,12 @@ public:
 
     void updateCompletion(std::string str);
 
-    //! @see IView
-    void draw(IScreen &screen) override {
-        _list.draw(screen);
+    //! @see IView: the list in a frame, as a popup's
+    void draw(IScreen &screen) override;
+
+    /// The frame in + - | (the setting "signs": "ascii")
+    void asciiFrame(bool value) {
+        _asciiFrame = value;
     }
 
     //! @see IKeySink
@@ -51,14 +54,20 @@ private:
     void currentText(std::string str);
 
     /// The list's rows and place: below the word, or above it when there
-    /// is more room there (near the bottom of the editor)
+    /// is more room there (near the bottom of the editor), with a row for
+    /// the frame on each side
     void place();
 
     ListView _list;
     AutoComplete _autoComplete;
     std::string _currentText;
-    /// Where the word is on the screen, and the editor's rows around it
+    /// Where the word is on the screen, and the editor's rows and columns
+    /// around it
+    size_t _wordX = 0;
     size_t _wordY = 0;
     size_t _top = 0;
     size_t _bottom = 0;
+    size_t _left = 0;
+    size_t _right = 0;
+    bool _asciiFrame = false;
 };

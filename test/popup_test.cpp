@@ -1,8 +1,11 @@
 #include "mls-unit-test/unittest.h"
 #include "mock/screen/mockscreen.h"
 #include "script/standardcommands.h"
+#include "text/buffer.h"
 #include "text/displaycolumns.h"
 #include "views/commandpalette.h"
+#include "views/completeview.h"
+#include "views/editor.h"
 #include "views/locator.h"
 #include "views/popup.h"
 #include "views/quicklistcontrol.h"
@@ -119,6 +122,66 @@ TEST_CASE("a long title is cut to fit the frame") {
     grid.attach(screen);
     popup.draw(screen);
     EXPECT_EQ(grid.row(0), "┌─ A titl ─┐");
+}
+
+TEST_CASE("with ascii signs the frame is + - |") {
+    using namespace popup_test;
+    auto popup = Popup{nullptr, FString{"T"}};
+    popup.asciiFrame(true);
+    popup.width(8);
+    popup.height(3);
+    auto screen = MockScreen{};
+    auto grid = Grid{8, 3};
+    grid.attach(screen);
+    popup.draw(screen);
+    EXPECT_EQ(grid.row(0), "+- T --+");
+    EXPECT_EQ(grid.row(1), "|      |");
+    EXPECT_EQ(grid.row(2), "+------+");
+}
+
+TEST_CASE("the completion list is framed, its text under the word") {
+    using namespace popup_test;
+    auto buffer = std::make_shared<Buffer>("ab\n\n\n\n\n\n\n\n\n\n\n\n");
+    auto editor = Editor{nullptr, buffer};
+    editor.width(30);
+    editor.height(12);
+    auto view = CompleteView{nullptr, {}};
+    view.setCursor(Cursor{*buffer, 2, 0}, editor);
+    view.updateCompletion("ab"); // No sources: one row, "ab not found"
+
+    auto screen = MockScreen{};
+    auto grid = Grid{30, 12};
+    grid.attach(screen);
+    view.draw(screen);
+
+    const auto at = editor.screenPositionFromCursor(Cursor{*buffer, 0, 0});
+    const auto x = std::max<size_t>(at.x(), 1);
+    EXPECT_EQ(grid.cells.at(at.y() + 1).at(x - 1), "┌");
+    EXPECT_EQ(grid.cells.at(at.y() + 2).at(x - 1), "│");
+    EXPECT_EQ(grid.cells.at(at.y() + 2).at(x), "a");
+    EXPECT_EQ(grid.cells.at(at.y() + 3).at(x - 1), "└");
+}
+
+TEST_CASE("near the bottom the framed completion list goes above the word") {
+    using namespace popup_test;
+    auto buffer = std::make_shared<Buffer>("\n\n\n\n\n\n\n\n\n\nab\n");
+    auto editor = Editor{nullptr, buffer};
+    editor.width(30);
+    editor.height(12);
+    auto view = CompleteView{nullptr, {}};
+    view.setCursor(Cursor{*buffer, 2, 10}, editor);
+    view.updateCompletion("ab");
+
+    auto screen = MockScreen{};
+    auto grid = Grid{30, 12};
+    grid.attach(screen);
+    view.draw(screen);
+
+    const auto at = editor.screenPositionFromCursor(Cursor{*buffer, 0, 10});
+    const auto x = std::max<size_t>(at.x(), 1);
+    EXPECT_EQ(grid.cells.at(at.y() - 1).at(x - 1), "└");
+    EXPECT_EQ(grid.cells.at(at.y() - 2).at(x), "a");
+    EXPECT_EQ(grid.cells.at(at.y() - 3).at(x - 1), "┌");
 }
 
 TEST_SUIT_END
