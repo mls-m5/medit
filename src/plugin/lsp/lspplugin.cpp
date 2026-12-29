@@ -16,8 +16,6 @@
 #include "script/ienvironment.h"
 #include "script/searchresults.h"
 #include "script/standardcommands.h"
-#include "syntax/basichighligting.h"
-#include "syntax/matsprakhighlighting.h"
 #include "syntax/palette.h"
 #include "text/changes.h"
 #include "text/cursorrangeops.h"
@@ -175,13 +173,16 @@ FormatType semanticFormat(std::string_view type) {
 }
 
 /// The highlighting under the semantic tokens: what the file would have
-/// without a language server
-void staticHighlighting(Buffer &buffer) {
-    if (MatsprakHighlighting::shouldEnable(buffer.path())) {
-        MatsprakHighlighting::highlightStatic(buffer);
-    }
-    else {
-        BasicHighlighting::highlightStatic(buffer);
+/// without a language server, from the first of the other highlighting
+/// plugins that takes it (as Files::updateHighlighting chooses)
+void staticHighlighting(CoreEnvironment &core, Buffer &buffer) {
+    for (auto &highlight : core.plugins().get<IHighlight>()) {
+        if (dynamic_cast<LspHighlight *>(highlight.get())) {
+            continue;
+        }
+        if (highlight->highlight(buffer)) {
+            return;
+        }
     }
 }
 
@@ -416,6 +417,20 @@ LspPlugin::Instance::Instance(LspConfiguration c, LspPlugin *parent)
                 result != message.end() && result->is_object() &&
                 result->contains("capabilities")) {
                 capabilities = (*result)["capabilities"];
+                // medit counts characters (utf-32), and asks for that; a
+                // server that cannot answers in utf-16, where characters
+                // outside the BMP take two columns
+                auto encoding = std::string{"utf-16"};
+                if (auto found = capabilities.find("positionEncoding");
+                    found != capabilities.end() && found->is_string()) {
+                    encoding = found->get<std::string>();
+                }
+                if (encoding != "utf-32") {
+                    log(Channel::lsp, LogLevel::warning)
+                        << config.name
+                        << ": positions in utf-16, columns after characters "
+                           "such as emoji may be off";
+                }
                 auto legend = nlohmann::json::array();
                 if (auto tokens = capabilities.find("semanticTokensProvider");
                     tokens != capabilities.end() && tokens->is_object() &&
@@ -585,6 +600,12 @@ void LspPlugin::bufferEvent(BufferEvent &event) {
 
         client->notify(params);
         _bufferVersions.erase(event.path.string());
+        _semanticColoured.erase(event.path.string());
+        if (auto timer = _semanticTimers.find(event.path.string());
+            timer != _semanticTimers.end()) {
+            _core->context().timer().cancel(timer->second);
+            _semanticTimers.erase(timer);
+        }
     }
 }
 
@@ -846,7 +867,7 @@ void LspPlugin::handleSemanticsTokens(
     // Over the static highlighting of the same text: types and functions
     // as the server sees them (5 numbers a token: line and start relative to
     // the previous token, length, type in the legend, modifiers)
-    staticHighlighting(*buffer);
+    staticHighlighting(*_core, *buffer);
     auto line = size_t{0};
     auto start = size_t{0};
     const auto lines = buffer->lines().size();
@@ -867,6 +888,7 @@ void LspPlugin::handleSemanticsTokens(
         ::format(CursorRange{*buffer, {start, line}, {start + length, line}},
                  format);
     }
+    _semanticColoured.insert(buffer->path().string());
     buffer->emitChangeSignal();
 }
 
@@ -917,6 +939,23 @@ bool LspPlugin::updateBuffer(Buffer &buffer) {
     auto i = instance(buffer.path());
     if (!i) {
         return false;
+    }
+
+    // Opened before its server was there (a page's server added after the
+    // editor): the server hears of it now
+    if (!_bufferVersions.contains(buffer.path().string())) {
+        i->client->notify(DidOpenTextDocumentParams{
+            .textDocument =
+                TextDocumentItem{
+                    .uri = pathToUri(buffer.path()),
+                    .languageId = i->config.languageId,
+                    .version = buffer.history().revision(),
+                    .text = buffer.text(),
+                },
+        });
+        _bufferVersions[buffer.path().string()] = buffer.history().revision();
+        requestSemanticsToken(buffer.shared_from_this(), *i);
+        return true;
     }
 
     auto &oldVersion = _bufferVersions[buffer.path().string()];
@@ -1069,10 +1108,11 @@ std::string LspComplete::triggerCharacters(std::shared_ptr<IEnvironment> env) {
 
 bool LspHighlight::highlight(Buffer &buffer) {
     // The server gets the text (and is asked for its semantic tokens, which
-    // come later); meanwhile the static highlighting (the plugins after this
-    // one) colours it.
-    _lsp->updateBuffer(buffer);
-    return false;
+    // come later). Until a file has had its first tokens, the static
+    // highlighting (the plugins after this one) colours it; after that its
+    // colours stay as they are while it is edited, rather than going back
+    // to the static ones at every key until the next tokens come.
+    return _lsp->updateBuffer(buffer) && _lsp->hasSemanticColours(buffer);
 }
 
 bool LspNavigation::gotoSymbol(std::shared_ptr<IEnvironment> env) {

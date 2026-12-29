@@ -59,7 +59,23 @@ struct PageEditor {
 /// receiveFromServer
 struct PageServer {
     val send = val::null();
-    lsp::LspClient *client = nullptr; ///< Made when a file of it opens
+    /// Its client: made when a file of it opens, null again when the
+    /// language server plugin drops it (ForgetClient)
+    std::shared_ptr<lsp::LspClient *> client =
+        std::make_shared<lsp::LspClient *>(nullptr);
+};
+
+/// Kept by a page server's client (in its send function): clears the
+/// server's pointer to it when the client goes
+struct ForgetClient {
+    explicit ForgetClient(std::shared_ptr<lsp::LspClient *> slot)
+        : slot{std::move(slot)} {}
+    ForgetClient(const ForgetClient &) = delete;
+    ForgetClient &operator=(const ForgetClient &) = delete;
+    ~ForgetClient() {
+        *slot = nullptr;
+    }
+    std::shared_ptr<lsp::LspClient *> slot;
 };
 
 struct Embed {
@@ -294,27 +310,34 @@ int addLanguageServer(val options) {
         option<std::string>(options, "name", "language server"),
         option<std::string>(options, "languageId", "plaintext"),
         [id] {
-            auto client =
-                std::make_unique<lsp::LspClient>([id](std::string message) {
+            auto slot = embed->servers[id].client;
+            auto forget = std::make_shared<ForgetClient>(slot);
+            auto client = std::make_unique<lsp::LspClient>(
+                [id, forget](std::string message) {
                     auto &server = embed->servers[id];
                     if (!server.send.isNull()) {
                         server.send(message);
                     }
                 });
-            embed->servers[id].client = client.get();
+            *slot = client.get();
             return client;
         });
+    // Editors made before it: their files go to it at the next highlighting
+    for (auto &buffer : embed->core->files().buffers()) {
+        buffer->isColorsOld(true);
+    }
+    embed->core->files().updateHighlighting();
     return id;
 }
 
 /// A message from the page's server (its JSON text)
 void receiveFromServer(int id, std::string message) {
     auto found = embed->servers.find(id);
-    if (found == embed->servers.end() || !found->second.client) {
+    if (found == embed->servers.end() || !*found->second.client) {
         return;
     }
     try {
-        found->second.client->receive(message);
+        (*found->second.client)->receive(message);
     }
     catch (std::exception &e) {
         val::global("console").call<void>(

@@ -30,6 +30,10 @@ struct LspConfiguration {
     /// browser, docs/embed-design.md "Language servers"): `connect` makes
     /// its client (LspClient with a send function). It is used for files
     /// with these extensions (".msp"), before the built-in servers.
+    /// How many servers addServer has added: a plugin that found no server
+    /// for an extension looks again when it changes
+    static size_t addedServerCount();
+
     static void addServer(std::vector<std::filesystem::path> extensions,
                           std::string name,
                           std::string languageId,

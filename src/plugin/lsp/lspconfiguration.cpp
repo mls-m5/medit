@@ -62,6 +62,10 @@ std::string getRustLspCommand() {
 
 } // namespace
 
+size_t LspConfiguration::addedServerCount() {
+    return addedServers().size();
+}
+
 void LspConfiguration::addServer(std::vector<std::filesystem::path> extensions,
                                  std::string name,
                                  std::string languageId,

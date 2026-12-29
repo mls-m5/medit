@@ -11,6 +11,7 @@
 #include <filesystem>
 #include <memory>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace lsp {
 class LspClient;
@@ -86,7 +87,20 @@ public:
         std::string triggerCharacters(std::string_view provider) const;
     };
 
+    /// The buffer has been coloured by its server's semantic tokens: its
+    /// colours are kept while it is edited, until the next tokens come
+    [[nodiscard]] bool hasSemanticColours(Buffer &buffer) const {
+        return _semanticColoured.contains(buffer.path().string());
+    }
+
     [[nodiscard]] Instance *instance(std::filesystem::path path) {
+        // A server added since (a page's, LspConfiguration::addServer) may
+        // take extensions that had none
+        if (const auto added = LspConfiguration::addedServerCount();
+            added != _addedServers) {
+            _addedServers = added;
+            _unsupportedExtensions.clear();
+        }
         for (auto &ext : _unsupportedExtensions) {
             if (path.extension() == ext) {
                 return nullptr;
@@ -116,6 +130,8 @@ private:
     std::unordered_map<std::string, long> _bufferVersions;
     /// Per file: the timer that asks for its semantic tokens
     std::unordered_map<std::string, size_t> _semanticTimers;
+    /// The files coloured by semantic tokens (hasSemanticColours)
+    std::unordered_set<std::string> _semanticColoured;
     /// Gone with the plugin, for the timers' callbacks
     std::shared_ptr<int> _alive = std::make_shared<int>();
 
@@ -133,6 +149,9 @@ private:
 
     std::vector<std::unique_ptr<Instance>> _instances;
     std::vector<std::filesystem::path> _unsupportedExtensions;
+    /// LspConfiguration::addedServerCount() when _unsupportedExtensions was
+    /// last cleared
+    size_t _addedServers = 0;
     /// Commands of servers that failed to start.
     std::vector<std::string> _failedCommands;
 };
