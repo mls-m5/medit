@@ -13,6 +13,10 @@ public:
     struct CompletionResult {
         std::string value;
         std::string postfix;
+        /// Characters before the cursor to remove first: the word typed,
+        /// when the chosen item does not start with it (the list matches
+        /// anywhere in the names)
+        size_t erase = 0;
     };
 
     CompleteView(IView *parent, Plugins::ListT<ICompletionSource>);
@@ -46,7 +50,15 @@ public:
 private:
     void currentText(std::string str);
 
+    /// The list's rows and place: below the word, or above it when there
+    /// is more room there (near the bottom of the editor)
+    void place();
+
     ListView _list;
     AutoComplete _autoComplete;
     std::string _currentText;
+    /// Where the word is on the screen, and the editor's rows around it
+    size_t _wordY = 0;
+    size_t _top = 0;
+    size_t _bottom = 0;
 };

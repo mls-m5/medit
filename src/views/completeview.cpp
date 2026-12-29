@@ -42,6 +42,24 @@ void CompleteView::updateCompletion(std::string str) {
     }
 
     _list.current(selected);
+    place();
+}
+
+void CompleteView::place() {
+    constexpr size_t maxRows = 20;
+    const auto rows =
+        std::max<size_t>(1, std::min(maxRows, _list.contentHeight()));
+    const auto below = _bottom > _wordY + 1 ? _bottom - _wordY - 1 : 0;
+    const auto above = _wordY > _top ? _wordY - _top : 0;
+    if (below >= rows || below >= above) {
+        _list.y(_wordY + 1);
+        _list.height(std::min(maxRows, std::max<size_t>(below, 1)));
+    }
+    else {
+        const auto shown = std::min(rows, above);
+        _list.y(_wordY - shown);
+        _list.height(shown);
+    }
 }
 
 bool CompleteView::keyPress(std::shared_ptr<IEnvironment> env) {
@@ -58,7 +76,18 @@ void CompleteView::callback(
         if (index != static_cast<size_t>(-1)) {
             try {
                 auto str = std::any_cast<std::string>(value);
-                f({str.substr(_currentText.size()), ""});
+                if (str.starts_with(_currentText)) {
+                    f({str.substr(_currentText.size()), ""});
+                }
+                else {
+                    // The word is replaced: count its characters
+                    auto characters = size_t{0};
+                    for (auto byte : _currentText) {
+                        characters +=
+                            (static_cast<unsigned char>(byte) & 0xC0) != 0x80;
+                    }
+                    f({str, "", characters});
+                }
             }
             catch (std::bad_any_cast &e) {
                 f({"", ""});
@@ -80,7 +109,10 @@ void CompleteView::setCursor(const Cursor cursor, const Editor &bufferView) {
     auto screenPosition = bufferView.screenPositionFromCursor(begin);
 
     _list.x(screenPosition.x());
-    _list.y(screenPosition.y() + 1);
+    _wordY = screenPosition.y();
+    _top = bufferView.y();
+    _bottom = _top + bufferView.height();
+    place();
 }
 
 void CompleteView::currentText(std::string str) {
