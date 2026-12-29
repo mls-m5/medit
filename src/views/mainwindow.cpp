@@ -2925,7 +2925,24 @@ void MainWindow::completeOnTrigger(const KeyEvent &key) {
         _inputFocus != currentEditor()) {
         return;
     }
+    auto *editor = currentEditor();
+    // Only while typing text: in vim's normal mode `.` repeats
+    const auto mode = editor->mode().name();
+    if (mode != "insert" && mode != "human") {
+        return;
+    }
+    // Member access only (`.`, `->`, `::`): servers list more (clangd also
+    // `<`, `"`, `/` and `*`, for includes and comments), which would open
+    // the list at every comparison or division
     const auto typed = key.symbol.toString();
+    const auto cursor = editor->cursor();
+    const auto before = cursor.x() >= 2 ? content(left(left(cursor))).toString()
+                                        : std::string{};
+    const auto isAccess = typed == "." || (typed == ">" && before == "-") ||
+                          (typed == ":" && before == ":");
+    if (!isAccess) {
+        return;
+    }
     for (auto &source : _env->core().plugins().get<ICompletionSource>()) {
         if (!source->shouldComplete(_env)) {
             continue;
