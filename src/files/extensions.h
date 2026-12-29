@@ -100,7 +100,12 @@ inline bool isClangFormat(const std::filesystem::path &path) {
 }
 
 inline bool isMsk(const std::filesystem::path &path) {
-    return path.extension() == ".msk" || path.extension() == ".msp";
+    return path.extension() == ".msk";
+}
+
+/// matsprak (https://github.com/mls-m5/matsprak), see MatsprakHighlighting
+inline bool isMatsprak(const std::filesystem::path &path) {
+    return path.extension() == ".msp";
 }
 
 inline bool isKnownExtension(const std::filesystem::path &path) {
@@ -109,7 +114,7 @@ inline bool isKnownExtension(const std::filesystem::path &path) {
          isMarkdown,  isMake,      isMatmake,     isCmakeLists, isTextFile,
          isHtml,      isJs,        isPython,      isJava,       isCSharp,
          isPhp,       isGo,        isXml,         isSvg,        isXhtml,
-         isRust,      isGitIgnore, isClangFormat, isMsk});
+         isRust,      isGitIgnore, isClangFormat, isMsk,        isMatsprak});
 
     for (const auto &check : checks) {
         if (check(path)) {

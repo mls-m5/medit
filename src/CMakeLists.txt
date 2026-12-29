@@ -138,6 +138,7 @@ add_library(
     syntax/basichighligting.cpp
     syntax/markdownnavigation.cpp
     syntax/markdownhighlighting.cpp
+    syntax/matsprakhighlighting.cpp
     views.cpp
     modes.cpp
     script.cpp

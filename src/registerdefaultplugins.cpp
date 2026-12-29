@@ -12,6 +12,7 @@
 #include "syntax/basichighligting.h"
 #include "syntax/markdownhighlighting.h"
 #include "syntax/markdownnavigation.h"
+#include "syntax/matsprakhighlighting.h"
 
 #ifndef __EMSCRIPTEN__
 #include "plugin/gdbdebugger.h"
@@ -29,6 +30,7 @@ void registerDefaultPlugins(CoreEnvironment &core) {
     container.createPlugin<GenericFormat>(core.commandRunner());
     container.createPlugin<BasicHighlighting>();
     container.createPlugin<MarkdownHighlighting>();
+    container.createPlugin<MatsprakHighlighting>();
     container.createPlugin<JsonFormat>();
     container.createPlugin<HeaderNavigation>();
     container.createPlugin<MarkdownNavigation>();
