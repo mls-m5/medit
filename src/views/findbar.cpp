@@ -176,8 +176,18 @@ bool FindBar::keyPress(std::shared_ptr<IEnvironment> env) {
     if (key == KeyEvent{Key::Escape}) {
         return false; // The popup closes.
     }
-    if (_filesField && key.key == Key::Tab && !key.hasModifiers()) {
-        _onFiles = !_onFiles;
+    // Tab and Shift+Tab: the other row (with two rows, next and previous
+    // are the same). Never text in a one-line field.
+    // (Shift+Tab is a Tab with Shift from the GUI, a key combination from
+    // the terminal and the browser.)
+    const auto shiftTab =
+        key.modifiers == Modifiers::Shift &&
+        (key.key == Key::Tab ||
+         (key.key == Key::KeyCombination && key.symbol == '\t'));
+    if ((key.key == Key::Tab && !key.hasModifiers()) || shiftTab) {
+        if (_filesField) {
+            _onFiles = !_onFiles;
+        }
         return true;
     }
     if (_replace && key.key == Key::KeyCombination &&
@@ -233,10 +243,23 @@ void FindBar::updateCursor(IScreen &screen) const {
     (_onFiles && _filesField ? _filesField : _field)->updateCursor(screen);
 }
 
-bool FindBar::mouseDown(int x, int) {
-    // The toggles, from the right edge of the field.
+bool FindBar::mouseDown(int x, int y) {
+    // A click in a row's field: typing goes there, the cursor where it was
+    // clicked
+    if (_filesField && _filesField->isInside(x, y)) {
+        _onFiles = true;
+        _filesField->mouseDown(x, y);
+        return true;
+    }
     const auto start = static_cast<int>(_field->x() + _field->width());
-    if (x < start) {
+    if (_field->isInside(x, y)) {
+        _onFiles = false;
+        _field->clearSelection();
+        _field->mouseDown(x, y);
+        return true;
+    }
+    // The toggles, from the right edge of the field, on its row.
+    if (x < start || y != static_cast<int>(_field->y())) {
         return true;
     }
     const auto index = (x - start) / 4;

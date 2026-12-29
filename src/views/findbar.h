@@ -22,7 +22,8 @@ public:
     explicit FindBar(std::string query = {}, SearchOptions options = {});
 
     /// A second row (the file filter of find in project, the replacement)
-    /// named `label`; Tab moves between the rows.
+    /// named `label`; Tab and Shift+Tab move between the rows, as a click
+    /// in one does.
     void secondField(std::string label, std::string text);
     /// The second row's text, empty without the row.
     std::string second() const;

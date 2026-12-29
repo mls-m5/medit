@@ -226,6 +226,42 @@ TEST_CASE("find in project from the palette shows the whole word under the "
                 drawn.end());
 }
 
+TEST_CASE("the find bar's rows: Tab, Shift+Tab and a click move between") {
+    editing_keys_test::Fixture f{"abc\n"};
+    f.typePalette("find_in_project");
+    f.key({Key::Text, '\n'});
+    ASSERT_NE(f.window.popup(), nullptr);
+    auto *bar = dynamic_cast<FindBar *>(f.window.popup()->content());
+    ASSERT_NE(bar, nullptr);
+    f.screen.mock_draw_3.nice();
+    f.screen.mock_cursorStyle_1.nice();
+    f.window.draw(f.screen); // Placed
+
+    f.key({Key::Text, 'a'});
+    f.key({Key::Tab, '\t'});
+    f.key({Key::Text, 'b'});
+    f.key({Key::Tab, '\t', Modifiers::Shift}); // Back, not an indent
+    f.key({Key::Text, 'c'});
+    EXPECT_EQ(bar->query(), "ac");
+    EXPECT_EQ(bar->second(), "b");
+    // The terminal's and the browser's Shift+Tab
+    f.key({Key::KeyCombination, '\t', Modifiers::Shift});
+    f.key({Key::KeyCombination, '\t', Modifiers::Shift});
+    f.key({Key::Text, 'x'});
+    EXPECT_EQ(bar->query(), "acx");
+
+    // A click on the second row's field, then on the first's
+    f.window.mouseDown(static_cast<int>(bar->x() + 10),
+                       static_cast<int>(bar->y() + 1));
+    f.key({Key::Text, 'd'});
+    EXPECT_EQ(bar->second(), "bd");
+    f.window.mouseDown(static_cast<int>(bar->x()),
+                       static_cast<int>(bar->y()));
+    f.key({Key::Text, 'e'});
+    EXPECT_EQ(bar->query(), "eacx"); // Where it was clicked: the start
+    f.key({Key::Escape});
+}
+
 TEST_CASE("Ctrl+F starts with the word under the cursor, vim's / empty") {
     editing_keys_test::Fixture f{"call draw_line(x);\n"};
     f.editor.cursor(Cursor{f.editor.buffer(), 7, 0});
