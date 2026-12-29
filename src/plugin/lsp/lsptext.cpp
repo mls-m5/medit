@@ -342,4 +342,119 @@ ICompletionSource::CompletionItem completionItem(const nlohmann::json &item) {
     return ret;
 }
 
+std::vector<CodeAction> codeActions(const nlohmann::json &result) {
+    auto ret = std::vector<CodeAction>{};
+    if (!result.is_array()) {
+        return ret;
+    }
+    for (auto &item : result) {
+        if (!item.is_object()) {
+            continue;
+        }
+        auto action = CodeAction{};
+        action.title = stringMember(item, "title");
+        if (auto command = item.find("command");
+            command != item.end() && command->is_string()) {
+            action.command = item; // A bare Command
+        }
+        else {
+            action.kind = stringMember(item, "kind");
+            if (auto preferred = item.find("isPreferred");
+                preferred != item.end() && preferred->is_boolean()) {
+                action.preferred = preferred->get<bool>();
+            }
+            if (auto edit = item.find("edit");
+                edit != item.end() && edit->is_object()) {
+                action.edit = *edit;
+            }
+            if (auto command = item.find("command");
+                command != item.end() && command->is_object()) {
+                action.command = *command;
+            }
+        }
+        if (action.title.empty() ||
+            (action.edit.is_null() && action.command.is_null())) {
+            continue;
+        }
+        ret.push_back(std::move(action));
+    }
+    auto rank = [](const CodeAction &action) {
+        return action.preferred                      ? 0
+               : action.kind.starts_with("quickfix") ? 1
+                                                     : 2;
+    };
+    std::stable_sort(ret.begin(), ret.end(), [&](auto &a, auto &b) {
+        return rank(a) < rank(b);
+    });
+    return ret;
+}
+
+Changes workspaceChanges(
+    const nlohmann::json &edit,
+    const std::function<std::filesystem::path(const std::string &)> &file) {
+    auto ret = Changes{};
+    if (!edit.is_object()) {
+        return ret;
+    }
+    auto add = [&](const std::string &uri, const nlohmann::json &edits) {
+        if (!edits.is_array()) {
+            return;
+        }
+        auto &changes = ret[file(uri)];
+        for (auto &textEdit : edits) {
+            if (!textEdit.is_object() || !textEdit.contains("range")) {
+                continue;
+            }
+            auto range = lspRange(textEdit["range"]);
+            if (!range) {
+                continue;
+            }
+            changes.changes.push_back({
+                .begin = range->begin,
+                .end = range->end,
+                .newText = stringMember(textEdit, "newText"),
+            });
+        }
+    };
+    if (auto changes = edit.find("changes");
+        changes != edit.end() && changes->is_object()) {
+        for (auto &[uri, edits] : changes->items()) {
+            add(uri, edits);
+        }
+    }
+    if (auto documentChanges = edit.find("documentChanges");
+        documentChanges != edit.end() && documentChanges->is_array()) {
+        for (auto &change : *documentChanges) {
+            // A TextDocumentEdit; CreateFile, RenameFile and DeleteFile
+            // have a "kind" instead
+            if (!change.is_object() || change.contains("kind")) {
+                continue;
+            }
+            auto document = change.find("textDocument");
+            if (document == change.end() || !document->is_object()) {
+                continue;
+            }
+            add(stringMember(*document, "uri"),
+                change.value("edits", nlohmann::json::array()));
+        }
+    }
+    return ret;
+}
+
+nlohmann::json lspDiagnostic(const Diagnostics::Diagnostic &diagnostic) {
+    auto position = [](Position at) {
+        return nlohmann::json{{"line", at.y()}, {"character", at.x()}};
+    };
+    const auto severity = diagnostic.type == DiagnosticType::Error     ? 1
+                          : diagnostic.type == DiagnosticType::Warning ? 2
+                                                                       : 3;
+    return {
+        {"range",
+         {{"start", position(diagnostic.range.begin)},
+          {"end", position(diagnostic.range.end)}}},
+        {"severity", severity},
+        {"message", diagnostic.message},
+    };
+}
+
 } // namespace lsptext

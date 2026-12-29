@@ -113,6 +113,59 @@ TEST_CASE("an item of its label alone, of an unknown kind") {
     EXPECT_EQ(item.kind, "");
 }
 
+TEST_CASE("code actions: the preferred first, then quick fixes") {
+    auto actions = codeActions(nlohmann::json::parse(R"([
+        {"title": "Extract to variable", "kind": "refactor.extract",
+         "command": {"title": "x", "command": "clangd.applyTweak",
+                     "arguments": [1]}},
+        {"title": "add ';'", "kind": "quickfix",
+         "edit": {"changes": {}}},
+        {"title": "change '.' to '->'", "kind": "quickfix",
+         "isPreferred": true, "edit": {"changes": {}}},
+        {"title": "a bare command", "command": "clangd.applyFix"},
+        {"title": "nothing to do", "kind": "quickfix"}
+    ])"));
+    EXPECT_EQ(actions.size(), 4);
+    EXPECT_EQ(actions.at(0).title, "change '.' to '->'");
+    EXPECT_EQ(actions.at(1).title, "add ';'");
+    EXPECT_EQ(actions.at(2).title, "Extract to variable");
+    EXPECT_TRUE(actions.at(2).command.is_object());
+    EXPECT_EQ(actions.at(3).command["command"].get<std::string>(),
+              "clangd.applyFix");
+}
+
+TEST_CASE("a workspace edit's changes, also as document changes") {
+    auto edit = nlohmann::json::parse(R"({
+        "changes": {"file:///a.cpp": [{"newText": "->",
+            "range": {"start": {"line": 11, "character": 5},
+                      "end": {"line": 11, "character": 6}}}]},
+        "documentChanges": [
+            {"textDocument": {"uri": "file:///b.cpp", "version": 2},
+             "edits": [{"newText": "x", "range": {
+                 "start": {"line": 0, "character": 0},
+                 "end": {"line": 0, "character": 1}}}]},
+            {"kind": "create", "uri": "file:///c.cpp"}]})");
+    auto changes = workspaceChanges(edit, [](const std::string &uri) {
+        return std::filesystem::path{uri.substr(7)};
+    });
+    EXPECT_EQ(changes.changes.size(), 2);
+    EXPECT_EQ(changes["/a.cpp"].changes.size(), 1);
+    EXPECT_EQ(changes["/a.cpp"].changes.at(0).newText, "->");
+    EXPECT_EQ(changes["/a.cpp"].changes.at(0).begin, (Position{5, 11}));
+    EXPECT_EQ(changes["/b.cpp"].changes.at(0).end, (Position{1, 0}));
+}
+
+TEST_CASE("a diagnostic goes back to the server as it came") {
+    auto json = lspDiagnostic({.type = DiagnosticType::Warning,
+                               .source = "clangd",
+                               .message = "m",
+                               .range = {{5, 11}, {6, 11}}});
+    EXPECT_EQ(json["range"]["start"]["character"].get<int>(), 5);
+    EXPECT_EQ(json["range"]["end"]["line"].get<int>(), 11);
+    EXPECT_EQ(json["severity"].get<int>(), 2);
+    EXPECT_EQ(json["message"].get<std::string>(), "m");
+}
+
 TEST_SUIT_END
 
 } // namespace lsptext_test

@@ -69,7 +69,7 @@ void Changes::sort() {
     }
 }
 
-void Changes::apply(IEnvironment &env) {
+void Changes::apply(IEnvironment &env, bool save) {
     // Handle open buffers
 
     auto &core = env.core();
@@ -85,7 +85,9 @@ void Changes::apply(IEnvironment &env) {
                 c.apply(*buffer);
             }
             it = changes.erase(it);
-            buffer->save();
+            if (save) {
+                buffer->save();
+            }
         }
         else {
             ++it;
@@ -104,7 +106,9 @@ void Changes::apply(IEnvironment &env) {
             c.apply(*buffer);
         }
 
-        buffer->save();
+        if (save) {
+            buffer->save();
+        }
 
         // TODO: Make handling update highlighting be handled by some other
         // class than mainwindow

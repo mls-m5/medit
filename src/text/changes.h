@@ -35,6 +35,7 @@ struct Changes {
 
     /// Apply changes
     /// Also "consumes" the changes so when they are applied none is
-    /// left on the object
-    void apply(IEnvironment &env);
+    /// left on the object. With `save`, the changed files are saved (as
+    /// renaming does); without, they are left changed (a fix).
+    void apply(IEnvironment &env, bool save = true);
 };

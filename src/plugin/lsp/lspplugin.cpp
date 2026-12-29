@@ -132,6 +132,12 @@ void addCapabilities(nlohmann::json &params) {
     text["definition"]["linkSupport"] = false;
     // clangd's: an item may replace text before the word (`.` to `->`)
     text["completion"]["editsNearCursor"] = true;
+    // Fixes as CodeActions with their edits (else only commands)
+    text["codeAction"]["codeActionLiteralSupport"]["codeActionKind"]
+        ["valueSet"] = {"", "quickfix", "refactor", "source"};
+    // Refactorings come as commands, then as workspace/applyEdit
+    capabilities["workspace"]["applyEdit"] = true;
+    capabilities["workspace"]["workspaceEdit"]["documentChanges"] = true;
     text["semanticTokens"]["requests"]["full"] = true;
     text["semanticTokens"]["formats"] = {"relative"};
     text["semanticTokens"]["tokenTypes"] = {
@@ -329,6 +335,28 @@ LspPlugin::Instance::Instance(LspConfiguration c, LspPlugin *parent)
         log(Channel::lsp) << params.message;
     }});
 
+    // The edit of a refactoring chosen in code_actions (its command makes
+    // the server ask for it), made as the user who chose it
+    client->onRequest(
+        "workspace/applyEdit",
+        [parent](const nlohmann::json &params,
+                 lsp::LspClient::RespondT respond) {
+            parent->_core->context().guiQueue().addTask(
+                [parent, params, respond] {
+                    auto env = parent->_actionEnv.lock();
+                    if (!env) {
+                        respond({{"applied", false}});
+                        return;
+                    }
+                    auto changes = workspaceChanges(
+                        params.value("edit", nlohmann::json{}),
+                        [](const std::string &uri) { return uriToPath(uri); });
+                    changes.apply(*env, false);
+                    env->core().files().updateHighlighting();
+                    respond({{"applied", true}});
+                });
+        });
+
     client->callback([](auto j) {
         std::cerr << "Unhandled callback\n";
         std::cerr << std::setw(4) << j << "\n";
@@ -461,6 +489,12 @@ void LspPlugin::registerPlugin(CoreEnvironment &core, Plugins &plugins) {
         "format_document",
         [lsp = lsp.get()](std::shared_ptr<IEnvironment> env) {
             lsp->formatDocument(env);
+        },
+        lsp.get());
+    StandardCommands::get().addCommand(
+        "code_actions",
+        [lsp = lsp.get()](std::shared_ptr<IEnvironment> env) {
+            lsp->codeActions(env);
         },
         lsp.get());
 
@@ -611,6 +645,138 @@ void LspPlugin::signatureHelp(std::shared_ptr<IEnvironment> env) {
             });
         },
         [](const nlohmann::json) {});
+}
+
+void LspPlugin::codeActions(std::shared_ptr<IEnvironment> env) {
+    auto &editor = env->editor();
+    auto *i = instance(editor.path());
+    if (!i) {
+        env->statusMessage(FString{"no language server for this file"});
+        return;
+    }
+    if (!i->capabilities.contains("codeActionProvider")) {
+        env->statusMessage(FString{"the language server has no fixes"});
+        return;
+    }
+    updateBuffer(editor.buffer());
+
+    // The selection, or the cursor; with the server's diagnostics on those
+    // lines, by which it finds its fixes
+    auto begin = editor.cursor().pos();
+    auto end = begin;
+    if (editor.selectionAnchor()) {
+        auto selection = editor.selection();
+        begin = selection.begin().pos();
+        end = selection.end().pos();
+    }
+    auto diagnostics = nlohmann::json::array();
+    for (auto &diagnostic : editor.buffer().diagnostics().list()) {
+        if (diagnostic.source == i->config.name &&
+            diagnostic.range.begin.y() <= end.y() &&
+            diagnostic.range.end.y() >= begin.y()) {
+            diagnostics.push_back(lspDiagnostic(diagnostic));
+        }
+    }
+    auto position = [](::Position at) {
+        return nlohmann::json{{"line", at.y()}, {"character", at.x()}};
+    };
+    auto params = nlohmann::json{
+        {"textDocument", {{"uri", pathToUri(editor.path())}}},
+        {"range", {{"start", position(begin)}, {"end", position(end)}}},
+        {"context", {{"diagnostics", diagnostics}}},
+    };
+    i->client->request(
+        "textDocument/codeAction",
+        params,
+        [this, env, alive = std::weak_ptr{_alive}](
+            const nlohmann::json &message) {
+            auto actions =
+                lsptext::codeActions(message.value("result", nlohmann::json{}));
+            env->context().guiQueue().addTask([this, env, alive, actions] {
+                if (alive.expired()) {
+                    return;
+                }
+                if (actions.empty()) {
+                    env->statusMessage(FString{"no fixes here"});
+                    return;
+                }
+                env->mainWindow().showChoice(
+                    FString{"Fixes"},
+                    [actions] {
+                        auto rows = std::vector<QuickListItem>{};
+                        for (size_t i = 0; i < actions.size(); ++i) {
+                            auto &action = actions[i];
+                            auto kind = action.kind.empty()
+                                            ? std::string{}
+                                            : action.kind.substr(
+                                                  0, action.kind.find('.'));
+                            rows.push_back({
+                                .text = FString{action.title},
+                                .value = std::to_string(i),
+                                .hint = FString{(action.preferred ? "★ " : "") +
+                                                    kind,
+                                                Palette::comment},
+                            });
+                        }
+                        return rows;
+                    },
+                    [this, env, alive, actions](std::string chosen) {
+                        if (alive.expired()) {
+                            return;
+                        }
+                        const auto index = std::stoul(chosen);
+                        if (index >= actions.size()) {
+                            return;
+                        }
+                        applyCodeAction(env, actions[index]);
+                    });
+            });
+        },
+        [env](const nlohmann::json) {
+            env->context().guiQueue().addTask([env] {
+                env->statusMessage(
+                    FString{"the language server could not give fixes",
+                            Palette::error});
+            });
+        });
+}
+
+void LspPlugin::applyCodeAction(std::shared_ptr<IEnvironment> env,
+                                const lsptext::CodeAction &action) {
+    if (!action.edit.is_null()) {
+        auto changes = workspaceChanges(
+            action.edit, [](const std::string &uri) { return uriToPath(uri); });
+        changes.apply(*env, false);
+        env->core().files().updateHighlighting();
+    }
+    if (action.command.is_object()) {
+        auto *i = instance(env->editor().path());
+        if (!i) {
+            return;
+        }
+        // The server makes the edit itself (workspace/applyEdit)
+        _actionEnv = env;
+        auto params = nlohmann::json{
+            {"command", stringMember(action.command, "command")},
+        };
+        if (auto arguments = action.command.find("arguments");
+            arguments != action.command.end()) {
+            params["arguments"] = *arguments;
+        }
+        i->client->request(
+            "workspace/executeCommand",
+            params,
+            [](const nlohmann::json &) {},
+            [env](const nlohmann::json error) {
+                const auto text = error.is_object()
+                                      ? stringMember(error, "message")
+                                      : std::string{};
+                env->context().guiQueue().addTask([env, text] {
+                    env->statusMessage(
+                        FString{"the fix failed: " + text, Palette::error});
+                });
+            });
+    }
 }
 
 void LspPlugin::formatDocument(std::shared_ptr<IEnvironment> env) {

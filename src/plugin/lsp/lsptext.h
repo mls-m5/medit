@@ -5,8 +5,12 @@
 
 #include "completion/icompletionsource.h"
 #include "nlohmann/json.hpp"
+#include "text/changes.h"
+#include "text/diagnostics.h"
 #include "text/fstring.h"
 #include <cstddef>
+#include <filesystem>
+#include <functional>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -58,5 +62,31 @@ std::optional<ICompletionSource::TextEdit::Range> lspRange(
 /// label; snippet fields removed), the kind, and the additional edits (an
 /// #include added is said in the description, "+<vector>")
 ICompletionSource::CompletionItem completionItem(const nlohmann::json &item);
+
+/// A fix or refactoring a server offers (a CodeAction, or a bare Command)
+struct CodeAction {
+    std::string title;
+    std::string kind; ///< "quickfix", "refactor.extract"... or empty
+    bool preferred = false;
+    nlohmann::json edit; ///< A WorkspaceEdit, or null
+    nlohmann::json
+        command; ///< A Command ({title, command, arguments}), or null
+};
+
+/// textDocument/codeAction's answer: the preferred first, then the quick
+/// fixes, then the rest, each group in the server's order. Those without
+/// an edit or a command are left out.
+std::vector<CodeAction> codeActions(const nlohmann::json &result);
+
+/// A WorkspaceEdit's text edits (`changes`, or `documentChanges`' text
+/// document edits; creating, renaming and deleting files are left out), for
+/// the files `file` names from their URIs
+Changes workspaceChanges(
+    const nlohmann::json &edit,
+    const std::function<std::filesystem::path(const std::string &)> &file);
+
+/// One of medit's diagnostics as an LSP Diagnostic (for a code action's
+/// context, by which clangd finds its fixes)
+nlohmann::json lspDiagnostic(const Diagnostics::Diagnostic &diagnostic);
 
 } // namespace lsptext

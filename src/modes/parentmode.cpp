@@ -16,6 +16,10 @@ std::shared_ptr<IMode> createParentMode() {
     };
     auto map = KeyMap{{
         named(KeyEvent{Key::F1}, sc.f("hover"), "hover"),
+        // The language server's fixes and refactorings at the cursor
+        named(KeyEvent{Key::KeyCombination, '\n', Modifiers::Alt},
+              sc.f("code_actions"),
+              "code_actions"),
         named(KeyEvent{Key::F2}, sc.f("goto_definition"), "goto_definition"),
         named(KeyEvent{Key::F4}, sc.switch_header, "switch_header"),
         named(KeyEvent{Key::F5}, sc.debug_run, "debug_run"),

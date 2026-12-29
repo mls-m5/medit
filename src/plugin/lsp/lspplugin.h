@@ -2,6 +2,7 @@
 #include "completion/icompletionsource.h"
 #include "core/coreenvironment.h"
 #include "lspconfiguration.h"
+#include "lsptext.h"
 #include "navigation/inavigation.h"
 #include "nlohmann/json.hpp"
 #include "script/ienvironment.h"
@@ -62,6 +63,15 @@ public:
     /// The server's formatting of the whole file (format_document), as one
     /// change that can be undone
     void formatDocument(std::shared_ptr<IEnvironment> env);
+
+    /// The server's fixes and refactorings at the cursor (code_actions,
+    /// Alt+Enter), in a list to choose one from
+    void codeActions(std::shared_ptr<IEnvironment> env);
+
+    /// Makes a code action: its edit, then its command (the server then
+    /// asks for its edit with workspace/applyEdit)
+    void applyCodeAction(std::shared_ptr<IEnvironment> env,
+                         const lsptext::CodeAction &action);
 
     static void registerPlugin(CoreEnvironment &core, Plugins &);
 
@@ -134,6 +144,10 @@ private:
     std::unordered_set<std::string> _semanticColoured;
     /// Gone with the plugin, for the timers' callbacks
     std::shared_ptr<int> _alive = std::make_shared<int>();
+    /// Who chose the last code action with a command: the server's
+    /// workspace/applyEdit for it is made as that user (with the files that
+    /// user may change)
+    std::weak_ptr<IEnvironment> _actionEnv;
 
     void requestSemanticsToken(std::shared_ptr<Buffer> buffer,
                                Instance &instance);

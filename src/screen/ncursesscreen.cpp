@@ -358,6 +358,9 @@ Event NCursesScreen::getInput() {
         wint_t next = 0;
         const auto nextResult = get_wch(&next);
         ::timeout(10);
+        if (nextResult == OK && (next == '\n' || next == '\r')) {
+            return KeyEvent{Key::KeyCombination, '\n', Modifiers::Alt};
+        }
         if (nextResult == OK && next < 128 &&
             std::isalnum(static_cast<int>(next))) {
             return KeyEvent{

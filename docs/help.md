@@ -32,8 +32,9 @@ medit's shortcuts work in both modes.
 - Ctrl+7: comment lines. Ctrl+L: toggle a `- [ ]` checkbox.
 - Ctrl+Space: complete. Ctrl+R: rename (with a language server).
 - With a language server: F1 shows what is under the cursor, typing a
-  call shows its signature (Esc hides them), and "format document" in the
-  palette formats the file.
+  call shows its signature (Esc hides them), Alt+Enter lists the fixes and
+  refactorings at the cursor, and "format document" in the palette formats
+  the file.
 
 ## Search
 

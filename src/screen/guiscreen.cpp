@@ -773,6 +773,13 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
 
             keyEvent.modifiers = getModState(mod);
 
+            // Alt+Enter (the fixes): as the browser gives it, not a new
+            // line
+            if (keyEvent.key == Key::Text && keyEvent.symbol == '\n' &&
+                keyEvent.modifiers == Modifiers::Alt) {
+                keyEvent = KeyEvent{Key::KeyCombination, '\n', Modifiers::Alt};
+            }
+
             // Sometimes the alt-tab (switching windows) goes through to the
             // window. This is to ignore that event
             // This the logic needs to be more advanced than this though
