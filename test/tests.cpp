@@ -28,6 +28,7 @@
 #include "keysettings_test.cpp"
 #include "linemerge_test.cpp"
 #include "lspclientsend_test.cpp"
+#include "lsptext_test.cpp"
 #include "matsprakhighlighting_test.cpp"
 #include "meditlog_test.cpp"
 #include "pagediagnostics_test.cpp"

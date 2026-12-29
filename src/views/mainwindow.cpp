@@ -39,6 +39,7 @@
 #include "text/annotations.h"
 #include "text/cursorops.h"
 #include "text/cursorrangeops.h"
+#include "text/displaycolumns.h"
 #include "text/filelocation.h"
 #include "text/fstring.h"
 #include "text/fstringview.h"
@@ -1560,13 +1561,18 @@ bool MainWindow::keyPress(std::shared_ptr<IEnvironment> env) {
         }
         return true; // Nothing behind a popup gets keys.
     }
-    if (_info.kind != InfoKind::None) {
-        if (env->key() == KeyEvent{Key::Escape}) {
+    // The note at the cursor takes no keys: Escape hides it and still goes
+    // on (it also leaves insert mode or closes the completion), a hover goes
+    // with any key, also one asked for and not yet come
+    auto hidNote = false;
+    if (_info.kind != InfoKind::None || _info.pending != InfoKind::None) {
+        hidNote = _info.kind != InfoKind::None;
+        if (env->key() == KeyEvent{Key::Escape} ||
+            _info.kind == InfoKind::Hover || _info.pending == InfoKind::Hover) {
             hideInfo();
-            return true;
         }
-        if (_info.kind == InfoKind::Hover) {
-            hideInfo();
+        else {
+            hidNote = false;
         }
     }
     if (_resizingPanels) {
@@ -1662,7 +1668,7 @@ bool MainWindow::keyPress(std::shared_ptr<IEnvironment> env) {
     // pending, or human mode without a selection) hides the console and goes
     // back to the editor. Not the Escape that leaves insert or visual mode.
     auto escapes = false;
-    if (env->key() == KeyEvent{Key::Escape}) {
+    if (env->key() == KeyEvent{Key::Escape} && !hidNote) {
         if (auto *editor = dynamic_cast<Editor *>(_inputFocus)) {
             const auto mode = editor->mode().name();
             escapes = (mode == "normal" &&
@@ -2955,20 +2961,49 @@ void MainWindow::completeOnTrigger(const KeyEvent &key) {
     }
 }
 
-void MainWindow::showInfo(InfoKind kind, std::vector<FString> lines) {
-    auto *editor = currentEditor();
+size_t MainWindow::requestInfo(InfoKind kind) {
+    ++_info.ticket;
+    _info.pending = kind;
+    if (auto *editor = currentEditor()) {
+        _info.editor = editor->weak_from_this();
+        _info.buffer = &editor->buffer();
+        _info.requestedAt = editor->cursor().pos();
+    }
+    return _info.ticket;
+}
+
+Editor *MainWindow::infoEditor() {
+    auto editor = _info.editor.lock();
+    auto *current = currentEditor();
+    if (!editor || editor.get() != current ||
+        &current->buffer() != _info.buffer) {
+        return nullptr;
+    }
+    return current;
+}
+
+void MainWindow::showInfo(InfoKind kind,
+                          std::vector<FString> lines,
+                          size_t ticket) {
+    if (ticket != _info.ticket) {
+        return; // Hidden or asked again meanwhile
+    }
+    _info.pending = InfoKind::None;
+    // Not over another editor or file than the one it was asked in
+    auto *editor = infoEditor();
     if (!editor || lines.empty() || kind == InfoKind::None) {
         hideInfo();
         return;
     }
     _info.kind = kind;
     _info.lines = std::move(lines);
-    _info.anchor = editor->cursor().pos();
+    _info.anchor = _info.requestedAt;
     triggerRedraw();
 }
 
 void MainWindow::hideInfo() {
     ++_info.ticket;
+    _info.pending = InfoKind::None;
     if (_info.kind != InfoKind::None) {
         _info.kind = InfoKind::None;
         _info.lines.clear();
@@ -2998,22 +3033,38 @@ void MainWindow::signatureOnTyping(const KeyEvent &key) {
 }
 
 void MainWindow::drawInfo(IScreen &screen) {
-    auto *editor = currentEditor();
-    if (_info.kind == InfoKind::None || !editor || _info.lines.empty() ||
-        editor->width() < 12) {
+    if (_info.kind == InfoKind::None || _info.lines.empty()) {
         return;
     }
-    // Framed, at most 10 rows of text and as wide as the editor allows;
-    // above the cursor's row if there is room, else below it
-    const auto rows = std::min<size_t>(_info.lines.size(), 10);
-    auto inner = size_t{0};
-    for (size_t i = 0; i < rows; ++i) {
-        inner = std::max(inner, _info.lines[i].size());
+    // Only over the editor and file it was asked in (another may have the
+    // focus now: the palette, another split)
+    auto *editor = infoEditor();
+    if (!editor || editor->width() < 12) {
+        return;
     }
-    inner = std::min(inner + 2, editor->width() - 2);
+    // Framed, at most 10 rows of text (and what fits in the editor beside
+    // the cursor's row) and as wide as the editor allows; above the cursor's
+    // row if there is room, else below it. Measured in columns: a wide
+    // character takes two.
     const auto at = editor->screenPositionFromCursor(_info.anchor);
     const auto top = editor->bufferView().y();
-    auto y = at.y() >= top + rows + 2 ? at.y() - rows - 2 : at.y() + 1;
+    const auto bottom = top + editor->bufferView().height();
+    if (at.y() < top || at.y() >= bottom) {
+        return; // Scrolled out of view
+    }
+    const auto roomAbove = at.y() - top;
+    const auto roomBelow = bottom - at.y() - 1;
+    const auto room = std::max(roomAbove, roomBelow);
+    if (room < 3) {
+        return;
+    }
+    const auto rows = std::min<size_t>({_info.lines.size(), 10, room - 2});
+    auto inner = size_t{0};
+    for (size_t i = 0; i < rows; ++i) {
+        inner = std::max(inner, textColumns(_info.lines[i]));
+    }
+    inner = std::min(inner + 2, editor->width() - 2);
+    auto y = roomAbove >= rows + 2 ? at.y() - rows - 2 : at.y() + 1;
     auto x = std::max(at.x(), editor->x());
     if (x + inner + 2 > editor->x() + editor->width()) {
         x = editor->x() + editor->width() - inner - 2;
@@ -3033,9 +3084,9 @@ void MainWindow::drawInfo(IScreen &screen) {
     const auto side = FString{ascii ? "|" : "│", Palette::lineNumbers};
     for (size_t i = 0; i < rows; ++i) {
         auto text = FString{" ", Palette::standard};
-        text += FString{_info.lines[i].substr(0, inner - 2)};
-        if (text.size() < inner) {
-            text += FString{inner - text.size(), FChar{' ', Palette::standard}};
+        text += visibleColumns(_info.lines[i], 0, inner - 2);
+        if (const auto columns = textColumns(text); columns < inner) {
+            text += FString{inner - columns, FChar{' ', Palette::standard}};
         }
         screen.draw(x, y + 1 + i, side);
         screen.draw(x + 1, y + 1 + i, text);

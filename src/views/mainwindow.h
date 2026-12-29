@@ -568,13 +568,18 @@ struct MainWindow : public Window {
     /// no keys: Escape hides it, a hover also goes with the next key, and a
     /// signature is asked for again as the call is typed (the command
     /// signature_help, see signatureOnTyping).
-    void showInfo(InfoKind kind, std::vector<FString> lines);
+    ///
+    /// requestInfo() when it is asked for: the note is then shown with the
+    /// ticket it gives, only if nothing hid it or asked again meanwhile, and
+    /// at the cursor's place then, in that editor.
+    [[nodiscard]] size_t requestInfo(InfoKind kind);
+    void showInfo(InfoKind kind, std::vector<FString> lines, size_t ticket);
     void hideInfo();
     InfoKind infoKind() const {
         return _info.kind;
     }
-    /// Changes when the note is hidden: an answer that comes later is shown
-    /// only if the ticket is still the one when it was asked for
+    /// Changes when the note is hidden or asked for again: an answer is for
+    /// the note only while it is the one requestInfo gave
     size_t infoTicket() const {
         return _info.ticket;
     }
@@ -587,11 +592,21 @@ private:
 
     void drawInfo(IScreen &screen);
 
+    /// The editor the note was asked in, if it is still the current one and
+    /// shows the same file
+    Editor *infoEditor();
+
     struct Info {
         InfoKind kind = InfoKind::None;
+        /// Asked for, not yet answered
+        InfoKind pending = InfoKind::None;
         std::vector<FString> lines;
         Position anchor; ///< In the buffer: where it was asked for
         size_t ticket = 0;
+        /// Where the last request was made
+        std::weak_ptr<Editor> editor;
+        const Buffer *buffer = nullptr; ///< Only compared, never used
+        Position requestedAt;
     } _info;
 
 public:

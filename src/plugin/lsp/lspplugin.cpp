@@ -13,12 +13,14 @@
 #include "lsp/requests.h"
 #include "lsp/servernotifications.h"
 #include "lspconfiguration.h"
+#include "lsptext.h"
 #include "script/ienvironment.h"
 #include "script/searchresults.h"
 #include "script/standardcommands.h"
 #include "syntax/palette.h"
 #include "text/changes.h"
 #include "text/cursorrangeops.h"
+#include "text/displaycolumns.h"
 #include "text/utf8caseconversion.h"
 #include "views/editor.h"
 #include "views/mainwindow.h"
@@ -36,6 +38,8 @@
 #include <tuple>
 
 // TODO: Tidy up this file
+
+using namespace lsptext;
 
 namespace {
 
@@ -223,144 +227,6 @@ std::string withoutSnippetFields(std::string_view snippet) {
         ret.push_back(c);
     }
     return ret;
-}
-
-std::string stringMember(const nlohmann::json &json, const char *name) {
-    if (auto it = json.find(name); it != json.end() && it->is_string()) {
-        return it->get<std::string>();
-    }
-    return {};
-}
-
-/// Hover contents (MarkupContent, a MarkedString or a list of them) as text
-std::string markupText(const nlohmann::json &contents) {
-    if (contents.is_string()) {
-        return contents.get<std::string>();
-    }
-    if (contents.is_array()) {
-        auto ret = std::string{};
-        for (auto &part : contents) {
-            if (!ret.empty()) {
-                ret += "\n\n";
-            }
-            ret += markupText(part);
-        }
-        return ret;
-    }
-    if (contents.is_object()) {
-        auto value = stringMember(contents, "value");
-        if (contents.contains("language")) {
-            return "```\n" + value + "\n```"; // A MarkedString: code
-        }
-        return value;
-    }
-    return {};
-}
-
-/// Markdown as the lines of a note: code blocks as they are, the text
-/// between them wrapped to `width` and dimmed, one blank line at most
-std::vector<FString> markdownLines(std::string_view markdown, size_t width) {
-    auto ret = std::vector<FString>{};
-    auto code = false;
-    auto blank = false;
-    auto add = [&](std::string text, FormatType format) {
-        if (text.empty()) {
-            blank = !ret.empty();
-            return;
-        }
-        if (blank) {
-            ret.emplace_back();
-            blank = false;
-        }
-        ret.push_back(FString{text, format});
-    };
-    while (!markdown.empty()) {
-        const auto end = markdown.find('\n');
-        auto line = std::string{markdown.substr(0, end)};
-        markdown = end == std::string_view::npos ? std::string_view{}
-                                                 : markdown.substr(end + 1);
-        if (line.starts_with("```")) {
-            code = !code;
-            continue;
-        }
-        if (code) {
-            add(line, Palette::standard);
-            continue;
-        }
-        // Words to the width; `code` marks left as they are
-        auto rest = std::string_view{line};
-        auto current = std::string{};
-        while (!rest.empty()) {
-            const auto space = rest.find(' ');
-            const auto word = rest.substr(0, space);
-            rest = space == std::string_view::npos ? std::string_view{}
-                                                   : rest.substr(space + 1);
-            if (!current.empty() && current.size() + 1 + word.size() > width) {
-                add(current, Palette::comment);
-                current.clear();
-            }
-            if (!current.empty()) {
-                current += ' ';
-            }
-            current += word;
-        }
-        add(current, Palette::comment);
-    }
-    return ret;
-}
-
-/// The byte offset of an LSP position (line, character in UTF-32) in `text`
-size_t offsetOf(std::string_view text, size_t line, size_t character) {
-    auto offset = size_t{0};
-    for (size_t i = 0; i < line && offset < text.size(); ++i) {
-        const auto end = text.find('\n', offset);
-        offset = end == std::string_view::npos ? text.size() : end + 1;
-    }
-    for (size_t i = 0;
-         i < character && offset < text.size() && text[offset] != '\n';
-         ++i) {
-        ++offset;
-        while (offset < text.size() &&
-               (static_cast<unsigned char>(text[offset]) & 0xC0) == 0x80) {
-            ++offset; // The rest of the character's bytes
-        }
-    }
-    return offset;
-}
-
-/// `text` with a list of TextEdits applied (as textDocument/formatting
-/// gives them: not overlapping, positions in the original text)
-std::string applyEdits(std::string text, const nlohmann::json &edits) {
-    struct Edit {
-        size_t begin;
-        size_t end;
-        std::string newText;
-    };
-    auto list = std::vector<Edit>{};
-    for (auto &edit : edits) {
-        if (!edit.is_object() || !edit.contains("range")) {
-            continue;
-        }
-        auto &range = edit["range"];
-        auto position = [&](const char *name) {
-            auto &at = range[name];
-            return offsetOf(
-                text, at.value("line", 0), at.value("character", 0));
-        };
-        list.push_back({position("start"),
-                        position("end"),
-                        stringMember(edit, "newText")});
-    }
-    // From the end, so the offsets before stay right
-    std::stable_sort(list.begin(), list.end(), [](auto &a, auto &b) {
-        return a.begin > b.begin;
-    });
-    for (auto &edit : list) {
-        if (edit.begin <= edit.end && edit.end <= text.size()) {
-            text.replace(edit.begin, edit.end - edit.begin, edit.newText);
-        }
-    }
-    return text;
 }
 
 nlohmann::json positionParams(Editor &editor) {
@@ -657,7 +523,8 @@ void LspPlugin::hover(std::shared_ptr<IEnvironment> env) {
         return;
     }
     updateBuffer(editor.buffer());
-    const auto ticket = env->mainWindow().infoTicket();
+    const auto ticket =
+        env->mainWindow().requestInfo(MainWindow::InfoKind::Hover);
     const auto width =
         std::max<size_t>(20, std::min<size_t>(editor.width(), 84) - 6);
     i->client->request(
@@ -678,7 +545,8 @@ void LspPlugin::hover(std::shared_ptr<IEnvironment> env) {
                     env->statusMessage(FString{"nothing known about this"});
                     return;
                 }
-                window.showInfo(MainWindow::InfoKind::Hover, std::move(lines));
+                window.showInfo(
+                    MainWindow::InfoKind::Hover, std::move(lines), ticket);
             });
         },
         [](const nlohmann::json) {});
@@ -691,7 +559,8 @@ void LspPlugin::signatureHelp(std::shared_ptr<IEnvironment> env) {
         return;
     }
     updateBuffer(editor.buffer());
-    const auto ticket = env->mainWindow().infoTicket();
+    const auto ticket =
+        env->mainWindow().requestInfo(MainWindow::InfoKind::Signature);
     i->client->request(
         "textDocument/signatureHelp",
         positionParams(editor),
@@ -704,22 +573,33 @@ void LspPlugin::signatureHelp(std::shared_ptr<IEnvironment> env) {
             auto lines = std::vector<FString>{};
             if (signatures.is_array() && !signatures.empty()) {
                 const auto active = std::min<size_t>(
-                    result.value("activeSignature", 0), signatures.size() - 1);
-                auto &signature = signatures[active];
+                    std::max(numberMember(result, "activeSignature", 0), 0L),
+                    signatures.size() - 1);
+                const auto &signature = signatures[active];
                 const auto label = stringMember(signature, "label");
-                const auto parameter = signature.value(
-                    "activeParameter", result.value("activeParameter", -1));
-                auto parameters =
-                    signature.value("parameters", nlohmann::json::array());
-                // The active parameter: offsets in the label, or its text
+                const auto parameter =
+                    numberMember(signature,
+                                 "activeParameter",
+                                 numberMember(result, "activeParameter", -1));
+                auto parameters = nlohmann::json::array();
+                if (auto it = signature.find("parameters");
+                    it != signature.end() && it->is_array()) {
+                    parameters = *it;
+                }
+                // The active parameter: offsets in the label (in
+                // characters), or its text
                 auto begin = std::string::npos;
                 auto end = std::string::npos;
-                if (parameter >= 0 && parameters.is_array() &&
-                    static_cast<size_t>(parameter) < parameters.size()) {
-                    auto &name = parameters[parameter]["label"];
-                    if (name.is_array() && name.size() == 2) {
-                        begin = name[0].get<size_t>();
-                        end = name[1].get<size_t>();
+                if (parameter >= 0 &&
+                    static_cast<size_t>(parameter) < parameters.size() &&
+                    parameters[parameter].is_object() &&
+                    parameters[parameter].contains("label")) {
+                    const auto &name = parameters[parameter]["label"];
+                    if (name.is_array() && name.size() == 2 &&
+                        name[0].is_number_unsigned() &&
+                        name[1].is_number_unsigned()) {
+                        begin = byteOfCharacter(label, name[0].get<size_t>());
+                        end = byteOfCharacter(label, name[1].get<size_t>());
                     }
                     else if (name.is_string()) {
                         begin = label.find(name.get<std::string>());
@@ -745,7 +625,8 @@ void LspPlugin::signatureHelp(std::shared_ptr<IEnvironment> env) {
                                 Palette::comment};
                 }
                 lines.push_back(std::move(line));
-                if (signature.contains("documentation")) {
+                if (signature.is_object() &&
+                    signature.contains("documentation")) {
                     for (auto &doc : markdownLines(
                              markupText(signature["documentation"]), 76)) {
                         lines.push_back(std::move(doc));
@@ -763,7 +644,7 @@ void LspPlugin::signatureHelp(std::shared_ptr<IEnvironment> env) {
                     }
                     return;
                 }
-                window.showInfo(MainWindow::InfoKind::Signature, lines);
+                window.showInfo(MainWindow::InfoKind::Signature, lines, ticket);
             });
         },
         [](const nlohmann::json) {});
@@ -782,9 +663,25 @@ void LspPlugin::formatDocument(std::shared_ptr<IEnvironment> env) {
     updateBuffer(editor.buffer());
     auto buffer = editor.buffer().shared_from_this();
     const auto revision = buffer->history().revision();
+    // The project's tab width, and tabs if the file is indented with them
+    const auto tabWidth = env->core().project().settings().tabWidth;
+    auto tabs = false;
+    for (auto &line : buffer->lines()) {
+        if (!line.empty()) {
+            if (line.front().c == '\t') {
+                tabs = true;
+                break;
+            }
+            if (line.front().c == ' ') {
+                break;
+            }
+        }
+    }
     auto params = nlohmann::json{
         {"textDocument", {{"uri", pathToUri(editor.path())}}},
-        {"options", {{"tabSize", 4}, {"insertSpaces", true}}},
+        {"options",
+         {{"tabSize", tabWidth ? tabWidth : defaultTabWidth},
+          {"insertSpaces", !tabs}}},
     };
     i->client->request(
         "textDocument/formatting",

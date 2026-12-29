@@ -28,6 +28,7 @@ target_sources(
     PRIVATE
     lsp/lspplugin.cpp
     lsp/lspconfiguration.cpp
+    lsp/lsptext.cpp
     )
 
 if (ENABLE_LEGACY_CLANG_PLUGIN)
