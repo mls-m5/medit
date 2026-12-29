@@ -1,7 +1,7 @@
 # Agent instructions for medit
 
 - Work on a separate feature branch based on `main` for each change. Keep changes small and coherent; leave each branch for review before merging. Preserve existing local edits, untracked files, and dirty submodules. Inspect `git status` before editing and before committing; stage only files belonging to the task.
-- Commit as the responsible human operator. For the current operator, use `Mattias Larsson Sköld <mattias.l.sk@gmail.com>` as both author and committer. Do not add AI co-author trailers. Set the identity per commit command; do not alter global Git configuration or rewrite history without explicit approval.
+- Commit as the responsible human operator. For the current operator, use `Mattias Lasersköld <mattias.l.sk@gmail.com>` as both author and committer. Do not add AI co-author trailers. Set the identity per commit command; do not alter global Git configuration or rewrite history without explicit approval.
 - Do not push, force-update remotes, or change hosted services without separate authorization. Report exactly what was built or tested and what could not be verified.
 - Obtain explicit operator approval before changing any performance-sensitive code. If unsure whether code is performance-sensitive, ask before changing it.
 - Reuse existing editor abstractions before creating new implementations. Editor logic belongs in the shared model/views; screen backends implement `IScreen` and translate input into medit `Event` types. Keep CLI and GUI behavior in mind when changing shared code.
