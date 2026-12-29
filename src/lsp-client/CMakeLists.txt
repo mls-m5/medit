@@ -3,7 +3,10 @@ cmake_minimum_required(VERSION 3.23)
 project(clangd-client LANGUAGES CXX)
 
 add_subdirectory(lib)
-add_subdirectory(tests)
+if (NOT EMSCRIPTEN)
+    # The test client starts clangd
+    add_subdirectory(tests)
+endif()
 
 add_library(
     lsp-client

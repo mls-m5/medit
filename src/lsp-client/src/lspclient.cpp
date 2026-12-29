@@ -1,15 +1,41 @@
 #include "lsp/lspclient.h"
 #include <sstream>
 
+#ifndef __EMSCRIPTEN__
 lsp::LspClient::LspClient(std::string command, Connection::ErrorFunctionT error)
-    : _connection{command,
-                  [this](auto &in) { inputThread(in); },
-                  [this]() {
-                      if (_unexpectedExitCallback) {
-                          _unexpectedExitCallback();
-                      }
-                  },
-                  std::move(error)} {}
+    : _connection{std::make_unique<Connection>(
+          command,
+          [this](auto &in) { inputThread(in); },
+          [this]() {
+              if (_unexpectedExitCallback) {
+                  _unexpectedExitCallback();
+              }
+          },
+          std::move(error))} {}
+#endif
+
+lsp::LspClient::LspClient(SendFunctionT send)
+    : _send{std::move(send)} {}
+
+bool lsp::LspClient::isRunning() const {
+#ifndef __EMSCRIPTEN__
+    if (_connection) {
+        return *_connection;
+    }
+#endif
+    return static_cast<bool>(_send);
+}
+
+void lsp::LspClient::receive(std::string_view message) {
+    if (_abort) {
+        return;
+    }
+    auto json = nlohmann::json::parse(message, nullptr, false);
+    if (json.is_discarded()) {
+        return; // Not JSON: nothing to answer
+    }
+    handle(json);
+}
 
 lsp::LspClient::~LspClient() {
     _abort = true;
@@ -19,7 +45,7 @@ std::future<void> lsp::LspClient::shutdown() {
 
     auto exitPromise = std::make_shared<std::promise<void>>();
 
-    if (!_connection) {
+    if (!isRunning()) {
         exitPromise->set_value(); // Do not wait for anything if the connection
                                   // is closed
         return exitPromise->get_future();
@@ -37,7 +63,7 @@ std::future<void> lsp::LspClient::shutdown() {
 
 void lsp::LspClient::exit() {
     _abort = true;
-    if (!_connection) {
+    if (!isRunning()) {
         return;
     }
     notify("exit", nlohmann::json{});
@@ -85,13 +111,18 @@ void lsp::LspClient::inputThread(std::istream &in) {
 }
 
 void lsp::LspClient::send(const nlohmann::json &json) {
+    if (_send) {
+        _send(json.dump());
+        return;
+    }
+
     const auto str = [&] {
         auto ss = std::stringstream{};
         ss << std::setw(2) << json;
         return ss.str();
     }();
 
-    if (!_connection) {
+    if (!isRunning()) {
         throw std::runtime_error{"clangd is not running"};
     }
 
@@ -102,7 +133,9 @@ void lsp::LspClient::send(const nlohmann::json &json) {
     ss << str;
     ss.flush();
 
-    if (_connection.send(ss.str())) {
+#ifndef __EMSCRIPTEN__
+    if (_connection->send(ss.str())) {
         _handling.failAll();
     }
+#endif
 }

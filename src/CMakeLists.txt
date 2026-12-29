@@ -4,9 +4,9 @@
 # Libraries that were once submodules (their history is merged in): the
 # GUI's character grid, also in a browser, and the language server client.
 add_subdirectory(matrix-screen)
-if (NOT EMSCRIPTEN)
-    add_subdirectory(lsp-client)
-endif()
+# In the browser without processes: for servers the page gives
+# (docs/embed-design.md "Language servers")
+add_subdirectory(lsp-client)
 
 add_subdirectory(plugin)
 

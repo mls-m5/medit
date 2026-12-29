@@ -6,6 +6,7 @@
 #include "subscriptions.h"
 #include <future>
 #include <istream>
+#include <memory>
 #include <stdexcept>
 #include <string_view>
 
@@ -30,7 +31,21 @@ public:
 
     /// @param command   the command to start with, including the arguments
     LspClient(std::string command, Connection::ErrorFunctionT error = {});
+
+    /// Each message, as JSON without the Content-Length header
+    using SendFunctionT = std::function<void(std::string)>;
+
+    /// A server that is not a process medit starts (a page's, in the
+    /// browser): each message goes to `send`, and the server's messages come
+    /// back through receive()
+    explicit LspClient(SendFunctionT send);
+
     ~LspClient();
+
+    /// A message from the server, for a client made with a send function:
+    /// its JSON, without the Content-Length header. Handled at once, on the
+    /// calling thread.
+    void receive(std::string_view message);
 
     using CallbackT = std::function<void(const nlohmann::json &)>;
 
@@ -153,10 +168,17 @@ private:
 
     void send(const nlohmann::json &json);
 
+    /// The server is running (always for a send function)
+    bool isRunning() const;
+
     RequestQueue _handling;
     Subscriptions _subscriptions;
     Connection::ExitedFunctionT _unexpectedExitCallback;
-    Connection _connection;
+#ifndef __EMSCRIPTEN__
+    /// The process, or null with a send function (always in the browser)
+    std::unique_ptr<Connection> _connection;
+#endif
+    SendFunctionT _send;
     static inline long _messageId = 0;
     CallbackT _callback;
     bool _abort = false;
