@@ -20,6 +20,7 @@
 #include "script/standardcommands.h"
 #include "syntax/ihighlight.h"
 #include "text/buffer.h"
+#include "text/changes.h"
 #include "text/cursorops.h"
 #include "views/commandpalette.h"
 #include "views/editor.h"
@@ -76,6 +77,11 @@ struct TemporaryHome {
 
 void write(const std::filesystem::path &path, const std::string &content) {
     std::ofstream{path, std::ios::binary} << content;
+}
+
+std::string read(const std::filesystem::path &path) {
+    auto file = std::ifstream{path, std::ios::binary};
+    return {std::istreambuf_iterator<char>{file}, {}};
 }
 
 /// A project directory with a settings file, so that it is the project root
@@ -339,6 +345,34 @@ TEST_CASE("removing a file deletes it and closes its buffer") {
     EXPECT_NE(files.remove(path), "");              // Not there any more.
     EXPECT_NE(files.remove(f.project / "sub"), ""); // A directory.
     EXPECT_TRUE(std::filesystem::is_directory(f.project / "sub"));
+}
+
+TEST_CASE("changes leave an open file changed and save one they open") {
+    file_watch_test::Fixture f;
+    MockScreen screen;
+    screen.mock_palette_1.expectNum(1);
+    screen.mock_title_1.nice();
+    auto window = MainWindow{f.core, screen, f.context};
+    unsubscribeToLog();
+    const auto open = f.project / "open.txt";
+    const auto closed = f.project / "closed.txt";
+    file_watch_test::write(open, "q.x\n");
+    file_watch_test::write(closed, "q.y\n");
+    ASSERT_EQ(window.open(open), true);
+
+    auto changes = Changes{};
+    changes["open.txt"].changes.push_back({{1, 0}, {2, 0}, "->"});
+    changes["closed.txt"].changes.push_back({{1, 0}, {2, 0}, "->"});
+    changes.apply(*window._env);
+
+    // The open one as any edit: changed, not saved (undo is whole)
+    auto buffer = f.core.files().find(open);
+    ASSERT_TRUE(buffer != nullptr);
+    EXPECT_EQ(buffer->text(), "q->x\n");
+    EXPECT_TRUE(buffer->isChanged());
+    EXPECT_EQ(file_watch_test::read(open), "q.x\n");
+    // The one it opened: saved, not left changed out of sight
+    EXPECT_EQ(file_watch_test::read(closed), "q->y\n");
 }
 
 TEST_CASE("remove_file asks first, for the editor's or the tree's file") {

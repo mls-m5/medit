@@ -69,7 +69,7 @@ void Changes::sort() {
     }
 }
 
-void Changes::apply(IEnvironment &env, bool save) {
+void Changes::apply(IEnvironment &env) {
     // Handle open buffers
 
     auto &core = env.core();
@@ -84,10 +84,7 @@ void Changes::apply(IEnvironment &env, bool save) {
             for (auto &c : change.changes) {
                 c.apply(*buffer);
             }
-            it = changes.erase(it);
-            if (save) {
-                buffer->save();
-            }
+            it = changes.erase(it); // Left changed, as any edit
         }
         else {
             ++it;
@@ -106,9 +103,7 @@ void Changes::apply(IEnvironment &env, bool save) {
             c.apply(*buffer);
         }
 
-        if (save) {
-            buffer->save();
-        }
+        buffer->save(); // Not left changed where the user cannot see it
 
         // TODO: Make handling update highlighting be handled by some other
         // class than mainwindow

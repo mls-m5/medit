@@ -351,7 +351,7 @@ LspPlugin::Instance::Instance(LspConfiguration c, LspPlugin *parent)
                     auto changes = workspaceChanges(
                         params.value("edit", nlohmann::json{}),
                         [](const std::string &uri) { return uriToPath(uri); });
-                    changes.apply(*env, false);
+                    changes.apply(*env);
                     env->core().files().updateHighlighting();
                     respond({{"applied", true}});
                 });
@@ -746,7 +746,7 @@ void LspPlugin::applyCodeAction(std::shared_ptr<IEnvironment> env,
     if (!action.edit.is_null()) {
         auto changes = workspaceChanges(
             action.edit, [](const std::string &uri) { return uriToPath(uri); });
-        changes.apply(*env, false);
+        changes.apply(*env);
         env->core().files().updateHighlighting();
     }
     if (action.command.is_object()) {
