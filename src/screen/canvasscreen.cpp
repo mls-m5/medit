@@ -228,6 +228,15 @@ public:
     }
 
     // @see IFrameScreen
+    std::vector<std::string> rows() const override {
+        auto ret = std::vector<std::string>{};
+        for (auto &line : _lines) {
+            ret.push_back(std::string{line});
+        }
+        return ret;
+    }
+
+    // @see IFrameScreen
     void step() override {
         if (_canvas["meditResized"].isTrue()) {
             _canvas.set("meditResized", false);

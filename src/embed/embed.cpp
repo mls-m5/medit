@@ -13,6 +13,7 @@
 #include "screen/bufferedscreen.h"
 #include "screen/canvasscreen.h"
 #include "screen/iframescreen.h"
+#include "script/standardcommands.h"
 #include "text/buffer.h"
 #include "text/history.h"
 #include "views/editor.h"
@@ -43,6 +44,8 @@ struct PageEditor {
     std::shared_ptr<bool> alive = std::make_shared<bool>(true);
     val onChange = val::null();
     val onSave = val::null();
+    val onOpen = val::null();
+    val onEscape = val::null();
     size_t changeTimer = 0;
     std::shared_ptr<Buffer> buffer; ///< Its document, listened to
 
@@ -137,13 +140,17 @@ int create(val canvas, val options) {
     auto editor = std::make_unique<PageEditor>();
     editor->id = id;
 
-    // Its document: its own, or one shared by the editors that share it
+    // Its document: its own, or one shared by the editors that share it;
+    // an absolute path is kept (in medit's memory), so a language server
+    // the page runs gets the page's names for its files
     const auto name = option<std::string>(options, "path", "untitled.txt");
     const auto share = option<bool>(options, "share", false);
     const auto directory =
         share ? root / "shared" : root / ("editor-" + std::to_string(id));
-    const auto path = directory / filesystem::path{name}.filename();
-    filesystem::create_directories(directory);
+    const auto path = filesystem::path{name}.is_absolute()
+                          ? filesystem::path{name}
+                          : directory / filesystem::path{name}.filename();
+    filesystem::create_directories(path.parent_path());
     if (!share || !filesystem::exists(path)) {
         std::ofstream{path} << option<std::string>(options, "text", "");
     }
@@ -175,6 +182,25 @@ int create(val canvas, val options) {
         .lockKeymap = option<bool>(options, "lockKeymap", false),
         .readOnly = option<bool>(options, "readOnly", false),
     });
+    editor->window->onOpenElsewhere(
+        [id](const filesystem::path &path, int x, int y) {
+            auto *editor = embed->find(id);
+            if (!editor || editor->onOpen.isNull()) {
+                return false;
+            }
+            auto place = val::object();
+            place.set("path", path.string());
+            place.set("line", y + 1);
+            place.set("column", x + 1);
+            editor->onOpen(place);
+            return true;
+        });
+    editor->window->onEscape([id] {
+        if (auto *editor = embed->find(id);
+            editor && !editor->onEscape.isNull()) {
+            editor->onEscape();
+        }
+    });
     editor->window->onSave([id](Buffer &buffer) {
         if (auto *editor = embed->find(id);
             editor && !editor->onSave.isNull()) {
@@ -198,6 +224,7 @@ void setText(int id, std::string text) {
         auto &buffer = editor->document();
         auto writable = Buffer::Writable{buffer}; // Also when read-only
         buffer.text(text);
+        embed->core->files().updateHighlighting();
         editor->window->triggerRedraw();
     }
 }
@@ -297,6 +324,62 @@ void receiveFromServer(int id, std::string message) {
     }
 }
 
+/// Where the cursor is: {line, column}, from 1 as for goto
+val cursorPosition(int id) {
+    auto ret = val::object();
+    if (auto *editor = embed->find(id)) {
+        const auto cursor = editor->window->currentEditor()->cursor();
+        ret.set("line", static_cast<int>(cursor.y()) + 1);
+        ret.set("column", static_cast<int>(cursor.x()) + 1);
+    }
+    return ret;
+}
+
+/// Runs a command by name, as the palette does ("format_document", "hover")
+bool runCommand(int id, std::string name) {
+    auto *editor = embed->find(id);
+    if (!editor) {
+        return false;
+    }
+    auto &commands = StandardCommands::get().namedCommands;
+    auto found = commands.find(name);
+    if (found == commands.end() || !found->second.f) {
+        return false;
+    }
+    {
+        auto author = History::AuthorScope{static_cast<size_t>(id)};
+        found->second.f(editor->window->env().shared_from_this());
+    }
+    embed->core->files().updateHighlighting();
+    editor->window->triggerRedraw();
+    return true;
+}
+
+/// The text of the editor's rows as drawn (for the page's tests)
+val screenRows(int id) {
+    auto ret = val::array();
+    if (auto *editor = embed->find(id)) {
+        if (auto *frames = dynamic_cast<IFrameScreen *>(editor->canvas.get())) {
+            for (auto &row : frames->rows()) {
+                ret.call<void>("push", row);
+            }
+        }
+    }
+    return ret;
+}
+
+void onOpen(int id, val callback) {
+    if (auto *editor = embed->find(id)) {
+        editor->onOpen = callback;
+    }
+}
+
+void onEscape(int id, val callback) {
+    if (auto *editor = embed->find(id)) {
+        editor->onEscape = callback;
+    }
+}
+
 void onChange(int id, val callback) {
     if (auto *editor = embed->find(id)) {
         editor->onChange = callback;
@@ -317,7 +400,17 @@ void destroy(int id) {
     auto &editor = *found->second;
     embed->timer.cancel(editor.changeTimer);
     editor.buffer->unsubscribe(&editor);
+    auto buffer = editor.buffer;
     embed->editors.erase(found); // Its window, screen and text field go
+    // Its document too, unless another editor shows it: an editor made
+    // later for the same path starts from its own text (and a language
+    // server hears that the file closed)
+    for (auto &[other, page] : embed->editors) {
+        if (&page->document() == buffer.get()) {
+            return;
+        }
+    }
+    embed->core->files().close(buffer);
 }
 
 } // namespace
@@ -333,6 +426,11 @@ EMSCRIPTEN_BINDINGS(medit_embed) {
     emscripten::function("setKeymap", &setKeymap);
     emscripten::function("destroy", &destroy);
     emscripten::function("addLanguageServer", &addLanguageServer);
+    emscripten::function("cursorPosition", &cursorPosition);
+    emscripten::function("runCommand", &runCommand);
+    emscripten::function("screenRows", &screenRows);
+    emscripten::function("onOpen", &onOpen);
+    emscripten::function("onEscape", &onEscape);
     emscripten::function("receiveFromServer", &receiveFromServer);
 }
 

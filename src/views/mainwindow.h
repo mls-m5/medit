@@ -137,6 +137,9 @@ struct MainWindow : public Window {
     bool _sharedSession = false;
     bool _sharedSessionGuest = false;
     std::function<void(Buffer &)> _onSave;
+    std::function<bool(const std::filesystem::path &, int, int)>
+        _onOpenElsewhere;
+    std::function<void()> _onEscape;
     Options _options;
     /// With Options::ownDocument: the document it is kept to
     std::filesystem::path _ownDocument;
@@ -490,6 +493,19 @@ struct MainWindow : public Window {
     /// a web page hands the text to the page (docs/embed-design.md)
     void onSave(std::function<void(Buffer &)> f) {
         _onSave = std::move(f);
+    }
+
+    /// With Options::ownDocument: another file this window would open (go
+    /// to definition) goes to `f` (path, column and line from 0) instead
+    /// of being refused, for the page to show it (docs/embed-design.md)
+    void onOpenElsewhere(
+        std::function<bool(const std::filesystem::path &, int, int)> f) {
+        _onOpenElsewhere = std::move(f);
+    }
+
+    /// Escape with nothing to cancel: for an embedded editor, to leave it
+    void onEscape(std::function<void()> f) {
+        _onEscape = std::move(f);
     }
     void userSaved(Buffer &buffer) {
         if (_onSave) {

@@ -1716,6 +1716,10 @@ void MainWindow::openProjectFile(const std::filesystem::path &path) {
 bool MainWindow::open(std::filesystem::path path,
                       std::optional<int> x,
                       std::optional<int> y) {
+    if (!path.empty() && _options.ownDocument && path != _ownDocument &&
+        _onOpenElsewhere) {
+        return _onOpenElsewhere(path, x.value_or(0), y.value_or(0));
+    }
     if (path.empty() || !mayUse(path, "open")) {
         return false;
     }
@@ -2227,6 +2231,9 @@ void MainWindow::statusMessage(FStringView str) {
 void MainWindow::escape() {
     _env->showConsole(false);
     _inputFocus = currentEditor();
+    if (_onEscape) {
+        _onEscape();
+    }
 }
 
 void MainWindow::createConsoleTabs() {

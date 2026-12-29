@@ -85,6 +85,52 @@ when the text changes, until the page gives new ones.
 into view, for a click on a diagnostic in the page. `keymap(name)` switches
 between `"human"` and `"vim"` as the option does at creation.
 
+### Language servers the page runs
+
+A page can run a language server itself (compiled to WebAssembly, in a
+worker) and let medit's own client talk to it: diagnostics, completion,
+hover (F1), signature help, go to definition, references, renaming,
+semantic tokens and formatting ("format document") then work as with a
+server medit starts natively. The page passes the messages along:
+
+```js
+const worker = new Worker("server-worker.js");
+const server = await medit.languageServer({
+    extensions: [".msp"],        // the files it is for
+    name: "matsprakd",           // its diagnostics' source
+    languageId: "matsprak",      // textDocument/didOpen's languageId
+    send: (text) => worker.postMessage(text), // each message's JSON
+});
+worker.onmessage = (event) => server.receive(event.data);
+```
+
+Before the editors of those files are made: medit asks for a server when
+a file opens. Positions are in characters (the client asks for the
+`utf-32` position encoding). medit sends `initialize` and does not wait
+for its answer; the server is expected to handle messages in order.
+
+### An editor in an IDE-like page
+
+A page that shows one file at a time in one editor, with its own tabs,
+terminal and file tree, makes an editor per file (`destroy` closes the
+document; the next editor of the same path starts from its own text)
+and uses:
+
+- `path`: an absolute path is kept as it is (in medit's memory), so a
+  language server gets the page's names for its files.
+- `onOpen(({path, line, column}) => ...)`: with `ownDocument`, a file
+  the editor would open (go to definition into another file) goes to the
+  page instead of being refused.
+- `onEscape(f)`: Escape with nothing to cancel, to leave the editor.
+- `cursor()`: `{line, column}` from 1, as for `goto`.
+- `command(name)`: a command by name, as from the palette
+  (`"format_document"`, `"hover"`, `"goto_definition"`), for the page's
+  own shortcuts; false if there is none.
+- `screen()`: the rows as drawn, as text, for the page's tests.
+
+The canvas is measured again when its element changes size
+(`ResizeObserver`), not only when the window does.
+
 ## Examples
 
 ### The least: an editor in a page

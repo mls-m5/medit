@@ -6,6 +6,8 @@
 //   editor.focus(); editor.destroy();
 //   editor.setDiagnostics([{line, column, endLine, endColumn, severity, message}]);
 //   editor.goto(line, column); editor.keymap("vim" | "human");
+//   editor.cursor(); editor.command("format_document"); editor.screen();
+//   editor.onOpen(({path, line, column}) => ...); editor.onEscape(f);
 //   const server = await medit.languageServer({extensions: [".msp"],
 //       languageId: "matsprak", send: (text) => worker.postMessage(text)});
 //   server.receive(message);
@@ -75,6 +77,17 @@
             },
             onChange: function (callback) { module.onChange(id, callback); },
             onSave: function (callback) { module.onSave(id, callback); },
+            // Another file it would open (go to definition into another
+            // file): callback({path, line, column}), for the page to show
+            onOpen: function (callback) { module.onOpen(id, callback); },
+            // Escape with nothing to cancel, to leave the editor
+            onEscape: function (callback) { module.onEscape(id, callback); },
+            // {line, column} from 1, as for goto
+            cursor: function () { return module.cursorPosition(id); },
+            // A command by name, as from the palette ("format_document")
+            command: function (name) { return module.runCommand(id, String(name)); },
+            // The rows as drawn, for tests
+            screen: function () { return module.screenRows(id); },
             // Lines and columns from 1, as compilers print them; replaces the
             // diagnostics given before ([] clears them)
             setDiagnostics: function (list) { module.setDiagnostics(id, Array.from(list || [])); },
