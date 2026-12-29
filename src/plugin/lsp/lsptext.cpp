@@ -1,6 +1,7 @@
 #include "lsptext.h"
 #include "syntax/palette.h"
 #include "text/displaycolumns.h"
+#include "text/utf8caseconversion.h"
 #include <algorithm>
 
 namespace lsptext {
@@ -174,6 +175,171 @@ std::string applyEdits(std::string text, const nlohmann::json &edits) {
         }
     }
     return text;
+}
+
+/// A snippet's text without its fields' markers ($1, ${2:name}, $0)
+std::string withoutSnippetFields(std::string_view snippet) {
+    auto ret = std::string{};
+    for (size_t i = 0; i < snippet.size(); ++i) {
+        const auto c = snippet[i];
+        if (c == '\\' && i + 1 < snippet.size()) {
+            ret.push_back(snippet[++i]);
+            continue;
+        }
+        if (c != '$' || i + 1 >= snippet.size()) {
+            ret.push_back(c);
+            continue;
+        }
+        if (std::isdigit(static_cast<unsigned char>(snippet[i + 1]))) {
+            while (i + 1 < snippet.size() &&
+                   std::isdigit(static_cast<unsigned char>(snippet[i + 1]))) {
+                ++i;
+            }
+            continue;
+        }
+        if (snippet[i + 1] == '{') {
+            // ${1:text} is text, ${1} nothing
+            auto colon = snippet.find(':', i);
+            auto end = snippet.find('}', i);
+            if (end == std::string_view::npos) {
+                ret.push_back(c);
+                continue;
+            }
+            if (colon != std::string_view::npos && colon < end) {
+                ret += snippet.substr(colon + 1, end - colon - 1);
+            }
+            i = end;
+            continue;
+        }
+        ret.push_back(c);
+    }
+    return ret;
+}
+
+std::string completionKind(long kind) {
+    // CompletionItemKind (LSP): 2 method, 3 function, 4 constructor, 5
+    // field, 6 variable, 7 class, 8 interface, 9 module, 10 property, 12
+    // value, 13 enum, 14 keyword, 15 snippet, 17 file, 19 folder, 20 enum
+    // member, 21 constant, 22 struct, 24 operator, 25 type parameter
+    switch (kind) {
+    case 2:
+    case 3:
+    case 4:
+        return "fn";
+    case 5:
+    case 6:
+    case 10:
+        return "var";
+    case 7:
+    case 8:
+    case 22:
+        return "cls";
+    case 9:
+        return "mod";
+    case 12:
+    case 20:
+    case 21:
+        return "con";
+    case 13:
+        return "enm";
+    case 14:
+        return "kw";
+    case 15:
+        return "snp";
+    case 17:
+        return "fil";
+    case 19:
+        return "dir";
+    case 24:
+        return "op";
+    case 25:
+        return "typ";
+    default:
+        return {};
+    }
+}
+
+std::optional<ICompletionSource::TextEdit::Range> lspRange(
+    const nlohmann::json &range) {
+    if (!range.is_object()) {
+        return std::nullopt;
+    }
+    auto start = range.find("start");
+    auto end = range.find("end");
+    if (start == range.end() || end == range.end()) {
+        return std::nullopt;
+    }
+    auto position = [](const nlohmann::json &at) {
+        return Position(std::max(numberMember(at, "character", 0), 0L),
+                        std::max(numberMember(at, "line", 0), 0L));
+    };
+    return ICompletionSource::TextEdit::Range{position(*start), position(*end)};
+}
+
+ICompletionSource::CompletionItem completionItem(const nlohmann::json &item) {
+    auto ret = ICompletionSource::CompletionItem{};
+    auto label = stringMember(item, "label");
+    // clangd begins labels with a space, or a bullet when choosing it also
+    // adds an #include
+    if (label.starts_with(" ")) {
+        label.erase(0, 1);
+    }
+    else if (label.starts_with("•")) {
+        label.erase(0, std::string_view{"•"}.size());
+    }
+    ret.name = label;
+    ret.filterText = stringMember(item, "filterText");
+    if (ret.filterText.empty()) {
+        ret.filterText = label;
+    }
+    ret.lowerCaseText = toLower(ret.filterText);
+    ret.kind = completionKind(numberMember(item, "kind", 0));
+
+    const auto snippet = numberMember(item, "insertTextFormat", 1) == 2;
+    auto text = std::string{};
+    if (auto edit = item.find("textEdit");
+        edit != item.end() && edit->is_object()) {
+        text = stringMember(*edit, "newText");
+        // A TextEdit's range, or an InsertReplaceEdit's insert range
+        ret.edit.range =
+            edit->contains("range")
+                ? lspRange((*edit)["range"])
+                : lspRange(edit->value("insert", nlohmann::json{}));
+    }
+    else {
+        text = stringMember(item, "insertText");
+    }
+    if (text.empty()) {
+        text = label;
+    }
+    ret.edit.text = snippet ? withoutSnippetFields(text) : text;
+
+    auto description = stringMember(item, "detail");
+    if (auto edits = item.find("additionalTextEdits");
+        edits != item.end() && edits->is_array()) {
+        for (auto &edit : *edits) {
+            if (!edit.is_object()) {
+                continue;
+            }
+            auto range = lspRange(edit.value("range", nlohmann::json{}));
+            if (!range) {
+                continue;
+            }
+            auto newText = stringMember(edit, "newText");
+            // An #include it adds: said after the detail
+            if (newText.starts_with("#include ")) {
+                auto header = newText.substr(9);
+                while (!header.empty() &&
+                       (header.back() == '\n' || header.back() == '\r')) {
+                    header.pop_back();
+                }
+                description += (description.empty() ? "+" : "  +") + header;
+            }
+            ret.additionalEdits.push_back({.range = range, .text = newText});
+        }
+    }
+    ret.description = FString{description};
+    return ret;
 }
 
 } // namespace lsptext

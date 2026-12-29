@@ -7,6 +7,15 @@
 #include "text/cursor.h"
 #include "views/listview.h"
 #include "views/view.h"
+#include <optional>
+#include <vector>
+
+/// Makes a chosen item's edit at `cursor`: its text from its range's start
+/// (on the cursor's line, not after it) to the cursor, or at the cursor,
+/// then its additional edits on the lines before. Returns where the cursor
+/// goes: after the text.
+Cursor applyCompletion(const ICompletionSource::CompletionItem &item,
+                       Cursor cursor);
 
 class CompleteView : public View, IKeySink {
 public:
@@ -17,6 +26,9 @@ public:
         /// when the chosen item does not start with it (the list matches
         /// anywhere in the names)
         size_t erase = 0;
+        /// The item chosen: with a range, its text replaces from the
+        /// range's start to the cursor instead; and its additional edits
+        std::optional<ICompletionSource::CompletionItem> item;
     };
 
     CompleteView(IView *parent, Plugins::ListT<ICompletionSource>);
@@ -25,6 +37,9 @@ public:
     void triggerShow(std::shared_ptr<IEnvironment>);
 
     void updateCompletion(std::string str);
+
+    /// Shows these items, as if a source had given them (for tests)
+    void items(ICompletionSource::CompletionList list);
 
     //! @see IView: the list in a frame, as a popup's
     void draw(IScreen &screen) override;
@@ -59,6 +74,8 @@ private:
     void place();
 
     ListView _list;
+    /// The items the list's rows show (a row's value is its index)
+    std::vector<ICompletionSource::CompletionItem> _shown;
     AutoComplete _autoComplete;
     std::string _currentText;
     /// Where the word is on the screen, and the editor's rows and columns

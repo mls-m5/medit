@@ -75,6 +75,44 @@ TEST_CASE("hover contents of each kind are their text") {
     EXPECT_EQ(markupText({{"kind", "markdown"}, {"value", "**x**"}}), "**x**");
 }
 
+TEST_CASE("clangd's member completion on a pointer replaces the dot") {
+    auto item = completionItem(nlohmann::json::parse(R"({
+        "detail": "int", "filterText": "length", "insertText": "->length",
+        "insertTextFormat": 1, "kind": 2, "label": " length() const",
+        "sortText": "4114dedflength",
+        "textEdit": {"newText": "->length",
+                     "range": {"start": {"character": 5, "line": 11},
+                               "end": {"character": 8, "line": 11}}}})"));
+    EXPECT_EQ(item.name, "length() const");
+    EXPECT_EQ(item.kind, "fn");
+    EXPECT_EQ(item.edit.text, "->length");
+    EXPECT_TRUE(item.edit.range.has_value());
+    EXPECT_EQ(item.edit.range->begin, (Position{5, 11}));
+    EXPECT_EQ(item.lowerCaseText, "length");
+    EXPECT_EQ(std::string{item.description}, "int");
+}
+
+TEST_CASE("an item that adds an #include says so, and keeps the edit") {
+    auto item = completionItem(nlohmann::json::parse(R"({
+        "label": "•vector", "kind": 7, "detail": "class",
+        "insertText": "vector", "insertTextFormat": 2,
+        "additionalTextEdits": [{"newText": "#include <vector>\n",
+            "range": {"start": {"character": 0, "line": 1},
+                      "end": {"character": 0, "line": 1}}}]})"));
+    EXPECT_EQ(item.name, "vector");
+    EXPECT_EQ(item.kind, "cls");
+    EXPECT_FALSE(item.edit.range.has_value());
+    EXPECT_EQ(item.additionalEdits.size(), 1);
+    EXPECT_EQ(std::string{item.description}, "class  +<vector>");
+}
+
+TEST_CASE("an item of its label alone, of an unknown kind") {
+    auto item = completionItem(nlohmann::json::parse(R"({"label": "x"})"));
+    EXPECT_EQ(item.name, "x");
+    EXPECT_EQ(item.edit.text, "x");
+    EXPECT_EQ(item.kind, "");
+}
+
 TEST_SUIT_END
 
 } // namespace lsptext_test

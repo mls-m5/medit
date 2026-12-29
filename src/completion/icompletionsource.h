@@ -5,7 +5,9 @@
 #include "text/position.h"
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
+#include <vector>
 
 class ICompletionSource {
 public:
@@ -14,7 +16,10 @@ public:
         struct Range {
             Position begin;
             Position end;
-        } range;
+        };
+        /// What the text replaces; without one, the text goes after the
+        /// word typed (or replaces it, see CompleteView)
+        std::optional<Range> range;
 
         std::string text;
     };
@@ -25,6 +30,11 @@ public:
         std::string filterText;
         std::string lowerCaseText;
         TextEdit edit;
+        /// What it is, in three letters ("fn", "var", "cls"...), or empty
+        std::string kind;
+        /// Made too when it is chosen, elsewhere in the file (an #include
+        /// at the top); each with a range
+        std::vector<TextEdit> additionalEdits;
     };
 
     using CompletionList = std::vector<CompletionItem>;

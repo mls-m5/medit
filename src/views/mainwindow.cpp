@@ -295,11 +295,16 @@ MainWindow::MainWindow(CoreEnvironment &core,
     _completeView->callback([this](auto &&result) {
         auto editor = currentEditor();
         auto cursor = editor->cursor();
-        for (size_t i = 0; i < result.erase; ++i) {
-            cursor = erase(cursor);
+        if (result.item) {
+            cursor = applyCompletion(*result.item, cursor);
         }
-        for (auto c : result.value) {
-            cursor = insert(c, cursor);
+        else {
+            for (size_t i = 0; i < result.erase; ++i) {
+                cursor = erase(cursor);
+            }
+            for (auto c : result.value) {
+                cursor = insert(c, cursor);
+            }
         }
         editor->cursor(cursor);
         _inputFocus = editor;

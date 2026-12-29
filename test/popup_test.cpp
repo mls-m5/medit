@@ -162,6 +162,54 @@ TEST_CASE("the completion list is framed, its text under the word") {
     EXPECT_EQ(grid.cells.at(at.y() + 3).at(x - 1), "└");
 }
 
+TEST_CASE("a chosen completion replaces its range and adds its include") {
+    auto buffer = std::make_shared<Buffer>(
+        "#include <string>\n\nint main() {\n    q.le\n}\n");
+    auto item = ICompletionSource::CompletionItem{};
+    item.edit.text = "->length";
+    item.edit.range = ICompletionSource::TextEdit::Range{{5, 3}, {8, 3}};
+    item.additionalEdits.push_back(
+        {.range = ICompletionSource::TextEdit::Range{{0, 1}, {0, 1}},
+         .text = "#include <vector>\n"});
+    auto cursor = applyCompletion(item, Cursor{*buffer, 8, 3});
+    EXPECT_EQ(buffer->text(),
+              "#include <string>\n#include <vector>\n\nint main() {\n"
+              "    q->length\n}\n");
+    EXPECT_EQ(cursor.pos(), (Position{13, 4}));
+}
+
+TEST_CASE("the completion list shows the kind, the name and the detail") {
+    using namespace popup_test;
+    auto buffer = std::make_shared<Buffer>("p.\n\n\n\n\n\n\n\n\n\n");
+    auto editor = Editor{nullptr, buffer};
+    editor.width(40);
+    editor.height(10);
+
+    auto view = CompleteView{nullptr, {}};
+    view.setCursor(Cursor{*buffer, 2, 0}, editor);
+    auto item = [](std::string name, std::string kind, std::string detail) {
+        auto ret = ICompletionSource::CompletionItem{};
+        ret.name = name;
+        ret.kind = kind;
+        ret.description = FString{detail};
+        ret.filterText = name;
+        ret.lowerCaseText = name;
+        return ret;
+    };
+    view.items({item("length() const", "fn", "int"), item("x", "var", "int")});
+
+    auto screen = MockScreen{};
+    auto grid = Grid{40, 10};
+    grid.attach(screen);
+    view.draw(screen);
+    auto rows = std::string{};
+    for (size_t y = 0; y < 10; ++y) {
+        rows += grid.row(y) + "\n";
+    }
+    EXPECT_TRUE(rows.find("fn  length() const  int") != std::string::npos);
+    EXPECT_TRUE(rows.find("var x               int") != std::string::npos);
+}
+
 TEST_CASE("near the bottom the framed completion list goes above the word") {
     using namespace popup_test;
     auto buffer = std::make_shared<Buffer>("\n\n\n\n\n\n\n\n\n\nab\n");

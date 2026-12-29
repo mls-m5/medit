@@ -3,9 +3,11 @@
 // The language server plugin's work on plain text and JSON, without a
 // server or a buffer, so that it is tested on its own.
 
+#include "completion/icompletionsource.h"
 #include "nlohmann/json.hpp"
 #include "text/fstring.h"
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -39,5 +41,22 @@ size_t offsetOf(std::string_view text, size_t line, size_t character);
 /// gives them: not overlapping, positions in the original text). An edit
 /// without a whole range is left out.
 std::string applyEdits(std::string text, const nlohmann::json &edits);
+
+/// A snippet's text without its fields' markers ($1, ${2:name}, $0)
+std::string withoutSnippetFields(std::string_view snippet);
+
+/// A CompletionItemKind as the three letters the completion list shows
+/// ("fn", "var", "cls"...), empty for those it does not name
+std::string completionKind(long kind);
+
+/// An LSP Range (positions in characters) as medit's, if it is one
+std::optional<ICompletionSource::TextEdit::Range> lspRange(
+    const nlohmann::json &range);
+
+/// A CompletionItem as medit's: the label without clangd's leading space or
+/// bullet, the text (from textEdit with its range, insertText or the
+/// label; snippet fields removed), the kind, and the additional edits (an
+/// #include added is said in the description, "+<vector>")
+ICompletionSource::CompletionItem completionItem(const nlohmann::json &item);
 
 } // namespace lsptext

@@ -26,6 +26,11 @@ public:
     void populate(std::shared_ptr<IEnvironment>,
                   std::function<void()> callback);
 
+    /// The items to match, as populate's source would give them
+    void items(CompletionList list) {
+        _items = std::move(list);
+    }
+
 private:
     CompletionList _items;
 };

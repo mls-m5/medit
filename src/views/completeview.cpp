@@ -1,10 +1,35 @@
 #include "completeview.h"
 #include "keys/event.h"
+#include "syntax/palette.h"
 #include "text/cursorops.h"
 #include "text/cursorrange.h"
 #include "text/cursorrangeops.h"
+#include "text/displaycolumns.h"
 #include "views/editor.h"
 #include "views/frame.h"
+#include <algorithm>
+
+namespace {
+
+/// The colour of a kind in the completion list, as the highlighting colours
+/// such names
+FormatType kindFormat(const std::string &kind) {
+    if (kind == "fn") {
+        return Palette::identifier;
+    }
+    if (kind == "cls" || kind == "typ" || kind == "enm" || kind == "mod") {
+        return Palette::type;
+    }
+    if (kind == "kw" || kind == "snp") {
+        return Palette::statement;
+    }
+    if (kind == "con") {
+        return Palette::constant;
+    }
+    return Palette::comment;
+}
+
+} // namespace
 
 CompleteView::CompleteView(IView *parent,
                            Plugins::ListT<ICompletionSource> completion)
@@ -25,15 +50,48 @@ void CompleteView::triggerShow(std::shared_ptr<IEnvironment> env) {
                            [env, this]() { updateCompletion(_currentText); });
 }
 
+void CompleteView::items(ICompletionSource::CompletionList list) {
+    _autoComplete.items(std::move(list));
+    updateCompletion(_currentText);
+}
+
 void CompleteView::updateCompletion(std::string str) {
     constexpr bool debug = true;
 
-    auto values = _autoComplete.getMatching(str);
+    _shown = _autoComplete.getMatching(str);
     auto selected = _list.current();
     _list.clear();
-    for (auto &item : values) {
-        _list.addLine(FString{item.name + "     ", 0} + item.description,
-                      item.edit.text);
+    // Columns: the kind (if the source gives them), the name, and the
+    // detail dimmed after the longest name; at most as wide as the editor
+    constexpr size_t maxNameColumns = 40;
+    auto kinds = false;
+    auto nameColumns = size_t{0};
+    for (auto &item : _shown) {
+        kinds = kinds || !item.kind.empty();
+        nameColumns =
+            std::max(nameColumns,
+                     std::min(maxNameColumns, textColumns(FString{item.name})));
+    }
+    const auto maxColumns =
+        _right > _left + 2 ? _right - _left - 2 : size_t{200};
+    for (size_t i = 0; i < _shown.size(); ++i) {
+        auto &item = _shown[i];
+        auto row = FString{};
+        if (kinds) {
+            auto kind = item.kind;
+            kind.resize(4, ' ');
+            row += FString{kind, kindFormat(item.kind)};
+        }
+        auto name = visibleColumns(FString{item.name}, 0, nameColumns);
+        row += name;
+        if (!item.description.empty()) {
+            row += FString{nameColumns - textColumns(name) + 2,
+                           FChar{' ', Palette::standard}};
+            auto description = item.description;
+            description.format(Palette::comment);
+            row += description;
+        }
+        _list.addLine(visibleColumns(row, 0, maxColumns), i);
     }
 
     if (debug) {
@@ -95,8 +153,19 @@ void CompleteView::callback(
     _list.callback([f, this](auto &&, auto &&index, auto &&value) {
         if (index != static_cast<size_t>(-1)) {
             try {
-                auto str = std::any_cast<std::string>(value);
-                if (str.starts_with(_currentText)) {
+                const auto shown = std::any_cast<size_t>(value);
+                if (shown >= _shown.size()) {
+                    f({"", ""});
+                    visible(false);
+                    _list.visible(false);
+                    return;
+                }
+                const auto &item = _shown[shown];
+                const auto &str = item.edit.text;
+                if (item.edit.range || !item.additionalEdits.empty()) {
+                    f({.value = str, .postfix = "", .item = item});
+                }
+                else if (str.starts_with(_currentText)) {
                     f({str.substr(_currentText.size()), ""});
                 }
                 else {
@@ -143,4 +212,44 @@ void CompleteView::currentText(std::string str) {
     if (visible()) {
         updateCompletion(_currentText);
     }
+}
+
+Cursor applyCompletion(const ICompletionSource::CompletionItem &item,
+                       Cursor cursor) {
+    auto &buffer = cursor.buffer();
+    // The text: from its range's start to the cursor (the user may have
+    // typed on since it was asked for), or at the cursor
+    auto begin = cursor;
+    if (item.edit.range) {
+        const auto start = item.edit.range->begin;
+        if (start.y() == cursor.y() && start.x() <= cursor.x()) {
+            begin = Cursor{buffer, start.x(), start.y()};
+        }
+    }
+    cursor = replace(CursorRange{begin, cursor}, FString{item.edit.text});
+
+    // The additional edits (an #include at the top), from the last: they
+    // are before the text, so the cursor moves down by the lines they add
+    auto edits = item.additionalEdits;
+    std::erase_if(edits, [](auto &edit) { return !edit.range; });
+    std::stable_sort(edits.begin(), edits.end(), [](auto &a, auto &b) {
+        return b.range->begin < a.range->begin;
+    });
+    for (auto &edit : edits) {
+        if (!edit.range || edit.range->end.y() >= begin.y()) {
+            continue; // Only on the lines before the text's, as servers
+                      // give them
+        }
+        const auto lines = static_cast<long>(buffer.lines().size());
+        const auto x = cursor.x();
+        const auto y = cursor.y();
+        replace(
+            CursorRange{
+                Cursor{buffer, edit.range->begin.x(), edit.range->begin.y()},
+                Cursor{buffer, edit.range->end.x(), edit.range->end.y()}},
+            FString{edit.text});
+        const auto added = static_cast<long>(buffer.lines().size()) - lines;
+        cursor = Cursor{buffer, x, static_cast<size_t>(y + added)};
+    }
+    return cursor;
 }

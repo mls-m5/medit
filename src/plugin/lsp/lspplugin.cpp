@@ -130,6 +130,8 @@ void addCapabilities(nlohmann::json &params) {
     text["signatureHelp"]["signatureInformation"]["parameterInformation"]
         ["labelOffsetSupport"] = true;
     text["definition"]["linkSupport"] = false;
+    // clangd's: an item may replace text before the word (`.` to `->`)
+    text["completion"]["editsNearCursor"] = true;
     text["semanticTokens"]["requests"]["full"] = true;
     text["semanticTokens"]["formats"] = {"relative"};
     text["semanticTokens"]["tokenTypes"] = {
@@ -188,45 +190,6 @@ void staticHighlighting(CoreEnvironment &core, Buffer &buffer) {
             return;
         }
     }
-}
-
-/// A snippet's text without its fields' markers ($1, ${2:name}, $0)
-std::string withoutSnippetFields(std::string_view snippet) {
-    auto ret = std::string{};
-    for (size_t i = 0; i < snippet.size(); ++i) {
-        const auto c = snippet[i];
-        if (c == '\\' && i + 1 < snippet.size()) {
-            ret.push_back(snippet[++i]);
-            continue;
-        }
-        if (c != '$' || i + 1 >= snippet.size()) {
-            ret.push_back(c);
-            continue;
-        }
-        if (std::isdigit(static_cast<unsigned char>(snippet[i + 1]))) {
-            while (i + 1 < snippet.size() &&
-                   std::isdigit(static_cast<unsigned char>(snippet[i + 1]))) {
-                ++i;
-            }
-            continue;
-        }
-        if (snippet[i + 1] == '{') {
-            // ${1:text} is text, ${1} nothing
-            auto colon = snippet.find(':', i);
-            auto end = snippet.find('}', i);
-            if (end == std::string_view::npos) {
-                ret.push_back(c);
-                continue;
-            }
-            if (colon != std::string_view::npos && colon < end) {
-                ret += snippet.substr(colon + 1, end - colon - 1);
-            }
-            i = end;
-            continue;
-        }
-        ret.push_back(c);
-    }
-    return ret;
 }
 
 nlohmann::json positionParams(Editor &editor) {
@@ -947,46 +910,7 @@ void LspComplete::list(std::shared_ptr<IEnvironment> scope,
 
             auto ret = CompletionList{};
             for (auto *item : sorted) {
-                const auto label = stringMember(*item, "label");
-                auto filter = stringMember(*item, "filterText");
-                if (filter.empty()) {
-                    filter = label;
-                }
-                auto text = std::string{};
-                auto range = TextEdit::Range{};
-                if (auto edit = item->find("textEdit");
-                    edit != item->end() && edit->is_object()) {
-                    text = stringMember(*edit, "newText");
-                    auto r = edit->value("range", nlohmann::json::object());
-                    if (r.is_object() && r.contains("start") &&
-                        r.contains("end")) {
-                        range.begin =
-                            ::Position(r["start"].value("character", 0),
-                                       r["start"].value("line", 0));
-                        range.end = ::Position(r["end"].value("character", 0),
-                                               r["end"].value("line", 0));
-                    }
-                }
-                else {
-                    text = stringMember(*item, "insertText");
-                }
-                if (text.empty()) {
-                    text = label;
-                }
-                if (item->value("insertTextFormat", 1) == 2) {
-                    text = withoutSnippetFields(text);
-                }
-                ret.push_back(ICompletionSource::CompletionItem{
-                    .name = label,
-                    .description = FString{stringMember(*item, "detail")},
-                    .filterText = filter,
-                    .lowerCaseText = toLower(filter),
-                    .edit =
-                        {
-                            .range = range,
-                            .text = text,
-                        },
-                });
+                ret.push_back(completionItem(*item));
             }
             callback(std::move(ret));
         },
