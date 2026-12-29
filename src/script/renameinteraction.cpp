@@ -32,10 +32,14 @@ void applyRenameChanges(std::shared_ptr<IEnvironment> env,
         return;
     }
 
+    if (changes.changes.front().changes.empty()) {
+        return;
+    }
+    // Before apply, which takes the changes it has made off the list
+    const auto newName = changes.changes.front().changes.front().newText;
     changes.apply(*env);
-    env->mainWindow().statusMessage(
-        FString{"rename of "} +
-        changes.changes.front().changes.front().newText + " complete...");
+    env->mainWindow().statusMessage(FString{"rename of "} + newName +
+                                    " complete...");
 }
 
 /// The lsp provides a list of text changes that you are expected to apply to
