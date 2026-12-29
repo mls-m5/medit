@@ -167,7 +167,6 @@ file(
     data/oblivion.json
     data/oblivion-bg-black.json
     data/JetBrainsMono
-    data/UbuntuMono-Regular.ttf
     data/Source_Code_Pro
     data/DejaVu
     data/example_playback_scripts
@@ -191,7 +190,7 @@ if (EMSCRIPTEN)
         --shell-file ${CMAKE_SOURCE_DIR}/web/shell.html
         # JetBrains Mono (SIL OFL 1.1, its licence in data/JetBrainsMono)
         "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/data/JetBrainsMono/JetBrainsMono-Regular.ttf@/data/JetBrainsMono-Regular.ttf"
-        # For characters Ubuntu Mono lacks (box drawing, arrows, Greek...).
+        # For characters JetBrains Mono lacks.
         "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/data/DejaVu/DejaVuSansMono.ttf@/data/DejaVuSansMono.ttf"
         "SHELL:--preload-file ${CMAKE_SOURCE_DIR}/data/oblivion.json@/data/oblivion.json"
         # A project to try it on (web/shell.html opens welcome.md); medit's

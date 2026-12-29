@@ -51,7 +51,7 @@ filesystem::path findFont(filesystem::path path) {
         // Those bundled with the page (see CMakeLists.txt), by name.
         auto bundled = filesystem::path{"/data"} / (path.string() + ".ttf");
         // Not Source Code Pro: SDL_ttf in the browser cuts off the tops of
-        // its tall letters (T, f). Ubuntu Mono is drawn whole.
+        // its tall letters (T, f).
         return filesystem::exists(bundled) ? bundled : filesystem::path{};
     }
     else {

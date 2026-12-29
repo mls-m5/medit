@@ -46,7 +46,7 @@ main
    copy =
       README.md
       data/oblivion.json
-      data/UbuntuMono-Regular.ttf
+      data/JetBrainsMono/JetBrainsMono-Regular.ttf
    out = medit
    command = [exe]
    !em:config =

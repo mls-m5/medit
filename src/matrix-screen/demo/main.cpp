@@ -37,7 +37,7 @@ int main(int argc, char **argv) {
     }
 
     auto screen =
-        MatrixScreen{screenSize.w, screenSize.h, "data/UbuntuMono-Regular.ttf"};
+        MatrixScreen{screenSize.w, screenSize.h, "data/JetBrainsMono/JetBrainsMono-Regular.ttf"};
 
     window.size(screenSize.w * screen.cache.charWidth,
                 screenSize.h * screen.cache.charHeight);

@@ -417,13 +417,14 @@ struct GuiScreen : public virtual IGuiScreen, public virtual IPixelSource {
                 return path.string();
             }
         }
+        // Ubuntu Mono, if the system has it (it is not bundled)
         {
             auto path = findFont("UbuntuMono-Regular");
             if (!path.empty()) {
                 return path.string();
             }
         }
-        return findFont("UbuntuMono-R"); // Try to find system font
+        return findFont("UbuntuMono-R");
     }
 
     sdl::Dims resizePixels(int width,
