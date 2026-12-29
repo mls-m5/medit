@@ -5,9 +5,10 @@
 //   editor.text(); editor.text("new"); editor.onChange(f); editor.onSave(f);
 //   editor.focus(); editor.destroy();
 //   editor.setDiagnostics([{line, column, endLine, endColumn, severity, message}]);
-//   editor.goto(line, column); editor.keymap("vim" | "human");
+//   editor.goto(line, column); editor.keymap("vim" | "human"); editor.keymap();
 //   editor.cursor(); editor.command("format_document"); editor.screen();
-//   editor.onOpen(({path, line, column}) => ...); editor.onEscape(f);
+//   editor.onOpen(({path, line, column}) => ...);
+//   editor.onEscape(({reason, keymap}) => ...);
 //   const server = await medit.languageServer({extensions: [".msp"],
 //       languageId: "matsprak", send: (text) => worker.postMessage(text)});
 //   server.receive(message);
@@ -80,7 +81,10 @@
             // Another file it would open (go to definition into another
             // file): callback({path, line, column}), for the page to show
             onOpen: function (callback) { module.onOpen(id, callback); },
-            // Escape with nothing to cancel, to leave the editor
+            // To leave the editor: callback({reason, keymap}). reason is
+            // "escape" (Escape with nothing to cancel, human keys only: in
+            // vim's normal mode Escape is pressed all the time) or "quit"
+            // (the quit command, or Ctrl+W with nothing else to close)
             onEscape: function (callback) { module.onEscape(id, callback); },
             // {line, column} from 1, as for goto
             cursor: function () { return module.cursorPosition(id); },
@@ -92,7 +96,14 @@
             // diagnostics given before ([] clears them)
             setDiagnostics: function (list) { module.setDiagnostics(id, Array.from(list || [])); },
             goto: function (line, column) { module.gotoPosition(id, line | 0, (column || 1) | 0); },
-            keymap: function (name) { module.setKeymap(id, String(name)); },
+            // keymap("vim" | "human") switches it; keymap() gives the one
+            // now (the user may have switched it)
+            keymap: function (name) {
+                if (name === undefined) {
+                    return module.keymapName(id);
+                }
+                module.setKeymap(id, String(name));
+            },
             focus: function () {
                 const input = document.getElementById(canvas.dataset.meditInput);
                 if (input) {

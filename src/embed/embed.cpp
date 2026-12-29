@@ -151,6 +151,19 @@ void changed(int id) {
         });
 }
 
+/// The page's onEscape, with why ("escape" or "quit") and the keymap
+void leave(int id, const char *reason) {
+    auto *editor = embed->find(id);
+    if (!editor || editor->onEscape.isNull()) {
+        return;
+    }
+    auto event = val::object();
+    event.set("reason", std::string{reason});
+    event.set("keymap",
+              std::string{editor->window->isHuman() ? "human" : "vim"});
+    editor->onEscape(event);
+}
+
 int create(val canvas, val options) {
     const auto id = ++embed->lastId;
     auto editor = std::make_unique<PageEditor>();
@@ -211,12 +224,11 @@ int create(val canvas, val options) {
             editor->onOpen(place);
             return true;
         });
-    editor->window->onEscape([id] {
-        if (auto *editor = embed->find(id);
-            editor && !editor->onEscape.isNull()) {
-            editor->onEscape();
-        }
-    });
+    // Leaving the editor: Escape with nothing to cancel (human keys), or
+    // quit (from the palette, or Ctrl+W with nothing else to close), which
+    // would otherwise stop medit on the page
+    editor->window->onEscape([id] { leave(id, "escape"); });
+    editor->window->onQuit([id] { leave(id, "quit"); });
     editor->window->onSave([id](Buffer &buffer) {
         if (auto *editor = embed->find(id);
             editor && !editor->onSave.isNull()) {
@@ -285,6 +297,14 @@ void gotoPosition(int id, long line, long column) {
     view->cursor(Cursor{buffer, x, y}, true); // Fitted into the buffer
     view->fitCursor();
     editor->window->triggerRedraw();
+}
+
+/// "human" or "vim": the keymap now (the user may have switched it)
+std::string keymapName(int id) {
+    if (auto *editor = embed->find(id)) {
+        return editor->window->isHuman() ? "human" : "vim";
+    }
+    return {};
 }
 
 /// "human" or "vim", as the option at creation
@@ -447,6 +467,7 @@ EMSCRIPTEN_BINDINGS(medit_embed) {
     emscripten::function("setDiagnostics", &setDiagnostics);
     emscripten::function("gotoPosition", &gotoPosition);
     emscripten::function("setKeymap", &setKeymap);
+    emscripten::function("keymapName", &keymapName);
     emscripten::function("destroy", &destroy);
     emscripten::function("addLanguageServer", &addLanguageServer);
     emscripten::function("cursorPosition", &cursorPosition);

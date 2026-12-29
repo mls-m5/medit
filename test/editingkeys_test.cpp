@@ -598,6 +598,23 @@ TEST_CASE("a window's options: what it shows and allows") {
     std::filesystem::remove(other);
 }
 
+TEST_CASE("Escape leaves an embedded editor with human keys, not vim's") {
+    editing_keys_test::Fixture f{"abc\n"};
+    auto left = 0;
+    f.window.onEscape([&] { ++left; });
+
+    // Vim: Escape in normal mode with nothing pending, again and again
+    f.window.keymapOverride("vim");
+    f.key({Key::Escape});
+    f.key({Key::Escape});
+    EXPECT_EQ(left, 0);
+
+    // Human: an Escape with nothing to cancel is meant
+    f.window.keymapOverride("human");
+    f.key({Key::Escape});
+    EXPECT_EQ(left, 1);
+}
+
 TEST_CASE("human mode undoes a word at a time") {
     editing_keys_test::Fixture f{"\n"};
     f.window.keymapOverride("human");

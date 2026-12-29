@@ -2256,7 +2256,10 @@ void MainWindow::statusMessage(FStringView str) {
 void MainWindow::escape() {
     _env->showConsole(false);
     _inputFocus = currentEditor();
-    if (_onEscape) {
+    // With human keys only: there an Escape with nothing to cancel is meant.
+    // In vim's normal mode Escape is pressed all the time; vim leaves with
+    // quit instead (onQuit).
+    if (_onEscape && _human) {
         _onEscape();
     }
 }

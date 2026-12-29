@@ -503,7 +503,9 @@ struct MainWindow : public Window {
         _onOpenElsewhere = std::move(f);
     }
 
-    /// Escape with nothing to cancel: for an embedded editor, to leave it
+    /// Escape with nothing to cancel, with human keys (not vim's, where
+    /// Escape in normal mode is pressed all the time): for an embedded
+    /// editor, to leave it
     void onEscape(std::function<void()> f) {
         _onEscape = std::move(f);
     }

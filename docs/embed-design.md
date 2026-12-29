@@ -121,7 +121,12 @@ and uses:
 - `onOpen(({path, line, column}) => ...)`: with `ownDocument`, a file
   the editor would open (go to definition into another file) goes to the
   page instead of being refused.
-- `onEscape(f)`: Escape with nothing to cancel, to leave the editor.
+- `onEscape(f)`: to leave the editor, `f({reason, keymap})`. `reason` is
+  `"escape"`, Escape with nothing to cancel, with human keys only (in vim's
+  normal mode Escape is pressed all the time, so it never leaves there), or
+  `"quit"`: the quit command (the palette, or Ctrl+W with nothing else to
+  close), the way out with vim keys. `keymap()` without an argument gives
+  the keymap now, as the user may have switched it.
 - `cursor()`: `{line, column}` from 1, as for `goto`.
 - `command(name)`: a command by name, as from the palette
   (`"format_document"`, `"hover"`, `"goto_definition"`), for the page's
