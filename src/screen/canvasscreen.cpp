@@ -115,6 +115,9 @@ public:
         }
         emscripten_set_wheel_callback(
             _canvasSelector.c_str(), nullptr, true, nullptr);
+        if (auto observer = _canvas["meditObserver"]; !observer.isUndefined()) {
+            observer.call<void>("disconnect");
+        }
         std::erase(screens(), this);
         if (screens().empty()) {
             emscripten_set_mouseup_callback(
@@ -226,6 +229,10 @@ public:
 
     // @see IFrameScreen
     void step() override {
+        if (_canvas["meditResized"].isTrue()) {
+            _canvas.set("meditResized", false);
+            _shouldFit = true;
+        }
         if (_shouldFit) {
             fit();
         }
@@ -312,6 +319,18 @@ private:
     }
 
     void listen() {
+        // The canvas' own size: a page may resize it (a pane beside it
+        // grows) without the window changing. Read in step().
+        EM_ASM(
+            {
+                const canvas = document.querySelector(UTF8ToString($0));
+                if (canvas && typeof ResizeObserver !== 'undefined') {
+                    canvas.meditObserver = new ResizeObserver(
+                        function() { canvas.meditResized = true; });
+                    canvas.meditObserver.observe(canvas);
+                }
+            },
+            _canvasSelector.c_str());
         const auto input = "#" + _inputId;
         const auto *canvas = _canvasSelector.c_str();
         emscripten_set_keydown_callback(input.c_str(), this, true, onKey);
