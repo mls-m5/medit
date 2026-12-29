@@ -38,6 +38,34 @@ void lsp::LspClient::receive(std::string_view message) {
     handleCaught(json);
 }
 
+void lsp::LspClient::handleServerRequest(const nlohmann::json &json) {
+    const auto id = json["id"];
+    const auto method = json["method"].is_string()
+                            ? json["method"].get<std::string>()
+                            : std::string{};
+    auto handler = RequestHandlerT{};
+    {
+        auto lock = std::lock_guard{_requestHandlersMutex};
+        if (auto found = _requestHandlers.find(method);
+            found != _requestHandlers.end()) {
+            handler = found->second;
+        }
+    }
+    if (!handler) {
+        send({
+            {"jsonrpc", "2.0"},
+            {"id", id},
+            {"error",
+             {{"code", -32601}, {"message", "not handled: " + method}}},
+        });
+        return;
+    }
+    handler(json.value("params", nlohmann::json{}),
+            [this, id](nlohmann::json result) {
+                send({{"jsonrpc", "2.0"}, {"id", id}, {"result", result}});
+            });
+}
+
 void lsp::LspClient::handleCaught(const nlohmann::json &json) {
     // An answer of an unexpected shape (a null where an object was
     // expected) throws in its callback; on the reader thread that would end

@@ -6,7 +6,9 @@
 #include "subscriptions.h"
 #include <future>
 #include <istream>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <stdexcept>
 #include <string_view>
@@ -103,6 +105,20 @@ public:
         _subscriptions.unsubcribe<T>();
     }
 
+    /// Answers a request from the server (one with an id and a method): its
+    /// result, sent when called (later, and from any thread, is fine)
+    using RespondT = std::function<void(nlohmann::json result)>;
+    using RequestHandlerT =
+        std::function<void(const nlohmann::json &params, RespondT respond)>;
+
+    /// What answers the server's requests for `method` (e.g.
+    /// "workspace/applyEdit"). Those no handler takes are answered with
+    /// MethodNotFound.
+    void onRequest(std::string method, RequestHandlerT handler) {
+        auto lock = std::lock_guard{_requestHandlersMutex};
+        _requestHandlers[std::move(method)] = std::move(handler);
+    }
+
     /// Ask the server to cleanup and prepare for a exit notification
     std::future<void> shutdown();
 
@@ -159,14 +175,30 @@ private:
     void inputThread(std::istream &in);
 
     void handle(const nlohmann::json &json) {
+        // From the server: a request (an id and a method) or a
+        // notification (a method). Never matched with the client's own
+        // requests, whose ids the server's may share.
+        if (json.contains("method")) {
+            if (json.contains("id")) {
+                handleServerRequest(json);
+            }
+            else if (!_subscriptions(json) && _callback) {
+                _callback(json);
+            }
+            return;
+        }
         if (auto f = json.find("error"); f != json.end()) {
             _handling.error(json);
             return;
         }
-        if (!_handling(json) && !_subscriptions(json)) {
+        if (!_handling(json) && _callback) {
             _callback(json);
         }
     }
+
+    /// A request from the server: to its handler (onRequest), or answered
+    /// with MethodNotFound
+    void handleServerRequest(const nlohmann::json &json);
 
     void send(const nlohmann::json &json);
 
@@ -184,6 +216,8 @@ private:
     std::unique_ptr<Connection> _connection;
 #endif
     SendFunctionT _send;
+    std::mutex _requestHandlersMutex;
+    std::map<std::string, RequestHandlerT> _requestHandlers;
     /// With a send function, between the initialize request and the
     /// initialized notification: the messages that wait for them
     std::optional<std::vector<std::string>> _held;

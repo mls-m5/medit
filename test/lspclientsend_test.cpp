@@ -130,6 +130,42 @@ TEST_CASE("an answer its callback cannot read is dropped, not thrown") {
     EXPECT_EQ(sent.size(), 1);
 }
 
+TEST_CASE("a request from the server is answered, never taken as an answer") {
+    auto sent = std::vector<std::string>{};
+    auto client =
+        lsp::LspClient{[&](std::string text) { sent.push_back(text); }};
+    auto mine = 0;
+    client.request(
+        "x"sv,
+        nlohmann::json{},
+        [&](const nlohmann::json &) { ++mine; },
+        ignore);
+    const auto id = nlohmann::json::parse(sent.front())["id"];
+    auto label = std::string{};
+    client.onRequest("workspace/applyEdit",
+                     [&](const nlohmann::json &params, auto respond) {
+                         label = params["label"].get<std::string>();
+                         respond({{"applied", true}});
+                     });
+    // The same id as the client's request, with a method: the server's
+    client.receive(nlohmann::json{{"jsonrpc", "2.0"},
+                                  {"id", id},
+                                  {"method", "workspace/applyEdit"},
+                                  {"params", {{"label", "fix"}}}}
+                       .dump());
+    EXPECT_EQ(mine, 0);
+    EXPECT_EQ(label, "fix");
+    auto answer = nlohmann::json::parse(sent.back());
+    EXPECT_EQ(answer["id"], id);
+    EXPECT_EQ(answer["result"]["applied"].get<bool>(), true);
+
+    client.receive(nlohmann::json{
+        {"jsonrpc", "2.0"}, {"id", 7}, {"method", "window/unknown"}}
+                       .dump());
+    EXPECT_EQ(nlohmann::json::parse(sent.back())["error"]["code"].get<int>(),
+              -32601);
+}
+
 TEST_SUIT_END
 
 } // namespace lspclientsend_test
