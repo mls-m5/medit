@@ -343,9 +343,10 @@ struct MainWindow : public Window {
     bool mouseMove(int x, int y);
     bool mouseUp(int x, int y);
     /// The mouse wheel at (x, y), `steps` up (positive) or down: scrolls the
-    /// editor, the tree or the console under it ("wheel_lines" a step), or
-    /// moves the selection of a popup's list.
-    void mouseWheel(int x, int y, int steps);
+    /// editor, the tree or the console under it ("wheel_lines" a step, or
+    /// exactly `lines` if given: a finger's drag), or moves the selection of
+    /// a popup's list.
+    void mouseWheel(int x, int y, int steps, int lines = 0);
 
     /// Lets the arrow keys resize the tree (left, right) and the console
     /// (up, down) until Enter or Escape.

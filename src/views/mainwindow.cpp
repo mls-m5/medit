@@ -2011,7 +2011,7 @@ bool MainWindow::openConsoleLocation() {
     return false;
 }
 
-void MainWindow::mouseWheel(int x, int y, int steps) {
+void MainWindow::mouseWheel(int x, int y, int steps, int exactLines) {
     if (_popup) {
         // A list in the popup: its selection moves, one row a step.
         const auto saved = _env->key();
@@ -2025,7 +2025,9 @@ void MainWindow::mouseWheel(int x, int y, int steps) {
     }
     const auto &settings = _env->core().project().settings();
     const auto lines =
-        steps * static_cast<int>(settings.wheelLines ? settings.wheelLines : 3);
+        exactLines ? exactLines
+                   : steps * static_cast<int>(
+                                 settings.wheelLines ? settings.wheelLines : 3);
     if (_sidebar.visible() && _sidebar.contains(x, y)) {
         _sidebar.scrollLines(lines);
         triggerRedraw();
@@ -2743,7 +2745,7 @@ void MainWindow::handleEvent(const Event &event) {
         mouseUp(mouse->x, mouse->y);
     }
     if (auto wheel = std::get_if<MouseWheelEvent>(&event)) {
-        mouseWheel(wheel->x, wheel->y, wheel->steps);
+        mouseWheel(wheel->x, wheel->y, wheel->steps, wheel->lines);
     }
 }
 

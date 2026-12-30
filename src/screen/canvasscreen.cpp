@@ -115,6 +115,16 @@ public:
         }
         emscripten_set_wheel_callback(
             _canvasSelector.c_str(), nullptr, true, nullptr);
+        for (auto *set : {emscripten_set_touchstart_callback_on_thread,
+                          emscripten_set_touchmove_callback_on_thread,
+                          emscripten_set_touchend_callback_on_thread,
+                          emscripten_set_touchcancel_callback_on_thread}) {
+            set(_canvasSelector.c_str(),
+                nullptr,
+                true,
+                nullptr,
+                EM_CALLBACK_THREAD_CONTEXT_CALLING_THREAD);
+        }
         if (auto observer = _canvas["meditObserver"]; !observer.isUndefined()) {
             observer.call<void>("disconnect");
         }
@@ -330,6 +340,8 @@ private:
     void listen() {
         // The canvas' own size: a page may resize it (a pane beside it
         // grows) without the window changing. Read in step().
+        // (JavaScript: clang-format would make !== into != =)
+        // clang-format off
         EM_ASM(
             {
                 const canvas = document.querySelector(UTF8ToString($0));
@@ -340,12 +352,18 @@ private:
                 }
             },
             _canvasSelector.c_str());
+        // clang-format on
         const auto input = "#" + _inputId;
         const auto *canvas = _canvasSelector.c_str();
         emscripten_set_keydown_callback(input.c_str(), this, true, onKey);
         emscripten_set_mousedown_callback(canvas, this, true, onMouseDown);
         emscripten_set_mousemove_callback(canvas, this, true, onMouseMove);
         emscripten_set_wheel_callback(canvas, this, true, onWheel);
+        // A finger: dragging scrolls, a tap clicks
+        emscripten_set_touchstart_callback(canvas, this, true, onTouchStart);
+        emscripten_set_touchmove_callback(canvas, this, true, onTouchMove);
+        emscripten_set_touchend_callback(canvas, this, true, onTouchEnd);
+        emscripten_set_touchcancel_callback(canvas, this, true, onTouchCancel);
         // The document's and the window's: once, for every screen
         if (screens().empty()) {
             emscripten_set_mouseup_callback(
@@ -383,11 +401,95 @@ private:
     /// The cell under a mouse event, from where the canvas is on the page
     /// (the event may be the document's: a button let go elsewhere).
     std::pair<int, int> cellAt(const EmscriptenMouseEvent &e) const {
+        return cellAt(e.clientX, e.clientY);
+    }
+
+    /// The cell under a point in the page's (CSS) pixels
+    std::pair<int, int> cellAt(double clientX, double clientY) const {
         auto box = _canvas.call<val>("getBoundingClientRect");
-        const auto x = e.clientX - box["left"].as<double>();
-        const auto y = e.clientY - box["top"].as<double>();
+        const auto x = clientX - box["left"].as<double>();
+        const auto y = clientY - box["top"].as<double>();
         return {static_cast<int>(std::floor(x * _ratio / _cellWidth)),
                 static_cast<int>(std::floor(y * _ratio / _cellHeight))};
+    }
+
+    /// One finger down: a drag scrolls (the text follows the finger, a line
+    /// a cell's height), a tap without moving clicks there. Two fingers are
+    /// the browser's (zooming).
+    static EM_BOOL onTouchStart(int,
+                                const EmscriptenTouchEvent *e,
+                                void *data) {
+        auto &self = *static_cast<CanvasScreen *>(data);
+        if (e->numTouches != 1) {
+            self._touching = false;
+            return false;
+        }
+        self._touching = true;
+        self._touchMoved = false;
+        self._touchStartX = e->touches[0].clientX;
+        self._touchStartY = e->touches[0].clientY;
+        self._touchLastY = e->touches[0].clientY;
+        self._touchPixels = 0;
+        return true; // No mouse events made from it, no page scrolling
+    }
+
+    static EM_BOOL onTouchMove(int, const EmscriptenTouchEvent *e, void *data) {
+        auto &self = *static_cast<CanvasScreen *>(data);
+        if (!self._touching || e->numTouches != 1) {
+            return false;
+        }
+        const auto &touch = e->touches[0];
+        // A few pixels is still a tap
+        constexpr auto slop = 6;
+        if (std::abs(touch.clientX - self._touchStartX) > slop ||
+            std::abs(touch.clientY - self._touchStartY) > slop) {
+            self._touchMoved = true;
+        }
+        if (!self._touchMoved) {
+            return true;
+        }
+        // The finger up is as the wheel down: the text moves with it
+        self._touchPixels += self._touchLastY - touch.clientY;
+        self._touchLastY = touch.clientY;
+        const auto lineHeight = self._cellHeight / self._ratio;
+        const auto lines = std::trunc(self._touchPixels / lineHeight);
+        if (lines != 0) {
+            self._touchPixels -= lines * lineHeight;
+            auto [x, y] = self.cellAt(touch.clientX, touch.clientY);
+            // Exactly these lines, not steps of wheel_lines; a popup's list
+            // moves a row a line
+            self._events.push_back(MouseWheelEvent{
+                .x = x,
+                .y = y,
+                .steps = -static_cast<int>(lines),
+                .lines = -static_cast<int>(lines),
+            });
+        }
+        return true;
+    }
+
+    static EM_BOOL onTouchEnd(int, const EmscriptenTouchEvent *e, void *data) {
+        auto &self = *static_cast<CanvasScreen *>(data);
+        if (!self._touching) {
+            return false;
+        }
+        self._touching = false;
+        if (self._touchMoved) {
+            return true;
+        }
+        // A tap: a click where it began, and the keyboard (the text field)
+        self.focus();
+        auto [x, y] = self.cellAt(self._touchStartX, self._touchStartY);
+        self._events.push_back(MouseDownEvent{1, x, y});
+        self._events.push_back(MouseUpEvent{1, x, y});
+        return true;
+    }
+
+    static EM_BOOL onTouchCancel(int,
+                                 const EmscriptenTouchEvent *,
+                                 void *data) {
+        static_cast<CanvasScreen *>(data)->_touching = false;
+        return false;
     }
 
     static EM_BOOL onMouseDown(int, const EmscriptenMouseEvent *e, void *data) {
@@ -749,6 +851,13 @@ private:
     std::string _canvasSelector; ///< "#medit-canvas-2"
     std::string _inputId;
     double _wheelPixels = 0;
+    /// One finger on the canvas (onTouchStart)
+    bool _touching = false;
+    bool _touchMoved = false;
+    int _touchStartX = 0;
+    int _touchStartY = 0;
+    int _touchLastY = 0;
+    double _touchPixels = 0;
 };
 
 } // namespace

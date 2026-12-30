@@ -2480,6 +2480,9 @@ TEST_CASE("the wheel scrolls wheel_lines a step, and moves popup lists") {
     EXPECT_EQ(editor->bufferView().yScroll(), 10u);
     window.mouseWheel(x, y, 1);
     EXPECT_EQ(editor->bufferView().yScroll(), 5u);
+    // A finger's drag: exactly its lines, not steps of wheel_lines
+    window.mouseWheel(x, y, -3, -3);
+    EXPECT_EQ(editor->bufferView().yScroll(), 8u);
 
     // In the palette: the selection moves a row a step.
     window._env->key({Key::KeyCombination, 'P', Modifiers::Ctrl});

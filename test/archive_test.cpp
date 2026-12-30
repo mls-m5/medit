@@ -1,6 +1,7 @@
 #include "core/archive.h"
 #include "core/inarchive.h"
 #include "core/outarchive.h"
+#include "keys/event.h"
 #include "mls-unit-test/unittest.h"
 #include "syntax/palette.h"
 #include "text/fstring.h"
@@ -16,6 +17,29 @@ struct Apa {
 };
 
 TEST_SUIT_BEGIN(Archive)
+
+TEST_CASE("a wheel event's exact lines go both ways, and are 0 when missing") {
+    auto ss = std::stringstream{};
+    {
+        auto arch = OutArchive{ss};
+        auto wheel = MouseWheelEvent{.x = 1, .y = 2, .steps = -3, .lines = -3};
+        wheel.visit(arch);
+    }
+    {
+        auto arch = InArchive{ss};
+        auto wheel = MouseWheelEvent{};
+        wheel.visit(arch);
+        EXPECT_EQ(wheel.steps, -3);
+        EXPECT_EQ(wheel.lines, -3);
+    }
+    // From a peer that does not know the field
+    auto old = std::stringstream{R"({"x": 1, "y": 2, "steps": 1})"};
+    auto arch = InArchive{old};
+    auto wheel = MouseWheelEvent{};
+    wheel.visit(arch);
+    EXPECT_EQ(wheel.steps, 1);
+    EXPECT_EQ(wheel.lines, 0);
+}
 
 TEST_CASE("0-fstr") {
     auto ss = std::stringstream{};

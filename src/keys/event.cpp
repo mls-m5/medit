@@ -168,6 +168,7 @@ void MouseWheelEvent::visit(Archive &arch) {
     ARCH_PAIR(x);
     ARCH_PAIR(y);
     ARCH_PAIR(steps);
+    ARCH_PAIR(lines);
 }
 
 void NullEvent::visit(Archive &arch) {}

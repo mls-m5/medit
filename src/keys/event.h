@@ -130,6 +130,10 @@ public:
     int x = -1;
     int y = -1;
     int steps = 0;
+    /// Exact lines instead (a finger's drag, which the text follows); 0:
+    /// `steps` of the setting wheel_lines. Optional: an older peer reads
+    /// steps alone.
+    int lines = 0;
 
     void visit(Archive &arch);
 };
